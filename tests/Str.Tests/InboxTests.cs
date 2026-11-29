@@ -1,0 +1,118 @@
+using Microsoft.EntityFrameworkCore;
+using Str.Infrastructure.Messaging;
+using Str.Integrations.Plc;
+using Str.Integrations.Sizer;
+
+namespace Str.Tests;
+
+[Collection(PostgresCollection.Name)]
+public sealed class InboxTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private static readonly CancellationToken Ct = CancellationToken.None;
+
+    public Task InitializeAsync() => pg.ResetAsync();
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    [Fact]
+    public async Task Same_key_is_stored_once()
+    {
+        await using var db = pg.CreateContext();
+        var inbox = new EfInbox(db);
+
+        var first = await inbox.TryAddAsync("plc", "recepcion:1", "LotCodeRead", "{}", 1, Ct);
+        var second = await inbox.TryAddAsync("plc", "recepcion:1", "LotCodeRead", "{}", 1, Ct);
+
+        Assert.True(first);
+        Assert.False(second);
+        Assert.Equal(1, await db.Inbox.CountAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Same_key_from_another_source_is_a_different_message()
+    {
+        await using var db = pg.CreateContext();
+        var inbox = new EfInbox(db);
+
+        Assert.True(await inbox.TryAddAsync("plc", "k", "A", "{}", null, Ct));
+        Assert.True(await inbox.TryAddAsync("sizer", "k", "A", "{}", null, Ct));
+    }
+
+    [Fact]
+    public async Task Last_sequence_is_tracked_per_source_and_event_type()
+    {
+        await using var db = pg.CreateContext();
+        var inbox = new EfInbox(db);
+        await inbox.TryAddAsync("sizer", "a", "PackComplete", "{}", 5, Ct);
+        await inbox.TryAddAsync("sizer", "b", "PackComplete", "{}", 9, Ct);
+        await inbox.TryAddAsync("sizer", "c", "BatchChange", "{}", 30, Ct);
+
+        Assert.Equal(9, await inbox.GetLastSequenceAsync("sizer", "PackComplete", Ct));
+        Assert.Null(await inbox.GetLastSequenceAsync("sizer", "NoExiste", Ct));
+    }
+
+    [Fact]
+    public async Task Plc_event_resent_is_reported_as_duplicate()
+    {
+        await using var db = pg.CreateContext();
+        var ingestor = new PlcEventIngestor(new EfInbox(db));
+        const string body = """{"eventId":"77","type":"LotCodeRead","station":"recepcion","lotCode":"L-001"}""";
+
+        var first = await ingestor.IngestAsync(body, Ct);
+        var second = await ingestor.IngestAsync(body, Ct);
+
+        Assert.True(first.Accepted);
+        Assert.False(first.Duplicate);
+        Assert.True(second.Accepted);
+        Assert.True(second.Duplicate);
+        Assert.Equal(1, await db.Inbox.CountAsync(Ct));
+    }
+
+    [Theory]
+    [InlineData("""{"type":"LotCodeRead","station":"recepcion","lotCode":"L"}""")]
+    [InlineData("""{"eventId":"1","type":"LotCodeRead","lotCode":"L"}""")]
+    [InlineData("""{"eventId":"1","type":"Otro","station":"recepcion"}""")]
+    [InlineData("""{"eventId":"1","type":"LotCodeRead","station":"recepcion"}""")]
+    [InlineData("""{"eventId":"1","type":"InboundBinWeighed","station":"recepcion"}""")]
+    [InlineData("""{"eventId":"1","type":"OutboundBinWeighed","station":"salida","weightKg":1}""")]
+    [InlineData("""{"eventId":"1","type":"OutboundBinWeighed","station":"salida","binCode":"B"}""")]
+    [InlineData("no es json")]
+    public async Task Plc_event_missing_required_data_is_rejected(string body)
+    {
+        await using var db = pg.CreateContext();
+        var ingestor = new PlcEventIngestor(new EfInbox(db));
+
+        var result = await ingestor.IngestAsync(body, Ct);
+
+        Assert.False(result.Accepted);
+        Assert.NotNull(result.Error);
+        Assert.Equal(0, await db.Inbox.CountAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Sizer_pack_resent_with_another_event_id_is_stored_once()
+    {
+        await using var db = pg.CreateContext();
+        var ingestor = new SizerEventIngestor(new EfInbox(db));
+        const string args = """{"PackId":"900","BatchGuid":"abc","OutletId":"1"}""";
+
+        var first = await ingestor.IngestAsync($$"""{"Id":15,"EventName":"PackComplete","EventTime":"t1","EventArgs":{{args}}}""", Ct);
+        var second = await ingestor.IngestAsync($$"""{"Id":16,"EventName":"PackComplete","EventTime":"t2","EventArgs":{{args}}}""", Ct);
+
+        Assert.Equal(1, first);
+        Assert.Equal(0, second);
+    }
+
+    [Fact]
+    public async Task Unrecognized_sizer_body_is_kept_as_unparsed()
+    {
+        await using var db = pg.CreateContext();
+        var ingestor = new SizerEventIngestor(new EfInbox(db));
+
+        var added = await ingestor.IngestAsync("""{"algo":1,"raro":2}""", Ct);
+
+        Assert.Equal(1, added);
+        var message = await db.Inbox.SingleAsync(Ct);
+        Assert.Equal(SizerEventIngestor.UnparsedType, message.EventType);
+    }
+}

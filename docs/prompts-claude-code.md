@@ -36,21 +36,14 @@ Prueba también estos tres casos y dime qué pasó en cada uno:
 No enciendas `Sizer:SubscribeOnStartup` ni `Traceability:ActivateBatchesInSizer`, y no llames al Sizer.
 
 **Paso 3. Pruebas automáticas.**
-Agrega un proyecto `tests/Str.Tests` con xUnit que cubra `TraceabilityService` y la idempotencia del inbox,
-contra un PostgreSQL real (Testcontainers), porque las reglas dependen de índices únicos y de `ON CONFLICT`.
-Casos mínimos:
-- Lote válido: valida el bin y activa el lote.
-- Lote no registrado y lote cerrado: el bin queda en revisión.
-- Liberar y rechazar un bin en revisión; no se puede revisar dos veces.
-- El peso de entrada se asigna a la lectura más antigua sin peso.
-- `PackComplete` repetido no crea un segundo pack.
-- Pack con dos lotes: guarda el desglose por lote.
-- Bin de salida antes y después del pack: en ambos órdenes termina ligado y con un solo mensaje en el outbox.
-- Evento del PLC repetido: `TryAddAsync` devuelve false.
-- `SizerEventParser`: un evento, una lista, un `{ Events: [...] }` y un objeto envoltorio.
-- `SizerEventKeys`: clave de `PackComplete` y clave general.
-
-Si una prueba falla por un error real del código, corrige el código y dime cuál era el error.
+Ya existe `tests/Str.Tests` (xUnit), escrito también sin compilar. Usa PostgreSQL real con Testcontainers,
+así que necesita Docker corriendo. Corre `dotnet test Str.slnx` y deja todas las pruebas en verde. Reglas:
+- Si una prueba no compila, corrige la prueba.
+- Si una prueba falla, decide con cuidado quién está mal. Si es el código, corrígelo y dime cuál era el error.
+  Si es la prueba, corrígela y dime por qué estaba mal. No borres ni debilites una prueba para que pase.
+- Si las versiones de paquetes de prueba no resuelven, ajústalas en `Directory.Packages.props`.
+- Agrega las pruebas que veas que faltan para `InboxProcessor` y `OutboxDispatcher` (reintentos, `SKIP LOCKED`,
+  avisos después del commit).
 
 **Al terminar los tres pasos**, dame un resumen corto: qué quedó verificado, qué corregiste y qué sigue sin verificar.
 No hagas commit hasta que te lo pida.
@@ -62,9 +55,8 @@ No hagas commit hasta que te lo pida.
 **Migraciones.** Sustituye `EnsureCreated` por migraciones de EF Core. Crea la migración inicial, aplica migraciones
 al arrancar solo en desarrollo, y documenta en el README cómo aplicarlas en planta.
 
-**Documentación.** Crea `docs/` con: `arquitectura.md`, `flujo.md`, `glosario.md`, `preguntas-abiertas.md`
-(con las respuestas ya recibidas, textuales), `integraciones/sizer.md`, `integraciones/plc.md`, y `decisiones/`
-con un ADR corto por cada decisión listada en `CLAUDE.md`. No copies documentación de TOMRA.
+**Documentación.** `docs/` ya existe. Revísala contra el código ya compilado y corrige lo que haya quedado
+desfasado. Agrega un ADR por cada decisión nueva. No copies documentación de TOMRA.
 
 **Simulador de TOMRA.** Con el simulador corriendo en `localhost:8001`: enciende `Sizer:SubscribeOnStartup`,
 provoca un evento, revisa `inbox_messages` y dime si el cuerpo del callback se parseó o quedó como `unparsed`.

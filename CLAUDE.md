@@ -16,6 +16,7 @@ Entrega de la etapa 1: 15 de marzo de 2027.
 ```bash
 docker compose up -d                     # PostgreSQL
 dotnet build Str.slnx
+dotnet test Str.slnx                     # necesita Docker (Testcontainers)
 dotnet run --project src/Str.Api         # http://localhost:5080
 cd web && npm install && npm run dev     # http://localhost:5173
 cd web && npm run build                  # typecheck + build del frontend
@@ -112,7 +113,8 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
 ## Estado actual
 
 - El frontend compila. El backend **nunca se ha compilado**: se escribió sin SDK y solo se validó la sintaxis.
-- No hay pruebas automáticas.
+- `tests/Str.Tests` existe pero **nunca se ha corrido**. Usa Testcontainers y necesita Docker.
+- La documentación vive en `docs/`; empieza por `docs/README.md`.
 - No se ha confirmado el cuerpo real del callback del Sizer ni que `ChangeBatch` acepte solo el nombre.
 - Usa `EnsureCreated` en vez de migraciones.
 
