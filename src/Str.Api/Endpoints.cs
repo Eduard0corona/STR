@@ -1,0 +1,190 @@
+using System.Text;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Str.Application.Abstractions;
+using Str.Application.Traceability;
+using Str.Domain.Traceability;
+using Str.Infrastructure.Persistence;
+using Str.Integrations.Plc;
+using Str.Integrations.Sizer;
+
+namespace Str.Api;
+
+public sealed record RegisterLotRequest(string Code);
+public sealed record ReviewRequest(string? User);
+public sealed record SimulatedPackRequest(int OutletId, int FruitCount, decimal WeightKg);
+
+public static class Endpoints
+{
+    public static void MapStrEndpoints(this WebApplication app)
+    {
+        app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+
+        MapIntegrations(app);
+        MapOperator(app);
+        MapQueries(app);
+        if (app.Environment.IsDevelopment()) MapSimulation(app);
+    }
+
+    private static async Task<string> ReadBodyAsync(HttpRequest request, CancellationToken ct)
+    {
+        using var reader = new StreamReader(request.Body, Encoding.UTF8);
+        return await reader.ReadToEndAsync(ct);
+    }
+
+    // Entradas de los equipos: guardar en inbox y responder de inmediato. Nunca procesar aquí.
+    private static void MapIntegrations(WebApplication app)
+    {
+        app.MapPost("/integrations/sizer/events", async (HttpRequest request, SizerEventIngestor ingestor, CancellationToken ct) =>
+        {
+            await ingestor.IngestAsync(await ReadBodyAsync(request, ct), ct);
+            return Results.Ok();
+        });
+
+        app.MapPost("/integrations/plc/events", async (HttpRequest request, PlcEventIngestor ingestor, CancellationToken ct) =>
+        {
+            var result = await ingestor.IngestAsync(await ReadBodyAsync(request, ct), ct);
+            return result.Accepted
+                ? Results.Ok(new { accepted = true, duplicate = result.Duplicate })
+                : Results.BadRequest(new { accepted = false, error = result.Error });
+        });
+    }
+
+    // Acciones de operador. PENDIENTE: usuarios y roles; por ahora el nombre llega en la petición.
+    private static void MapOperator(WebApplication app)
+    {
+        app.MapPost("/api/lots", (RegisterLotRequest request, TraceabilityService service, IStrDbContext db,
+            IRealtimeNotifier notifier, CancellationToken ct) =>
+            RunAsync(db, notifier, ct, () => service.RegisterLotAsync(request.Code ?? "", DateTimeOffset.UtcNow, ct)));
+
+        app.MapPost("/api/inbound-bins/{id:long}/release", (long id, ReviewRequest request, TraceabilityService service,
+            IStrDbContext db, IRealtimeNotifier notifier, CancellationToken ct) =>
+            RunAsync(db, notifier, ct, () => service.ReleaseInboundBinAsync(id, UserOf(request), DateTimeOffset.UtcNow, ct)));
+
+        app.MapPost("/api/inbound-bins/{id:long}/reject", (long id, ReviewRequest request, TraceabilityService service,
+            IStrDbContext db, IRealtimeNotifier notifier, CancellationToken ct) =>
+            RunAsync(db, notifier, ct, () => service.RejectInboundBinAsync(id, UserOf(request), DateTimeOffset.UtcNow, ct)));
+    }
+
+    private static string UserOf(ReviewRequest request) =>
+        string.IsNullOrWhiteSpace(request.User) ? "operador" : request.User.Trim();
+
+    private static async Task<IResult> RunAsync(
+        IStrDbContext db, IRealtimeNotifier notifier, CancellationToken ct, Func<Task> action)
+    {
+        try
+        {
+            await action();
+            await db.SaveChangesAsync(ct);
+            await notifier.FlushAsync(ct);
+            return Results.Ok(new { ok = true });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return Results.NotFound(new { ok = false, error = ex.Message });
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or HttpRequestException)
+        {
+            return Results.BadRequest(new { ok = false, error = ex.Message });
+        }
+    }
+
+    private static void MapQueries(WebApplication app)
+    {
+        app.MapGet("/api/overview", async (StrDbContext db, CancellationToken ct) =>
+        {
+            var lots = await db.Lots.AsNoTracking()
+                .OrderByDescending(l => l.Id).Take(20)
+                .Select(l => new { l.Id, l.Code, l.Status, l.SizerBatchId, l.CreatedAt, l.ActivatedAt, l.ClosedAt })
+                .ToListAsync(ct);
+
+            var inboundBins = await db.InboundBins.AsNoTracking()
+                .OrderByDescending(b => b.Id).Take(30)
+                .Select(b => new { b.Id, b.Station, b.LotCode, b.Status, b.ReviewReason, b.NetWeightKg, b.ReadAt, b.ReviewedBy })
+                .ToListAsync(ct);
+
+            var packs = await db.Packs.AsNoTracking()
+                .OrderByDescending(p => p.Id).Take(30)
+                .Select(p => new
+                {
+                    p.Id, p.SizerPackId, p.OutletId, p.OutletName, p.ProductName, p.FruitCount, p.SizerWeightKg, p.ReceivedAt,
+                    BinCode = p.OutboundBin != null ? p.OutboundBin.BinCode : null,
+                    Lots = p.Lots.Select(l => new { l.SizerBatchId, l.BatchName, l.FruitCount, l.WeightKg }).ToList(),
+                })
+                .ToListAsync(ct);
+
+            var outboundBins = await db.OutboundBins.AsNoTracking()
+                .OrderByDescending(b => b.Id).Take(30)
+                .Select(b => new { b.Id, b.BinCode, b.OutletId, b.NetWeightKg, b.ReadAt, b.PackId, b.ErpQueuedAt })
+                .ToListAsync(ct);
+
+            var outbox = await db.Outbox.AsNoTracking()
+                .OrderByDescending(m => m.Id).Take(20)
+                .Select(m => new { m.Id, m.Destination, m.MessageType, m.IdempotencyKey, m.CreatedAt, m.ProcessedAt, m.Attempts, m.LastError, m.Payload })
+                .ToListAsync(ct);
+
+            var inboxPending = await db.Inbox.CountAsync(m => m.ProcessedAt == null, ct);
+            var inboxFailed = await db.Inbox.AsNoTracking()
+                .Where(m => m.ProcessedAt == null && m.Attempts > 0)
+                .OrderByDescending(m => m.Id).Take(10)
+                .Select(m => new { m.Id, m.Source, m.EventType, m.Attempts, m.LastError })
+                .ToListAsync(ct);
+
+            return Results.Ok(new { lots, inboundBins, packs, outboundBins, outbox, inboxPending, inboxFailed });
+        });
+
+        // Lecturas de diagnóstico contra el Sizer. Uso manual, no en ciclos.
+        app.MapGet("/api/sizer/staged-batches", async (ISizerGateway sizer, CancellationToken ct) =>
+            Results.Content(await sizer.GetStagedBatchesJsonAsync(ct), "application/json"));
+        app.MapGet("/api/sizer/outlets", async (ISizerGateway sizer, CancellationToken ct) =>
+            Results.Content(await sizer.GetOutletsJsonAsync(ct), "application/json"));
+    }
+
+    // Solo en desarrollo: fabrica un PackComplete con la forma documentada del Sizer,
+    // para probar el flujo completo sin depender del simulador de TOMRA.
+    private static void MapSimulation(WebApplication app)
+    {
+        app.MapPost("/api/sim/pack-complete", async (SimulatedPackRequest request, StrDbContext db,
+            SizerEventIngestor ingestor, CancellationToken ct) =>
+        {
+            var lot = await db.Lots.AsNoTracking()
+                .Where(l => l.Status == LotStatus.Active)
+                .OrderByDescending(l => l.ActivatedAt)
+                .FirstOrDefaultAsync(ct);
+            if (lot is null)
+                return Results.BadRequest(new { ok = false, error = "No hay un lote activo. Lee primero un código de lote válido." });
+
+            var batchId = lot.SizerBatchId ?? (int)lot.Id;
+            var batchGuid = lot.SizerBatchGuid ?? new Guid((int)lot.Id, 0, 0, new byte[8]);
+            var packId = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var decigrams = ((long)(request.WeightKg * 10000m)).ToString();
+
+            var args = new Dictionary<string, string>
+            {
+                ["PackId"] = packId.ToString(),
+                ["BatchId"] = batchId.ToString(),
+                ["BatchGuid"] = batchGuid.ToString(),
+                ["BatchName"] = lot.Code,
+                ["OutletId"] = request.OutletId.ToString(),
+                ["OutletName"] = $"BF{request.OutletId}",
+                ["ProductName"] = "Simulado",
+                ["PackCount"] = request.FruitCount.ToString(),
+                ["PackWeightDecigrams"] = decigrams,
+                ["BatchIds"] = batchId.ToString(),
+                ["BatchNames"] = lot.Code,
+                ["FruitCounts"] = request.FruitCount.ToString(),
+                ["FruitWeightsDecigrams"] = decigrams,
+            };
+            var body = JsonSerializer.Serialize(new
+            {
+                Id = packId,
+                EventName = "PackComplete",
+                EventTime = DateTimeOffset.Now.ToString("O"),
+                EventArgs = args,
+            });
+
+            var added = await ingestor.IngestAsync(body, ct);
+            return Results.Ok(new { ok = true, added });
+        });
+    }
+}

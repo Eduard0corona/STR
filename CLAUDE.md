@@ -1,0 +1,124 @@
+# STR — Sistema de trazabilidad
+
+Sistema de trazabilidad para una línea de empaque de fruta. Recibe eventos del PLC Rochin y del Sizer
+(TOMRA Compac, versión 14), liga cada bin con su lote y envía el resultado al ERP.
+Entrega de la etapa 1: 15 de marzo de 2027.
+
+## Stack
+
+- Backend: .NET (`net10.0`), ASP.NET Core minimal API, EF Core, PostgreSQL. Se despliega en Linux, en planta.
+- Tiempo real: SignalR.
+- Frontend: React + TypeScript + Vite, en `web/`.
+- Paquetes con versión central en `Directory.Packages.props`. Solución en formato `.slnx`.
+
+## Comandos
+
+```bash
+docker compose up -d                     # PostgreSQL
+dotnet build Str.slnx
+dotnet run --project src/Str.Api         # http://localhost:5080
+cd web && npm install && npm run dev     # http://localhost:5173
+cd web && npm run build                  # typecheck + build del frontend
+```
+
+En desarrollo la base se crea con `EnsureCreated`. Si cambia el esquema: `docker compose down -v`.
+
+## Estructura
+
+| Proyecto | Responsabilidad | Depende de |
+|---|---|---|
+| `Str.Domain` | Entidades y estados: `Lot`, `InboundBin`, `Pack`, `PackLot`, `OutboundBin` | nada |
+| `Str.Application` | `TraceabilityService` (reglas) y puertos (`IInbox`, `IOutbox`, `ISizerGateway`, `IErpPublisher`, `IRealtimeNotifier`, `IStrDbContext`) | Domain |
+| `Str.Infrastructure` | EF Core, tablas de inbox y outbox, `InboxProcessor`, `OutboxDispatcher` | Application |
+| `Str.Integrations.Sizer` | Cliente de la Web API del Sizer, parseo de eventos, claves de idempotencia | Application |
+| `Str.Integrations.Plc` | Contrato provisional del PLC por HTTP | Application |
+| `Str.Integrations.Erp` | Adaptadores de ERP; hoy solo uno que escribe al log | Application |
+| `Str.Api` | Endpoints, hub de SignalR, workers, composición | todos |
+| `web` | Dashboard y simulador de la línea | API |
+
+Las dependencias apuntan hacia adentro. El dominio y la aplicación no conocen PLC, Sizer ni ERP.
+
+## Flujo de un evento
+
+1. Un endpoint de `/integrations/...` recibe el mensaje y lo guarda en el inbox con su clave única. Responde de inmediato.
+2. `InboxProcessor` toma un mensaje (`FOR UPDATE SKIP LOCKED`), llama al `IInboxHandler` de su origen
+   y marca el mensaje como procesado. Todo en una sola transacción.
+3. El handler traduce el mensaje y llama a `TraceabilityService`, que cambia el dominio y, si corresponde, encola en el outbox.
+4. Tras confirmar, se envían los avisos a SignalR (`IRealtimeNotifier.FlushAsync`).
+5. `OutboxDispatcher` entrega al ERP con reintentos.
+
+## Reglas de diseño que no se rompen
+
+- **Nada se procesa dos veces.** Toda entrada pasa por el inbox con clave única. Toda salida lleva clave de idempotencia.
+  Los índices `UNIQUE` de PostgreSQL son la última defensa: no quitarlos.
+- **Una transacción por evento.** `TraceabilityService` no llama a `SaveChanges`; lo hace quien lo invoca.
+- **Los avisos a SignalR salen después del commit**, nunca antes.
+- **Las integraciones viven detrás de puertos.** Si cambia un protocolo o un formato, solo cambia su proyecto de integración.
+- **Nada de la planta va fijo en el código.** Salidas, lotes y reglas son configuración o datos.
+- **Antes de agregar un registro, pregunta si puede duplicarse** y de dónde sale su clave única.
+- Código e identificadores en inglés. Comentarios, documentación y textos de interfaz en español.
+- Los comentarios explican el porqué, no el qué.
+
+## API del Sizer: restricciones
+
+- Web API en JSON: `http://<ip>:8001/<Servicio>/api/<Método>`. Sin autenticación ni cifrado; solo red local.
+- **Atiende una petición a la vez y bloquea la pantalla del operador.** No consultar en ciclos; nada por debajo de 5 segundos.
+  Usar eventos y caché.
+- El callback debe responder de inmediato y no puede llamar al Sizer mientras responde.
+- Suscribirse con nombres exactos de evento, **sin comodines**: con comodines cambia la numeración de ids.
+- `PackId` y los ids de evento pueden reiniciarse. Claves: `PackComplete:{BatchGuid}:{PackId}` y `{EventName}:{Id}:{EventTime}`.
+- Un pack puede traer fruta de varios lotes, y puede haber varios lotes activos a la vez.
+- Valores que significan "nada": `EndTime` en el año 0001, `LastDeliveredBatchId` = -1, GUID en ceros.
+- Las etapas de `GetStagedBatches` vienen anidadas en `Children`.
+- STR solo usa: `Subscribe`, `UnSubscribe`, `GetLastEventId`, `GetEvents`, `GetNewEvents`, `AddBatch`, `ChangeBatch`,
+  `StartNextBatchInQueue`, `FinishBatch`, `GetStagedBatches`, `GetQueuedBatches`, `GetCurrentBatches`, `GetBatch`,
+  `GetOutlets` y catálogos de lectura. **No usar** métodos de layouts, productos, control de salidas ni muestreo.
+- Las banderas que escriben en el Sizer (`Sizer:SubscribeOnStartup`, `Traceability:ActivateBatchesInSizer`)
+  vienen apagadas. No encenderlas ni llamar métodos que modifiquen el Sizer sin que el usuario lo pida.
+- La documentación de TOMRA es confidencial. No copiarla al repositorio; solo nuestros resúmenes.
+
+## Supuestos provisionales
+
+La planta real se configura al final. Mientras tanto se simula el flujo con estos supuestos,
+marcados en el código como `PROVISIONAL` o `PENDIENTE`. No tratarlos como definitivos.
+
+| Tema | Supuesto |
+|---|---|
+| Protocolo del PLC | HTTP con JSON a `POST /integrations/plc/events` |
+| Consecutivo del PLC | Cada evento trae `eventId`; clave `station:eventId` |
+| Validación de lote | Contra los lotes registrados en STR |
+| Código de lote en el Sizer | Campo `Name` del lote |
+| Bin de entrada | Una lectura = un bin; el peso va a la lectura más antigua sin peso |
+| Bin de salida | El PLC manda la salida; se liga con el pack más antiguo sin bin de esa salida |
+| Cierre de lote | Al llegar `BatchChange` de un lote se cierran los demás activos |
+| Salidas que llenan bins | `Traceability:BinOutletIds` |
+| Operador | Sin usuarios ni roles todavía |
+
+## Preguntas abiertas con la planta
+
+No resolverlas por cuenta propia. Si una tarea depende de alguna, detente y pregunta.
+
+- **Mecatrónico (PLC):** protocolo real; si manda consecutivo por evento; qué hace si STR no responde;
+  si STR está en el ciclo de control (el PLC espera la validación); si manda la salida del Sizer con el código del bin.
+- **Encargado:** validar contra el lote del Sizer o contra el ERP; si la pantalla de liberación es de STR o del panel de Rochin;
+  si se permite el peso manual; si se permite repesar; si los bins se reutilizan con el mismo código;
+  quién crea los lotes en el Sizer; en qué campo va el código del ERP; destino y formato del ERP (SAP, Oracle o ambos);
+  qué pasa con la línea si STR cae.
+- **Cliente:** campos exactos del código de recepción.
+
+Respuestas ya recibidas: el peso llega neto desde automatización; los bins de salida traen código único desde vacíos;
+un lote inválido se rechaza a mano o se libera con validación visual y un botón; Pack Printing es de la etapa 2.
+
+## Estado actual
+
+- El frontend compila. El backend **nunca se ha compilado**: se escribió sin SDK y solo se validó la sintaxis.
+- No hay pruebas automáticas.
+- No se ha confirmado el cuerpo real del callback del Sizer ni que `ChangeBatch` acepte solo el nombre.
+- Usa `EnsureCreated` en vez de migraciones.
+
+## Cómo trabajar aquí
+
+- Cambios pequeños y verificados: compilar y correr las pruebas antes de dar algo por terminado.
+- No dar por hecho lo que no se probó; decir qué se verificó y qué no.
+- No ampliar el alcance: si aparece algo fuera de la tarea, anotarlo y preguntar.
+- No hacer commit ni push sin que el usuario lo pida.

@@ -1,0 +1,22 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Str.Application.Abstractions;
+using Str.Infrastructure.Messaging;
+using Str.Infrastructure.Persistence;
+
+namespace Str.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString)
+    {
+        services.AddDbContext<StrDbContext>(o => o.UseNpgsql(connectionString));
+        services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<StrDbContext>());
+        services.AddScoped<IStrDbContext>(sp => sp.GetRequiredService<StrDbContext>());
+        services.AddScoped<IInbox, EfInbox>();
+        services.AddScoped<IOutbox, EfOutbox>();
+        services.AddHostedService<InboxProcessor>();
+        services.AddHostedService<OutboxDispatcher>();
+        return services;
+    }
+}

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="..\Str.Application\Str.Application.csproj" />
+    <ProjectReference Include="..\Str.Infrastructure\Str.Infrastructure.csproj" />
+    <ProjectReference Include="..\Str.Integrations.Sizer\Str.Integrations.Sizer.csproj" />
+    <ProjectReference Include="..\Str.Integrations.Plc\Str.Integrations.Plc.csproj" />
+    <ProjectReference Include="..\Str.Integrations.Erp\Str.Integrations.Erp.csproj" />
+  </ItemGroup>
+</Project>

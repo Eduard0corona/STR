@@ -1,0 +1,101 @@
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Str.Application.Abstractions;
+using Str.Domain.Traceability;
+
+namespace Str.Infrastructure.Persistence;
+
+public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
+    : DbContext(options), IUnitOfWork, IStrDbContext
+{
+    public DbSet<InboxMessage> Inbox => Set<InboxMessage>();
+    public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
+    public DbSet<Lot> Lots => Set<Lot>();
+    public DbSet<InboundBin> InboundBins => Set<InboundBin>();
+    public DbSet<Pack> Packs => Set<Pack>();
+    public DbSet<OutboundBin> OutboundBins => Set<OutboundBin>();
+
+    protected override void OnModelCreating(ModelBuilder b)
+    {
+        b.Entity<InboxMessage>(e =>
+        {
+            e.ToTable("inbox_messages");
+            e.Property(x => x.Source).HasMaxLength(50);
+            e.Property(x => x.MessageKey).HasMaxLength(200);
+            e.Property(x => x.EventType).HasMaxLength(100);
+            // Última defensa contra duplicados de entrada.
+            e.HasIndex(x => new { x.Source, x.MessageKey }).IsUnique();
+            e.HasIndex(x => x.ProcessedAt);
+            e.HasIndex(x => new { x.Source, x.EventType, x.SourceSequence });
+        });
+
+        b.Entity<OutboxMessage>(e =>
+        {
+            e.ToTable("outbox_messages");
+            e.Property(x => x.Destination).HasMaxLength(50);
+            e.Property(x => x.IdempotencyKey).HasMaxLength(200);
+            e.Property(x => x.MessageType).HasMaxLength(100);
+            // Última defensa contra envíos duplicados al mismo destino.
+            e.HasIndex(x => new { x.Destination, x.IdempotencyKey }).IsUnique();
+            e.HasIndex(x => new { x.ProcessedAt, x.NextAttemptAt });
+        });
+
+        b.Entity<Lot>(e =>
+        {
+            e.ToTable("lots");
+            e.Property(x => x.Code).HasMaxLength(100);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => x.Code).IsUnique();
+            e.HasIndex(x => x.SizerBatchId);
+        });
+
+        b.Entity<InboundBin>(e =>
+        {
+            e.ToTable("inbound_bins");
+            e.Property(x => x.Station).HasMaxLength(50);
+            e.Property(x => x.LotCode).HasMaxLength(100);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.NetWeightKg).HasPrecision(12, 3);
+            e.HasOne(x => x.Lot).WithMany().HasForeignKey(x => x.LotId);
+            e.HasIndex(x => new { x.Station, x.Status });
+        });
+
+        b.Entity<Pack>(e =>
+        {
+            e.ToTable("packs");
+            e.Property(x => x.SizerBatchGuid).HasMaxLength(64);
+            e.Property(x => x.SizerWeightKg).HasPrecision(12, 3);
+            e.HasMany(x => x.Lots).WithOne().HasForeignKey(x => x.PackId);
+            // Un pack del Sizer se registra una sola vez.
+            e.HasIndex(x => new { x.SizerBatchGuid, x.SizerPackId }).IsUnique();
+            e.HasIndex(x => x.OutletId);
+        });
+
+        b.Entity<PackLot>(e =>
+        {
+            e.ToTable("pack_lots");
+            e.Property(x => x.WeightKg).HasPrecision(12, 3);
+        });
+
+        b.Entity<OutboundBin>(e =>
+        {
+            e.ToTable("outbound_bins");
+            e.Property(x => x.Station).HasMaxLength(50);
+            e.Property(x => x.BinCode).HasMaxLength(100);
+            e.Property(x => x.NetWeightKg).HasPrecision(12, 3);
+            e.HasOne(x => x.Pack).WithOne(p => p.OutboundBin).HasForeignKey<OutboundBin>(x => x.PackId);
+            e.HasIndex(x => x.PublicId).IsUnique();
+            e.HasIndex(x => x.OutletId);
+        });
+
+        // Columnas en snake_case, igual que las consultas SQL directas de inbox y outbox.
+        foreach (var entity in b.Model.GetEntityTypes())
+        {
+            foreach (var property in entity.GetProperties())
+                property.SetColumnName(ToSnakeCase(property.Name));
+        }
+    }
+
+    private static string ToSnakeCase(string name) =>
+        Regex.Replace(name, "(?<=[a-z0-9])([A-Z])", "_$1").ToLowerInvariant();
+}

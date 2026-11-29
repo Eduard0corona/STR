@@ -1,0 +1,108 @@
+# API del Sizer: endpoints y uso en STR
+
+Tomado de la especificación OpenAPI del simulador (`http://localhost:8001/<Servicio>/api/help/`), 25 de noviembre de 2026.
+Resumen propio para el proyecto. La documentación original es confidencial de TOMRA: no subir a repositorios compartidos con terceros.
+
+Base de cada servicio: `http://<ip>:8001/<Servicio>/api/`
+
+| Servicio | Versión | Endpoints |
+|---|---|---|
+| SizerService | 1.12 | 120 |
+| SizerEventService | 1.2 | 5 |
+| SizerLongPollingEventService | 1.2 | 3 |
+| OrderService | 1.0 | 20 |
+| UserDataService | 1.4 | 20 |
+
+## 1. Los que STR usa en la etapa 1
+
+### Eventos (SizerEventService)
+
+| Método | Ruta | Entrada | Salida | Para qué |
+|---|---|---|---|---|
+| POST | `/Subscribe` | `{eventName, callbackUri}` | boolean | Registrar la URL de STR para recibir un evento. |
+| POST | `/UnSubscribe` | `{eventName, callbackUri}` | boolean | Darse de baja al apagar STR. |
+| GET | `/GetLastEventId` | `?event=` | int64 | Saber el último id al arrancar. |
+| GET | `/GetEvents` | `?event=&from=&to=` | ServiceEvent[] | Recuperar eventos perdidos tras una caída. |
+| GET | `/GetVersion` | | ServiceVersion | Verificar compatibilidad. |
+
+### Respaldo (SizerLongPollingEventService)
+
+| Método | Ruta | Entrada | Salida | Para qué |
+|---|---|---|---|---|
+| GET | `/GetNewEvents` | `?event=&since=` | LatestServiceEventsList | Alternativa si el callback no es posible. Bloquea hasta 10 s. |
+
+### Lotes y estado (SizerService)
+
+| Método | Ruta | Entrada | Salida | Para qué |
+|---|---|---|---|---|
+| POST | `/AddBatch` | Batch | | Encolar el lote validado. |
+| POST | `/StartNextBatchInQueue` | | int32 (id, o -1) | Activar el siguiente lote de la cola. |
+| POST | `/ChangeBatch` | Batch | int32 (id, o -1) | Activar un lote directo, sin cola. |
+| POST | `/FinishBatch` | `{batchId}` | | Cerrar el lote. |
+| GET | `/GetStagedBatches` | | BatchStaging | Estado completo de lotes por etapa. Preferido sobre los demás. |
+| GET | `/GetQueuedBatches` | | Batch[] | Ver la cola antes de encolar, para no duplicar. |
+| GET | `/GetCurrentBatches` | | Batch[] | Lotes activos (puede haber más de uno). |
+| GET | `/GetBatch` | `?batch=` | Batch | Consultar un lote por id. |
+| GET | `/GetOutlets` | | Outlet[] | Salidas, producto y último lote entregado por salida. |
+| GET | `/GetVersion` | | ServiceVersion | Verificar compatibilidad. |
+| GET | `/GetMachineName`, `/GetSerialNo` | | string | Identificar la máquina y prueba de vida. |
+
+### Catálogos para validar antes de crear un lote (SizerService)
+
+| Método | Ruta | Entrada | Salida |
+|---|---|---|---|
+| GET | `/GetAllGrowers` | | Grower[] |
+| GET | `/GetVarietyNames` | | string[] |
+| GET | `/GetVarietyByName` | `?name=` | Variety |
+| GET | `/GetLayouts` | `?variety=` | Layout[] |
+
+## 2. Los que dependen de respuestas pendientes
+
+| Método | Ruta | Cuándo haría falta |
+|---|---|---|
+| POST | `/SetBatchDetails` | Si el código de lote del ERP va en los comentarios del lote. |
+| POST | `/AddGrower` | Si STR debe dar de alta productores que no existen en el Sizer. |
+| POST | `/RemoveNextBatchInQueue`, `/ClearBatchQueue` | Si STR corrige la cola cuando se rechaza un bin. |
+| POST | `/RaiseAlarm` | Si STR debe avisar en la pantalla del Sizer (lote rechazado). |
+| GET | `/SecondsToBallArrivingOnLastBatchChange` | Si se quiere registrar el tiempo de la pelota azul. |
+| GET | `/GetBatchesAtOutlet` | Si hay que resolver qué lotes hay en una salida fuera del evento. |
+| GET | `/GetProduct`, `/GetProductAtOutlet` | Si se necesita más detalle del producto que el nombre que trae el evento. |
+| GET | `/GetMachineTonnesPH`, `/GetMachineTotalFPM`, `/GetMachinePacksPH`, `/GetOutletsFPM` | Si el dashboard muestra ritmo de la línea. No consultar a menos de 5 s. |
+| | OrderService (20 endpoints) | Solo si la planta trabaja con órdenes en el Sizer. |
+| | UserDataService (20 endpoints) | Etapa 2: Pack Printing lee campos de la categoría `Ticket`. |
+
+## 3. Los que STR no debe tocar
+
+Cambian la operación de la máquina y son del operador del Sizer:
+
+- Layouts y productos: `ActivateLayout`, `CreateLayout`, `UpdateLayout`, `DeleteLayout`, `ActivateProducts`, `AddProduct`, `UpdateProduct`, `DeleteProduct`, `RemoveProduct`, `ChangeProductAtOutlet`, y los de Next Available Outlet.
+- Salidas: `CycleOutlet`, `ResetOutlet`, `SetOutletEnabled`, `SetOutletOutOfOrder`, `SetOutletGroup`, `SetOutletsMaxRateSquareCMPerMinute`.
+- Lotes en bloque: `ClearBatches`, `FinishAllBatches`, `ReactivateAllBatches`, `ReactivateBatch`, `ForceChangeOnStage`, `AddBatches`, `AddBatchLanes`, `ChangeBatchByLane`, y las variantes por grupo de carriles.
+- Muestreo, empacadores y peso equivalente: `SetSamplingConfiguration`, `SetTotalNumberOfOutletPackers`, `SetCurrentCartonEquivalentWeight`.
+- `RaiseEvent`, `FlushTotals`, `UpdateGrower`, `DeleteGrower`, `AddGrowers`.
+
+El resto de SizerService son lecturas de métricas por carril, etiquetas, muestreo y empacadores que no aportan a la trazabilidad.
+
+## 4. Estructuras que usamos
+
+**ServiceEvent**: `Id` (int64), `EventName`, `EventTime`, `EventArgs` (mapa texto → texto).
+
+**LatestServiceEventsList**: `Events` (ServiceEvent[]), `LatestEventIdProcessed` (int64).
+
+**Batch**: `Id` (int32, lo asigna el Sizer), `Guid`, `Name`, `GrowerCode`, `VarietyId`, `VarietyName`, `LayoutId`, `LayoutName`, `SizingProfileName`, `TotallingVariety`, `TotallingVarietyCode`, `SampleName`, `VisionMap`, `StartTime`, `EndTime`, `IsFinalized`, `Comments` (string[]), `LaneGroups`, `AvoidLayoutChange`, `OverrideLayoutConflicts`, `AvoidSavingOldLayouts`, `CyclePackIds`.
+
+**BatchStaging**: `Stages` (Stage[]), `CommentTitles` (string[]), `Batches` (Batch[]).
+
+**Stage**: `Name`, `Type`, `LaneGroup`, `CurrentBatch` (int32), `PendingBatches` (int32[]).
+
+**Outlet**: `Id`, `Name`, `Status`, `CurrentProductId`, `PendingProductId`, `LastDeliveredBatchId`, `MaxRateSquareCMPerMinute`, `DeliveredFruitPerMinute`.
+
+**Grower**: `Code`, `Name`, `TraceabilityId` y datos de contacto.
+
+**ArgumentFault** (error 400): `Message`, `Name`, `Value`.
+
+## 5. Lo que la especificación no dice
+
+- El cuerpo exacto del POST que el Sizer hace a `callbackUri`. Hay que capturar uno real.
+- Ningún endpoint relaciona un bin físico con un pack. Ese dato solo puede venir del PLC.
+- No hay endpoint para enviar el Pack complete por Modbus.

@@ -1,0 +1,68 @@
+using System.Text;
+using System.Text.Json;
+using Str.Application.Abstractions;
+
+namespace Str.Integrations.Sizer;
+
+/// <summary>
+/// Cliente de SizerService (Web API JSON, Sizer 14). La BaseAddress se configura en Program.cs.
+/// La API del Sizer es de un solo hilo: no llamar en ciclos.
+/// </summary>
+public sealed class SizerHttpGateway(HttpClient http) : ISizerGateway
+{
+    private const string Root = "SizerService/api/";
+
+    public Task<string> GetStagedBatchesJsonAsync(CancellationToken ct) => GetAsync("GetStagedBatches", ct);
+
+    public Task<string> GetOutletsJsonAsync(CancellationToken ct) => GetAsync("GetOutlets", ct);
+
+    public async Task<IReadOnlyList<SizerBatchInfo>> GetCurrentBatchesAsync(CancellationToken ct)
+    {
+        var body = await GetAsync("GetCurrentBatches", ct);
+        var result = new List<SizerBatchInfo>();
+        using var doc = JsonDocument.Parse(body);
+        if (doc.RootElement.ValueKind != JsonValueKind.Array) return result;
+
+        foreach (var el in doc.RootElement.EnumerateArray())
+        {
+            if (el.ValueKind != JsonValueKind.Object) continue;
+            var id = el.TryGetProperty("Id", out var idEl) && idEl.ValueKind == JsonValueKind.Number
+                && idEl.TryGetInt32(out var n) ? n : -1;
+            var guid = el.TryGetProperty("Guid", out var g) && g.ValueKind == JsonValueKind.String
+                && Guid.TryParse(g.GetString(), out var parsed) ? parsed : Guid.Empty;
+            var name = el.TryGetProperty("Name", out var nm) && nm.ValueKind == JsonValueKind.String
+                ? nm.GetString() ?? "" : "";
+            result.Add(new SizerBatchInfo(id, guid, name));
+        }
+        return result;
+    }
+
+    public async Task<int> ChangeBatchAsync(string batchName, CancellationToken ct)
+    {
+        // Solo el nombre: el Sizer arrastra del lote anterior lo que no se especifica
+        // (variedad, productor, layout). PENDIENTE de confirmar contra la planta.
+        var payload = JsonSerializer.Serialize(new { Name = batchName, AvoidLayoutChange = true });
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, Root + "ChangeBatch");
+        request.Headers.Accept.ParseAdd("application/json");
+        request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+        using var response = await http.SendAsync(request, ct);
+        var body = await response.Content.ReadAsStringAsync(ct);
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException($"ChangeBatch respondió {(int)response.StatusCode}: {body}");
+
+        using var doc = JsonDocument.Parse(body);
+        var el = doc.RootElement;
+        if (el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out var id)) return id;
+        throw new InvalidOperationException($"Respuesta inesperada de ChangeBatch: {body}");
+    }
+
+    private async Task<string> GetAsync(string method, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, Root + method);
+        request.Headers.Accept.ParseAdd("application/json");
+        using var response = await http.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync(ct);
+    }
+}
