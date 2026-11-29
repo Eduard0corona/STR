@@ -1,0 +1,92 @@
+# Preguntas abiertas y respuestas de la planta
+
+Las respuestas se copian textuales, con fecha y quién respondió. No resolver por cuenta propia lo que sigue abierto.
+
+## Abiertas
+
+### Para el mecatrónico (PLC Rochin)
+
+| # | Pregunta | Por qué importa |
+|---|---|---|
+| M1 | ¿Qué marca y modelo de PLC es, y con qué protocolo hablará con STR (OPC UA, Modbus TCP, MQTT, otro)? | Define el adaptador real. |
+| M2 | ¿El PLC empuja los eventos o STR lo consulta? | Define quién inicia la comunicación. |
+| M3 | ¿Puede mandar un id o consecutivo por cada evento? | Sin él, la clave de idempotencia es más frágil. |
+| M4 | ¿Qué hace el PLC si STR no responde: guarda y reenvía, o pierde el dato? | Define si puede haber huecos. |
+| M5 | ¿El PLC detiene el bin hasta que STR valida? ¿En cuánto tiempo debe responder STR? | Si es así, STR está en el ciclo de control. |
+| M6 | En la salida, ¿manda la salida del Sizer junto con el código del bin? | Sin ese dato no se puede ligar el bin con su pack. **La más importante.** |
+| M7 | ¿El Pack complete lo recibe el PLC, STR o ambos? ¿El Sizer puede mandarlo por Modbus? | El diagrama original lo deja como duda. |
+| M8 | ¿Qué operación hay entre el Sizer y el PLC en los bin fillers ("bin listo", "bin lleno")? | En el diagrama original está vacía. |
+| M9 | ¿Puede darnos un PLC de pruebas o un mapa de registros? | Para sustituir el simulador. |
+
+### Para el encargado
+
+| # | Pregunta | Por qué importa |
+|---|---|---|
+| E1 | ¿El lote se valida contra el lote asignado al Sizer o contra el ERP? ¿Quién lo decide y para cuándo? | Hoy se valida contra lotes registrados en STR. |
+| E2 | ¿La pantalla con el botón de liberación es parte de STR o del panel de Rochin? | Define alcance del frontend. |
+| E3 | ¿Los operadores inician sesión con usuario propio? | Auditoría de liberaciones y pesos manuales. |
+| E4 | ¿Los bins de entrada traen código único por bin, o solo el código de lote? | Hoy una lectura equivale a un bin. |
+| E5 | ¿Se permite repesar un bin? ¿El segundo peso reemplaza al primero? | Distinguir repesaje de duplicado. |
+| E6 | ¿Los bins se reutilizan con el mismo código? | Si sí, el código solo no puede ser único. |
+| E7 | ¿Se permite dejar pasar un bin y capturar su peso después? | Respuesta 8 lo deja "por valorar". |
+| E8 | ¿Quién crea los lotes en el Sizer: el operador o STR? | Define si STR usa `AddBatch`/`ChangeBatch`. |
+| E9 | ¿En qué campo del lote del Sizer va el código del ERP? | Hoy va en `Name`. |
+| E10 | ¿El ERP de destino es SAP, Oracle o ambos? ¿Cómo recibe los datos y qué campos pide? | Define los adaptadores de ERP. |
+| E11 | ¿SAP acepta una clave de idempotencia? | Evitar duplicados en el destino. |
+| E12 | ¿Qué hace la línea si STR está caído? ¿Hace falta un servidor de respaldo? | Disponibilidad. |
+| E13 | ¿Cuáles salidas del Sizer llenan bins y cuáles no entran en la etapa 1? | Hoy es configuración (`BinOutletIds`). |
+| E14 | ¿El 15 de marzo es solo la etapa 1? ¿La etapa 2 tiene fecha? | Alcance. |
+
+### Para el cliente
+
+| # | Pregunta |
+|---|---|
+| C1 | Campos exactos del código que se lee en recepción (lote, día y qué más). |
+
+### Para TOMRA o por verificar con el simulador
+
+| # | Pregunta |
+|---|---|
+| T1 | Cuerpo exacto del POST que el Sizer manda a `callbackUri`. |
+| T2 | Si `from` y `to` de `GetEvents` son inclusivos. |
+| T3 | Si repetir `Subscribe` con la misma URL duplica las entregas. |
+| T4 | Si `ChangeBatch` acepta un lote con solo el nombre. |
+
+## Respondidas
+
+### 23 de noviembre de 2026 — Encargado
+
+**¿Qué es CPC en "comunicación a través de CPC"?**
+Fue un error de dedo; en realidad era PLC Rochin.
+
+**¿Qué es el "pack printing AP"?**
+Es una aplicación que se va a utilizar en la segunda etapa del proyecto. Sirve para la impresión de las etiquetas para las cajas.
+
+**4. El código que se lee en recepción, ¿identifica el lote, el bin o ambos? ¿Quién lo genera?**
+> Lote, dia, etc, esa informacion se la voy a solicitar al cliente, para confirmar que informacion vas extrar. PEro principalmente el lote, porque con esa informacion validas que esta entrando el lote correcto.
+
+**5. ¿Contra qué debe validar STR el lote? ¿Qué pasa si no es válido?**
+> Puede haber dos manera A) Se descarga los lotes a correr al Sizer y se valida con el lote asignado al Sizer , B) lo valida con el lote definido en ERP. Si no es valido, existen dos posibilidades : a) se Rechaza (re reazali un proceso de sacar el bin de manera manual, b)Fue un falta positivo y de con una validacion visual y con un boton en un panatlla de deja pasar el bin
+
+**6. ¿Los bins de salida ya traen código desde vacíos? ¿Cómo se sabe qué salida del Sizer llenó cada bin?**
+> Si , ya lo traen , todos los bins traes su codigo unico. La AP Sizer, te va indicar que esta asignado a cada salida.
+
+**7. ¿El peso es bruto o neto? ¿De dónde sale la tara?**
+> El peso en neto , la parte de Automatizacion se encarga de tarar el sistema mecanico/electronico, y te va entregar un el peso ya neto.
+
+**8. Si falla una lectura de código o un pesaje, ¿se detiene la línea o se captura manualmente?**
+> tenemos opciones para que no pare el proceso. A)Ya sea dar revesar a los transportadores y recalibrar el tren de pesado. B) dejar pasar el bin y cargarle el peso de manera manual , con una bascula enpiso, etc , tenemos que valorarlo
+
+### 24 y 25 de noviembre de 2026 — Equipo de desarrollo
+
+- La licencia de API del Sizer, para uso y para pruebas, ya se tiene.
+- El Sizer es versión 14. El simulador ya corre y estará en la misma red que STR.
+- El Sizer de la planta aún no está instalado ni configurado; eso es hasta el final. Primero se simula el flujo.
+- STR es backend con integraciones, dashboard de monitoreo y consultas de trazabilidad.
+  .NET con PostgreSQL sobre Linux en planta. Una planta, varias configuraciones. Entrega el 15 de marzo.
+- El frontend es React con SignalR.
+
+## Lo que la API del Sizer sí respondió
+
+Ver [integraciones/sizer.md](integraciones/sizer.md). En resumen: campos del `PackComplete`, forma de los eventos,
+cómo se activan los lotes y que ningún endpoint relaciona un bin físico con un pack.

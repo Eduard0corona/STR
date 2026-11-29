@@ -109,11 +109,15 @@ Respuesta: `{ "accepted": true, "duplicate": false }`.
 - `POST /api/sim/pack-complete` — solo en desarrollo.
 - `/hubs/monitor` — SignalR. `GET /health`.
 
+## Documentación
+
+Está en [`docs/`](docs/README.md): arquitectura, flujo, glosario, decisiones y preguntas abiertas con la planta.
+
 ## Pendientes
 
 1. Verificar el cuerpo real del callback del Sizer (filas `unparsed` en `inbox_messages`).
 2. Verificar que `ChangeBatch` acepte solo el nombre del lote.
 3. Migraciones en vez de `EnsureCreated`.
-4. Pruebas automáticas de `TraceabilityService`.
+4. Correr por primera vez las pruebas de `tests/Str.Tests` (`dotnet test`, requiere Docker).
 5. Adaptador real del PLC y adaptadores de ERP (SAP/Oracle).
 6. Usuarios, roles y auditoría. Peso manual del bin de salida.

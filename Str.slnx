@@ -8,4 +8,7 @@
     <Project Path="src/Str.Integrations.Erp/Str.Integrations.Erp.csproj" />
     <Project Path="src/Str.Api/Str.Api.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Str.Tests/Str.Tests.csproj" />
+  </Folder>
 </Solution>
