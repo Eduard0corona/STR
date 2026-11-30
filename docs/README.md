@@ -10,6 +10,7 @@
 | [integraciones/plc.md](integraciones/plc.md) | Contrato provisional del PLC. |
 | [decisiones/](decisiones/) | Una decisión de diseño por archivo (ADR). |
 | [prompts-claude-code.md](prompts-claude-code.md) | Prompts para continuar el trabajo con Claude Code. |
+| [revision-automatica.md](revision-automatica.md) | Revisión automática de los pull requests con Claude. |
 
 ## Reglas
 

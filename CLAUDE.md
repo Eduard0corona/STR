@@ -60,6 +60,23 @@ Las dependencias apuntan hacia adentro. El dominio y la aplicación no conocen P
 - Código e identificadores en inglés. Comentarios, documentación y textos de interfaz en español.
 - Los comentarios explican el porqué, no el qué.
 
+## Reglas de revisión
+
+La revisión automática de los PR (`docs/revision-automatica.md`) marca como BLOCKER, y deja su check en rojo:
+
+- Un evento procesado dos veces o perdido: una entrada que no pasa por el inbox con clave única, una salida sin clave
+  de idempotencia, o un índice `UNIQUE` quitado o debilitado.
+- Trazabilidad incorrecta: un bin, un peso o un pack ligado al lote o al bin equivocado, o historial borrado.
+- Más de una transacción por evento, o `SaveChanges` dentro de `TraceabilityService`.
+- Avisos a SignalR antes del commit.
+- El dominio o la aplicación dependiendo de PLC, Sizer o ERP.
+- Un uso prohibido del Sizer: consultas en ciclo o por debajo de 5 segundos, llamadas desde el callback,
+  suscripciones con comodines, métodos fuera de la lista, o las banderas que escriben en el Sizer encendidas
+  en la configuración del repositorio.
+- Documentación de TOMRA copiada al repositorio.
+- Secretos en el código, la configuración o los logs.
+- Pruebas borradas o debilitadas para que pasen.
+
 ## API del Sizer: restricciones
 
 - Web API en JSON: `http://<ip>:8001/<Servicio>/api/<Método>`. Sin autenticación ni cifrado; solo red local.
