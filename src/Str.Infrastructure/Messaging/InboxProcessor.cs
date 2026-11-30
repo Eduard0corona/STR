@@ -13,7 +13,7 @@ namespace Str.Infrastructure.Messaging;
 /// </summary>
 public sealed class InboxProcessor(IServiceScopeFactory scopes, ILogger<InboxProcessor> log) : BackgroundService
 {
-    private const int MaxAttempts = 10;
+    internal const int MaxAttempts = 10;
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -33,7 +33,7 @@ public sealed class InboxProcessor(IServiceScopeFactory scopes, ILogger<InboxPro
         }
     }
 
-    private async Task<bool> ProcessOneAsync(CancellationToken ct)
+    internal async Task<bool> ProcessOneAsync(CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<StrDbContext>();
@@ -66,7 +66,9 @@ public sealed class InboxProcessor(IServiceScopeFactory scopes, ILogger<InboxPro
             await tx.CommitAsync(ct);
             await FlushNotificationsAsync(scope.ServiceProvider, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        // Solo el apagado del worker se deja pasar sin contar un intento. El timeout de un HttpClient también es
+        // OperationCanceledException, pero es una falla del mensaje y tiene que contar.
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             log.LogWarning(ex, "Mensaje de inbox {Id} falló", id);
             await tx.RollbackAsync(ct);
@@ -86,7 +88,7 @@ public sealed class InboxProcessor(IServiceScopeFactory scopes, ILogger<InboxPro
         {
             await services.GetRequiredService<IRealtimeNotifier>().FlushAsync(ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             log.LogWarning(ex, "No se pudo avisar al dashboard");
         }

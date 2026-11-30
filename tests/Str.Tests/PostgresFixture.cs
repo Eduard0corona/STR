@@ -11,7 +11,7 @@ namespace Str.Tests;
 /// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder().WithImage("postgres:17").Build();
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17").Build();
 
     public async Task InitializeAsync()
     {
@@ -22,8 +22,10 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public Task DisposeAsync() => _container.DisposeAsync().AsTask();
 
+    public string ConnectionString => _container.GetConnectionString();
+
     public StrDbContext CreateContext() =>
-        new(new DbContextOptionsBuilder<StrDbContext>().UseNpgsql(_container.GetConnectionString()).Options);
+        new(new DbContextOptionsBuilder<StrDbContext>().UseNpgsql(ConnectionString).Options);
 
     public async Task ResetAsync()
     {

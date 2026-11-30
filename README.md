@@ -5,8 +5,7 @@ Backend .NET + PostgreSQL, dashboard React + SignalR. Esta versión simula el fl
 ## Estado
 
 - El frontend se compiló (`npm run build`).
-- La solución .NET **no se ha compilado**: se escribió sin SDK disponible. Solo se validó la sintaxis
-  de los 32 archivos C#. Lo primero es correr `dotnet build Str.slnx` y corregir lo que marque.
+- La solución .NET compila con el SDK de .NET 10 y `dotnet test Str.slnx` pasa completo (requiere Docker).
 - Apunta a `net10.0`. Para otra versión, cambia `TargetFramework` en `Directory.Build.props`
   y las versiones en `Directory.Packages.props`.
 
@@ -118,6 +117,12 @@ Está en [`docs/`](docs/README.md): arquitectura, flujo, glosario, decisiones y 
 1. Verificar el cuerpo real del callback del Sizer (filas `unparsed` en `inbox_messages`).
 2. Verificar que `ChangeBatch` acepte solo el nombre del lote.
 3. Migraciones en vez de `EnsureCreated`.
-4. Correr por primera vez las pruebas de `tests/Str.Tests` (`dotnet test`, requiere Docker).
-5. Adaptador real del PLC y adaptadores de ERP (SAP/Oracle).
-6. Usuarios, roles y auditoría. Peso manual del bin de salida.
+4. Adaptador real del PLC y adaptadores de ERP (SAP/Oracle).
+5. Usuarios, roles y auditoría. Peso manual del bin de salida.
+6. Peso de entrada con su bin en revisión: el peso va a la lectura validada más antigua sin peso, no a la suya.
+   Si ya se leyó otro bin válido, cae en ese; si no, se descarta. Los pesos que siguen pueden caer en el bin
+   equivocado o perderse. Se resuelve cuando el mecatrónico diga si el PLC espera la validación de STR.
+7. Evento abandonado cuando el Sizer no responde: con `Traceability:ActivateBatchesInSizer` encendida, un evento
+   que activa un lote se abandona tras 10 intentos (unos 3 min si el Sizer no contesta) y el peso de ese bin puede
+   caer en otro. Aparece en el dashboard, pero no se puede reprocesar. Se decide cuando el encargado diga quién crea
+   los lotes en el Sizer y qué pasa con la línea si STR cae.
