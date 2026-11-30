@@ -264,8 +264,10 @@ public sealed class OutboxDispatcherTests(PostgresFixture pg) : IAsyncLifetime
         bool? committedWhenFlushed = null;
         _probe.OnFlush = async () =>
         {
+            // Otra conexión solo ve lo confirmado. Cada FlushAsync cuenta: uno solo antes del commit hace fallar.
             await using var db = pg.CreateContext();
-            committedWhenFlushed = await db.Outbox.AnyAsync(m => m.Id == id && m.ProcessedAt != null);
+            var committed = await db.Outbox.AnyAsync(m => m.Id == id && m.ProcessedAt != null);
+            committedWhenFlushed = (committedWhenFlushed ?? true) && committed;
         };
 
         Assert.True(await DispatchOne());

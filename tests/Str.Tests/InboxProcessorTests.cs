@@ -56,6 +56,12 @@ public sealed class InboxProcessorTests(PostgresFixture pg) : IAsyncLifetime
         return await db.Lots.OrderBy(l => l.Code).Select(l => l.Code).ToArrayAsync(Ct);
     }
 
+    private async Task<string[]> OutboxKeys()
+    {
+        await using var db = pg.CreateContext();
+        return await db.Outbox.OrderBy(m => m.IdempotencyKey).Select(m => m.IdempotencyKey).ToArrayAsync(Ct);
+    }
+
     private async Task SetAttempts(long id, int attempts)
     {
         await using var db = pg.CreateContext();
@@ -76,6 +82,7 @@ public sealed class InboxProcessorTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(0, message.Attempts);
         Assert.Null(message.LastError);
         Assert.Equal(new[] { "L-1" }, await LotCodes());
+        Assert.Equal(new[] { "lote:L-1" }, await OutboxKeys());
 
         Assert.False(await ProcessOne());
         Assert.Equal(new[] { id }, _script.Calls);
@@ -97,12 +104,13 @@ public sealed class InboxProcessorTests(PostgresFixture pg) : IAsyncLifetime
     public async Task Failed_handler_rolls_back_its_changes_counts_the_attempt_and_sends_no_notification()
     {
         var id = await Add("L-1");
-        _script.Handle = async (item, db, notifier) =>
+        _script.Handle = async (item, ports) =>
         {
             // Aun guardado dentro de la transacción, el cambio debe deshacerse.
-            db.Lots.Add(new Lot("PARCIAL", DateTimeOffset.UtcNow));
-            await db.SaveChangesAsync();
-            notifier.Queue("changed", new { kind = "lot" });
+            ports.Db.Lots.Add(new Lot("PARCIAL", DateTimeOffset.UtcNow));
+            ports.Outbox.Enqueue(InboxScript.OutboxDestination, "lote:PARCIAL", "Prueba", "{}");
+            await ports.Db.SaveChangesAsync();
+            ports.Notifier.Queue("changed", new { kind = "lot" });
             throw new InvalidOperationException("falla de prueba");
         };
 
@@ -113,6 +121,7 @@ public sealed class InboxProcessorTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(1, message.Attempts);
         Assert.Equal("falla de prueba", message.LastError);
         Assert.Empty(await LotCodes());
+        Assert.Empty(await OutboxKeys());
         Assert.Equal(0, _probe.FlushCalls);
         Assert.Empty(_probe.Flushed);
     }
@@ -123,8 +132,8 @@ public sealed class InboxProcessorTests(PostgresFixture pg) : IAsyncLifetime
         var id = await Add("L-1");
         var calls = 0;
         var normal = _script.Handle;
-        _script.Handle = (item, db, notifier) =>
-            ++calls == 1 ? throw new InvalidOperationException("falla de prueba") : normal(item, db, notifier);
+        _script.Handle = (item, ports) =>
+            ++calls == 1 ? throw new InvalidOperationException("falla de prueba") : normal(item, ports);
 
         Assert.True(await ProcessOne());
         Assert.True(await ProcessOne());
@@ -134,6 +143,7 @@ public sealed class InboxProcessorTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(1, message.Attempts);
         Assert.Equal(new[] { id, id }, _script.Calls);
         Assert.Equal(new[] { "L-1" }, await LotCodes());
+        Assert.Equal(new[] { "lote:L-1" }, await OutboxKeys());
     }
 
     [Fact]
@@ -143,8 +153,8 @@ public sealed class InboxProcessorTests(PostgresFixture pg) : IAsyncLifetime
         var next = await Add("L-2");
         await SetAttempts(failing, InboxProcessor.MaxAttempts - 1);
         var normal = _script.Handle;
-        _script.Handle = (item, db, notifier) =>
-            item.Id == failing ? throw new InvalidOperationException("falla de prueba") : normal(item, db, notifier);
+        _script.Handle = (item, ports) =>
+            item.Id == failing ? throw new InvalidOperationException("falla de prueba") : normal(item, ports);
 
         Assert.True(await ProcessOne());
         Assert.True(await ProcessOne());
@@ -177,7 +187,7 @@ public sealed class InboxProcessorTests(PostgresFixture pg) : IAsyncLifetime
         // HttpClient informa su timeout con TaskCanceledException aunque nadie haya cancelado el worker,
         // por ejemplo una llamada al Sizer al activar un lote.
         var id = await Add("L-1");
-        _script.Handle = (_, _, _) => throw new TaskCanceledException("Timeout del Sizer");
+        _script.Handle = (_, _) => throw new TaskCanceledException("Timeout del Sizer");
 
         Assert.True(await ProcessOne());
 
@@ -192,10 +202,10 @@ public sealed class InboxProcessorTests(PostgresFixture pg) : IAsyncLifetime
     {
         var id = await Add("L-1");
         using var shutdown = new CancellationTokenSource();
-        _script.Handle = async (_, db, _) =>
+        _script.Handle = async (_, ports) =>
         {
-            db.Lots.Add(new Lot("PARCIAL", DateTimeOffset.UtcNow));
-            await db.SaveChangesAsync();
+            ports.Db.Lots.Add(new Lot("PARCIAL", DateTimeOffset.UtcNow));
+            await ports.Db.SaveChangesAsync();
             await shutdown.CancelAsync();
             shutdown.Token.ThrowIfCancellationRequested();
         };
@@ -239,13 +249,13 @@ public sealed class InboxProcessorTests(PostgresFixture pg) : IAsyncLifetime
         var bothInside = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var inside = 0;
         var normal = _script.Handle;
-        _script.Handle = async (item, db, notifier) =>
+        _script.Handle = async (item, ports) =>
         {
             // Cada worker espera aquí, con su mensaje bloqueado en su transacción, hasta que el otro también entra.
             // Si ambos tomaran el mismo mensaje, o uno esperara el bloqueo del otro, nunca coincidirían.
             if (Interlocked.Increment(ref inside) == 2) bothInside.TrySetResult();
             await bothInside.Task.WaitAsync(Guard);
-            await normal(item, db, notifier);
+            await normal(item, ports);
         };
 
         var worked = await Task.WhenAll(NewWorker().ProcessOneAsync(Ct), NewWorker().ProcessOneAsync(Ct)).WaitAsync(Guard * 2);
@@ -271,10 +281,12 @@ public sealed class InboxProcessorTests(PostgresFixture pg) : IAsyncLifetime
         bool? committedWhenFlushed = null;
         _probe.OnFlush = async () =>
         {
-            // Otra conexión solo ve lo confirmado.
+            // Otra conexión solo ve lo confirmado. Cada FlushAsync cuenta: uno solo antes del commit hace fallar.
             await using var db = pg.CreateContext();
-            committedWhenFlushed = await db.Inbox.AnyAsync(m => m.Id == id && m.ProcessedAt != null)
-                && await db.Lots.AnyAsync(l => l.Code == "L-1");
+            var committed = await db.Inbox.AnyAsync(m => m.Id == id && m.ProcessedAt != null)
+                && await db.Lots.AnyAsync(l => l.Code == "L-1")
+                && await db.Outbox.AnyAsync(m => m.IdempotencyKey == "lote:L-1");
+            committedWhenFlushed = (committedWhenFlushed ?? true) && committed;
         };
 
         Assert.True(await ProcessOne());

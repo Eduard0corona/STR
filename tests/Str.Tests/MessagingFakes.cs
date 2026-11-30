@@ -1,9 +1,8 @@
 using System.Collections.Concurrent;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Str.Application.Abstractions;
 using Str.Domain.Traceability;
-using Str.Infrastructure.Persistence;
+using Str.Infrastructure;
 
 namespace Str.Tests;
 
@@ -34,24 +33,32 @@ public sealed class ProbeNotifier(NotificationProbe probe) : IRealtimeNotifier
     }
 }
 
+/// <summary>Los mismos puertos que recibe TraceabilityService a través de los handlers reales.</summary>
+public sealed record InboxHandlerPorts(IStrDbContext Db, IOutbox Outbox, IRealtimeNotifier Notifier);
+
 /// <summary>Qué hace el handler de prueba con cada mensaje del inbox y con qué mensajes lo llamaron.</summary>
 public sealed class InboxScript
 {
+    public const string OutboxDestination = "log";
+
     public ConcurrentQueue<long> Calls { get; } = new();
 
     /// <summary>
-    /// Corre dentro de la transacción del mensaje. Por omisión registra un lote con la clave del mensaje como código,
-    /// que es un cambio de dominio que solo debe quedar si el mensaje se confirma.
+    /// Corre dentro de la transacción del mensaje. Por omisión hace lo mismo que una regla de trazabilidad: registra un
+    /// lote con la clave del mensaje como código y encola un envío, por los puertos y sin guardar. Los dos cambios solo
+    /// deben quedar si el mensaje se confirma.
     /// </summary>
-    public Func<InboxItem, StrDbContext, IRealtimeNotifier, Task> Handle { get; set; } = (item, db, notifier) =>
+    public Func<InboxItem, InboxHandlerPorts, Task> Handle { get; set; } = (item, ports) =>
     {
-        db.Lots.Add(new Lot(item.MessageKey, DateTimeOffset.UtcNow));
-        notifier.Queue("changed", new { kind = "lot" });
+        ports.Db.Lots.Add(new Lot(item.MessageKey, DateTimeOffset.UtcNow));
+        ports.Outbox.Enqueue(OutboxDestination, $"lote:{item.MessageKey}", "Prueba", "{}");
+        ports.Notifier.Queue("changed", new { kind = "lot" });
         return Task.CompletedTask;
     };
 }
 
-public sealed class ScriptedInboxHandler(InboxScript script, StrDbContext db, IRealtimeNotifier notifier) : IInboxHandler
+public sealed class ScriptedInboxHandler(InboxScript script, IStrDbContext db, IOutbox outbox, IRealtimeNotifier notifier)
+    : IInboxHandler
 {
     public const string SourceName = "prueba";
 
@@ -60,7 +67,7 @@ public sealed class ScriptedInboxHandler(InboxScript script, StrDbContext db, IR
     public Task HandleAsync(InboxItem item, CancellationToken ct)
     {
         script.Calls.Enqueue(item.Id);
-        return script.Handle(item, db, notifier);
+        return script.Handle(item, new InboxHandlerPorts(db, outbox, notifier));
     }
 }
 
@@ -87,12 +94,16 @@ public sealed class ScriptedErpPublisher(OutboxScript script) : IErpPublisher
 
 public static class MessagingServices
 {
-    /// <summary>La misma composición que la API para los workers, con el handler, el ERP y el notificador de prueba.</summary>
+    /// <summary>
+    /// La infraestructura de la API (AddInfrastructure) con el handler, el ERP y el notificador de prueba. Así los
+    /// puertos que usa el handler resuelven al mismo StrDbContext que abre la transacción del worker, como en planta.
+    /// Los workers registrados como hosted services no arrancan: aquí no hay host que los inicie.
+    /// </summary>
     public static ServiceProvider Build(
         PostgresFixture pg, NotificationProbe probe, InboxScript? inbox = null, OutboxScript? outbox = null)
     {
         var services = new ServiceCollection();
-        services.AddDbContext<StrDbContext>(o => o.UseNpgsql(pg.ConnectionString));
+        services.AddInfrastructure(pg.ConnectionString);
         services.AddSingleton(probe);
         services.AddScoped<IRealtimeNotifier, ProbeNotifier>();
         services.AddSingleton(inbox ?? new InboxScript());

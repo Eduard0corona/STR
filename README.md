@@ -119,3 +119,5 @@ Está en [`docs/`](docs/README.md): arquitectura, flujo, glosario, decisiones y 
 3. Migraciones en vez de `EnsureCreated`.
 4. Adaptador real del PLC y adaptadores de ERP (SAP/Oracle).
 5. Usuarios, roles y auditoría. Peso manual del bin de salida.
+6. Peso de entrada que llega con su bin en revisión: hoy se descarta y el siguiente peso cae en el bin equivocado.
+   Se resuelve cuando el mecatrónico diga si el PLC espera la validación de STR.
