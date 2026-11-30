@@ -5,8 +5,7 @@ Backend .NET + PostgreSQL, dashboard React + SignalR. Esta versión simula el fl
 ## Estado
 
 - El frontend se compiló (`npm run build`).
-- La solución .NET **no se ha compilado**: se escribió sin SDK disponible. Solo se validó la sintaxis
-  de los 32 archivos C#. Lo primero es correr `dotnet build Str.slnx` y corregir lo que marque.
+- La solución .NET compila con el SDK de .NET 10 y `dotnet test Str.slnx` pasa completo (requiere Docker).
 - Apunta a `net10.0`. Para otra versión, cambia `TargetFramework` en `Directory.Build.props`
   y las versiones en `Directory.Packages.props`.
 
@@ -118,6 +117,5 @@ Está en [`docs/`](docs/README.md): arquitectura, flujo, glosario, decisiones y 
 1. Verificar el cuerpo real del callback del Sizer (filas `unparsed` en `inbox_messages`).
 2. Verificar que `ChangeBatch` acepte solo el nombre del lote.
 3. Migraciones en vez de `EnsureCreated`.
-4. Correr por primera vez las pruebas de `tests/Str.Tests` (`dotnet test`, requiere Docker).
-5. Adaptador real del PLC y adaptadores de ERP (SAP/Oracle).
-6. Usuarios, roles y auditoría. Peso manual del bin de salida.
+4. Adaptador real del PLC y adaptadores de ERP (SAP/Oracle).
+5. Usuarios, roles y auditoría. Peso manual del bin de salida.

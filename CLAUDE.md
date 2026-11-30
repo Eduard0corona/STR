@@ -129,8 +129,8 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
 
 ## Estado actual
 
-- El frontend compila. El backend **nunca se ha compilado**: se escribió sin SDK y solo se validó la sintaxis.
-- `tests/Str.Tests` existe pero **nunca se ha corrido**. Usa Testcontainers y necesita Docker.
+- El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
+- `dotnet test Str.slnx` pasa completo (87 pruebas). Usa Testcontainers y necesita Docker.
 - La documentación vive en `docs/`; empieza por `docs/README.md`.
 - No se ha confirmado el cuerpo real del callback del Sizer ni que `ChangeBatch` acepte solo el nombre.
 - Usa `EnsureCreated` en vez de migraciones.
