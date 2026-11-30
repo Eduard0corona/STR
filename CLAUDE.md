@@ -131,9 +131,11 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
 - `dotnet test Str.slnx` pasa completo (87 pruebas). Usa Testcontainers y necesita Docker.
-- Defecto conocido, sin corregir: si el peso de entrada llega mientras su bin está en revisión, se descarta, y el
-  siguiente peso cae en el bin equivocado (la lectura más antigua sin peso). Depende de si el PLC espera la validación
-  de STR, pregunta abierta con el mecatrónico.
+- Defecto conocido, sin corregir: el peso de entrada no se liga a su propia lectura. Va a la lectura validada o
+  liberada más antigua sin peso de la estación, y se salta las que están en revisión. Con el bin A en revisión:
+  si ya se leyó un bin válido B, el peso de A cae en B, y el de B cae en A si ya se liberó o se descarta. Si no,
+  el peso de A se descarta, y si A se libera, el peso del siguiente bin cae en A. Depende de si el PLC espera la
+  validación de STR, pregunta abierta con el mecatrónico.
 - La documentación vive en `docs/`; empieza por `docs/README.md`.
 - No se ha confirmado el cuerpo real del callback del Sizer ni que `ChangeBatch` acepte solo el nombre.
 - Usa `EnsureCreated` en vez de migraciones.
