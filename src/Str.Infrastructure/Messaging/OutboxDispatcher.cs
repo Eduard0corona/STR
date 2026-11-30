@@ -31,7 +31,7 @@ public sealed class OutboxDispatcher(IServiceScopeFactory scopes, ILogger<Outbox
         }
     }
 
-    private async Task<bool> DispatchOneAsync(CancellationToken ct)
+    internal async Task<bool> DispatchOneAsync(CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<StrDbContext>();
@@ -59,7 +59,9 @@ public sealed class OutboxDispatcher(IServiceScopeFactory scopes, ILogger<Outbox
 
             msg.ProcessedAt = DateTimeOffset.UtcNow;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        // Solo el apagado del worker se deja pasar sin contar un intento. El timeout de un HttpClient también es
+        // OperationCanceledException, pero es una falla del envío y tiene que contar.
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             msg.Attempts++;
             msg.LastError = ex.Message;
@@ -78,7 +80,7 @@ public sealed class OutboxDispatcher(IServiceScopeFactory scopes, ILogger<Outbox
             notifier.Queue("changed", new { kind = "outbox" });
             await notifier.FlushAsync(ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             log.LogWarning(ex, "No se pudo avisar al dashboard");
         }

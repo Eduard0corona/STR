@@ -4,4 +4,8 @@
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
     <ProjectReference Include="..\Str.Application\Str.Application.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Las pruebas ejecutan un ciclo a la vez de InboxProcessor y OutboxDispatcher, sin esperas de tiempo. -->
+    <InternalsVisibleTo Include="Str.Tests" />
+  </ItemGroup>
 </Project>
