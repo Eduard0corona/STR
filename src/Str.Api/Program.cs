@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
 using Str.Api;
 using Str.Api.Hubs;
 using Str.Api.Workers;
@@ -57,9 +58,10 @@ var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
-    // Solo para arrancar. Sustituir por migraciones: dotnet ef migrations add Inicial
+    // En desarrollo la base se pone al día al arrancar. En planta no: las migraciones se aplican antes de desplegar,
+    // con el script o el bundle del README, para que el cambio de esquema sea un paso visible y con respaldo.
     await using var scope = app.Services.CreateAsyncScope();
-    await scope.ServiceProvider.GetRequiredService<StrDbContext>().Database.EnsureCreatedAsync();
+    await scope.ServiceProvider.GetRequiredService<StrDbContext>().Database.MigrateAsync();
 }
 
 app.MapStrEndpoints();

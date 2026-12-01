@@ -15,6 +15,7 @@ Entrega de la etapa 1: 15 de marzo de 2027.
 
 ```bash
 docker compose up -d                     # PostgreSQL
+dotnet tool restore                      # dotnet-ef, para las migraciones
 dotnet build Str.slnx
 dotnet test Str.slnx                     # necesita Docker (Testcontainers)
 dotnet run --project src/Str.Api         # http://localhost:5080
@@ -22,7 +23,9 @@ cd web && npm install && npm run dev     # http://localhost:5173
 cd web && npm run build                  # typecheck + build del frontend
 ```
 
-En desarrollo la base se crea con `EnsureCreated`. Si cambia el esquema: `docker compose down -v`.
+El esquema está en migraciones de EF Core (`src/Str.Infrastructure/Persistence/Migrations`). En desarrollo la API
+las aplica al arrancar; en planta se aplican antes de desplegar (sección «Migraciones» del README). Si cambia el modelo:
+`dotnet ef migrations add <Nombre> --project src/Str.Infrastructure --output-dir Persistence/Migrations`.
 
 ## Estructura
 
@@ -130,7 +133,7 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (87 pruebas). Usa Testcontainers y necesita Docker.
+- `dotnet test Str.slnx` pasa completo (89 pruebas). Usa Testcontainers y necesita Docker.
 - Defecto conocido, sin corregir: el peso de entrada no se liga a su propia lectura. Va a la lectura validada o
   liberada más antigua sin peso de la estación, y se salta las que están en revisión. Con el bin A en revisión:
   si ya se leyó un bin válido B, el peso de A cae en B, y el de B cae en A si ya se liberó o se descarta. Si no,
@@ -144,7 +147,6 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
   el Sizer y de qué pasa con la línea si STR cae, preguntas abiertas con el encargado.
 - La documentación vive en `docs/`; empieza por `docs/README.md`.
 - No se ha confirmado el cuerpo real del callback del Sizer ni que `ChangeBatch` acepte solo el nombre.
-- Usa `EnsureCreated` en vez de migraciones.
 
 ## Cómo trabajar aquí
 
