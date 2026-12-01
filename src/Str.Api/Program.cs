@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using Microsoft.EntityFrameworkCore;
 using Str.Api;
 using Str.Api.Hubs;
 using Str.Api.Workers;
@@ -56,12 +55,14 @@ builder.Services.AddScoped<PlcEventIngestor>();
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
+// En desarrollo aplica las migraciones; en planta solo comprueba que estén aplicadas (ver DatabaseStartup).
+await using (var scope = app.Services.CreateAsyncScope())
 {
-    // En desarrollo la base se pone al día al arrancar. En planta no: las migraciones se aplican antes de desplegar,
-    // con el script o el bundle del README, para que el cambio de esquema sea un paso visible y con respaldo.
-    await using var scope = app.Services.CreateAsyncScope();
-    await scope.ServiceProvider.GetRequiredService<StrDbContext>().Database.MigrateAsync();
+    await DatabaseStartup.PrepareAsync(
+        scope.ServiceProvider.GetRequiredService<StrDbContext>(),
+        app.Environment.IsDevelopment(),
+        app.Logger,
+        app.Lifetime.ApplicationStopping);
 }
 
 app.MapStrEndpoints();
