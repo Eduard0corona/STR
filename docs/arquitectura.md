@@ -63,7 +63,7 @@ Las dependencias apuntan hacia adentro: el dominio y la aplicación no conocen P
 | Falla un envío al ERP | Se cuenta un intento y se espera 5 s, 10 s, 20 s… hasta 10 min. Nunca se abandona. |
 | Una llamada vence por timeout (Sizer, ERP) | Cuenta como falla, igual que cualquier otro error. |
 | STR se apaga a mitad de un mensaje | Se deshace sin contar intento y se retoma al arrancar. |
-| Falla el aviso a SignalR | Se registra. El mensaje ya quedó procesado y el dashboard se pone al día con el siguiente aviso o al reconectar. |
+| Falla el aviso a SignalR | Se registra y el mensaje ya quedó procesado. Un aviso de cambio se recupera con el siguiente aviso o al reconectar. Un aviso `warning` (peso sin lectura) no: no está en `/api/overview` ni en el log, y solo queda el evento crudo en `inbox_messages`. |
 
 Detalle en [ADR 0010](decisiones/0010-reintentos-y-fallas.md).
 

@@ -49,5 +49,5 @@ y una ventana de tiempo, que es más frágil.
 | Evento | Regla |
 |---|---|
 | `LotCodeRead` | Valida el lote. Si es válido, registra el bin y activa el lote. Si no, deja el bin en revisión. |
-| `InboundBinWeighed` | Asigna el peso a la lectura validada o liberada más antigua sin peso de esa estación, y se salta las que están en revisión. Si no hay ninguna, solo avisa al dashboard y el peso se pierde. Ver el defecto conocido en el README («Pendientes»). |
+| `InboundBinWeighed` | Asigna el peso a la lectura validada o liberada más antigua sin peso de esa estación, y se salta las que están en revisión. Si no hay ninguna, el peso se pierde: solo se avisa a quien tenga el dashboard abierto, y no queda en `/api/overview` ni en el log, sino solo como evento crudo en `inbox_messages`. Ver el defecto conocido en el README («Pendientes»). |
 | `OutboundBinWeighed` | Registra el bin y lo liga con el pack más antiguo sin bin de esa salida. Si trae peso, encola el envío al ERP. |

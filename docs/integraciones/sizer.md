@@ -129,7 +129,12 @@ Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salv
   por detrás de ese id, reinició su numeración y los pide desde 0. El inbox descarta lo repetido.
 - **Activación**: busca el lote por nombre en `GetCurrentBatches` y lo reutiliza si ya existe. Si no, llama a
   `ChangeBatch` con solo `Name` y `AvoidLayoutChange = true`; falta confirmar que el Sizer lo acepte así (T4).
-  Corre dentro de la transacción del evento: si el Sizer falla o no responde, el evento se reintenta cada 2 s, y
-  cada reintento vuelve a llamar al Sizer por debajo de los 5 s que permite su API. Tras 10 intentos el evento queda
-  fuera. Es un pendiente de diseño (README, «Pendientes»; [ADR 0010](../decisiones/0010-reintentos-y-fallas.md)) que
-  hay que resolver antes de encender la bandera.
+  Corre dentro de la transacción de quien activa el lote, y lo que pasa si el Sizer falla depende de por dónde entra:
+  - **Lectura del PLC** (inbox): el evento se reintenta cada 2 s, y cada reintento vuelve a llamar al Sizer por debajo
+    de los 5 s que permite su API. Tras 10 intentos el evento queda fuera.
+  - **Liberación de un bin** (endpoint del operador): no hay reintento. Si el Sizer rechaza o responde con error, el
+    operador recibe un 400. Si vence por timeout, recibe un 500, y el Sizer pudo haber aplicado el `ChangeBatch` de
+    todos modos; el siguiente intento lo encuentra por nombre y lo reutiliza.
+
+  Es un pendiente de diseño (README, «Pendientes»; [ADR 0010](../decisiones/0010-reintentos-y-fallas.md)) que hay
+  que resolver antes de encender la bandera.
