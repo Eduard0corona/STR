@@ -13,7 +13,8 @@ mismo mensaje se reintentaba para siempre delante de todos los demás.
   llegada. Tras 10 intentos (`InboxProcessor.MaxAttempts`) el mensaje queda fuera de la cola y se muestra en el
   dashboard. Esta espera no sirve para los eventos que llaman al Sizer (ver «Consecuencias»).
 - **Outbox:** cada falla cuenta un intento y espera 5 s, 10 s, 20 s… hasta 10 min. Nunca se abandona: la entrega es
-  «al menos una vez» y el destino reconoce la clave de idempotencia.
+  «al menos una vez», así que el destino debe reconocer la clave de idempotencia o el adaptador consultar antes de
+  enviar ([ADR 0004](0004-outbox-con-reintentos.md)). Si SAP acepta esa clave sigue abierto (E11).
 - Un timeout cuenta como falla, igual que cualquier otro error. Solo el apagado del worker, con su token cancelado,
   deja el mensaje pendiente sin contar el intento.
 - Si falla el aviso a SignalR, se registra y no se deshace nada: el mensaje ya quedó confirmado.
@@ -29,5 +30,8 @@ mismo mensaje se reintentaba para siempre delante de todos los demás.
   pantalla del operador. Eso rompe la regla de su API, nada en ciclo ni por debajo de 5 s. Mientras la bandera siga
   apagada no ocurre; antes de encenderla hay que resolver el pendiente de diseño, con una espera mínima o creciente
   para los eventos que llaman al Sizer, o sacando `ChangeBatch` de la transacción del evento.
+- Mientras ningún destino deduplique, un envío que el ERP aplicó pero cuya respuesta venció por timeout se reenvía y
+  puede quedar dos veces en el ERP. Hoy el único adaptador escribe al log; los de SAP y Oracle tendrán que cumplir el
+  requisito de arriba.
 - El dashboard muestra los mensajes abandonados, pero todavía no permite reprocesarlos.
 - Las pruebas de `InboxProcessor` y `OutboxDispatcher` cubren estos casos, incluido el timeout frente al apagado.
