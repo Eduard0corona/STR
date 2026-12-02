@@ -1,0 +1,140 @@
+using Microsoft.EntityFrameworkCore;
+using Str.Application.Abstractions;
+using Str.Infrastructure.Messaging;
+using Str.Integrations.Sizer;
+
+namespace Str.Tests;
+
+/// <summary>
+/// Recuperación de eventos del Sizer con el inbox real. El Sizer falso guarda los eventos que «tiene» y registra
+/// qué rangos le pidieron, para comprobar que STR no pide de más ni deja huecos, sobre todo cuando el Sizer reinicia
+/// su numeración.
+/// </summary>
+[Collection(PostgresCollection.Name)]
+public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private const string Event = "BatchChange";
+    private static readonly CancellationToken Ct = CancellationToken.None;
+
+    // Antes y después de un reinicio de la numeración, el mismo id es otro evento: cambia su EventTime.
+    private const string BeforeReset = "2026-12-01T08:00:00";
+    private const string AfterReset = "2026-12-02T08:00:00";
+
+    private readonly FakeSizerEvents _sizer = new();
+
+    public Task InitializeAsync() => pg.ResetAsync();
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    private static string Json(long id, string time) =>
+        $$$"""{"Id":{{{id}}},"EventName":"{{{Event}}}","EventTime":"{{{time}}}","EventArgs":{"BatchId":"7"}}""";
+
+    /// <summary>Eventos que llegaron por callback, en este orden.</summary>
+    private async Task Received(string time, params long[] ids)
+    {
+        await using var db = pg.CreateContext();
+        var ingestor = new SizerEventIngestor(new EfInbox(db));
+        foreach (var id in ids) await ingestor.IngestAsync(Json(id, time), Ct);
+    }
+
+    private async Task<int> Recover()
+    {
+        await using var db = pg.CreateContext();
+        var inbox = new EfInbox(db);
+        return await new SizerEventRecovery(_sizer, inbox, new SizerEventIngestor(inbox)).RecoverAsync(Event, Ct);
+    }
+
+    private async Task<int> Stored()
+    {
+        await using var db = pg.CreateContext();
+        return await db.Inbox.CountAsync(m => m.EventType == Event, Ct);
+    }
+
+    [Fact]
+    public async Task First_time_asks_for_nothing()
+    {
+        _sizer.Has(AfterReset, 1, 2, 3);
+
+        Assert.Equal(0, await Recover());
+
+        Assert.Empty(_sizer.Requests);
+    }
+
+    [Fact]
+    public async Task Asks_from_the_last_received_event_up_to_the_last_one_in_the_sizer()
+    {
+        await Received(BeforeReset, 8, 9, 10);
+        _sizer.Has(BeforeReset, 8, 9, 10, 11, 12);
+
+        Assert.Equal(2, await Recover());
+
+        Assert.Equal(new[] { (10L, 12L) }, _sizer.Requests);
+    }
+
+    [Fact]
+    public async Task Up_to_date_asks_for_nothing()
+    {
+        await Received(BeforeReset, 8, 9, 10);
+        _sizer.Has(BeforeReset, 8, 9, 10);
+
+        Assert.Equal(0, await Recover());
+
+        Assert.Empty(_sizer.Requests);
+    }
+
+    [Fact]
+    public async Task After_a_reset_asks_from_zero_once_and_then_follows_the_new_numbering()
+    {
+        // Antes del reinicio el Sizer iba en 5000.
+        await Received(BeforeReset, 4999, 5000);
+        _sizer.Has(AfterReset, 1, 2, 3);
+
+        Assert.Equal(3, await Recover());
+
+        // En la siguiente sincronización la numeración nueva sigue por debajo de 5000: no se vuelve a pedir desde 0.
+        _sizer.Has(AfterReset, 4, 5);
+        Assert.Equal(2, await Recover());
+
+        Assert.Equal(new[] { (0L, 3L), (3L, 5L) }, _sizer.Requests);
+        Assert.Equal(7, await Stored());
+    }
+
+    [Fact]
+    public async Task After_a_reset_the_new_numbering_passing_the_old_maximum_leaves_no_gap()
+    {
+        // La numeración vieja llegó a 5000; tras el reinicio, STR recibió hasta el 4900 de la nueva y se cayó.
+        await Received(BeforeReset, 5000);
+        await Received(AfterReset, 4899, 4900);
+        _sizer.Has(AfterReset, 4899, 4900, 4950, 4999, 5000, 5001, 6000);
+
+        Assert.Equal(5, await Recover());
+
+        Assert.Equal(new[] { (4900L, 6000L) }, _sizer.Requests);
+    }
+
+    /// <summary>Sizer falso: responde GetLastEventId y GetEvents con los eventos que se le dieron.</summary>
+    private sealed class FakeSizerEvents : ISizerEventGateway
+    {
+        private readonly List<(long Id, string Time)> _events = [];
+
+        public List<(long From, long To)> Requests { get; } = [];
+
+        public void Has(string time, params long[] ids) => _events.AddRange(ids.Select(id => (id, time)));
+
+        public Task<bool> SubscribeAsync(string eventName, string callbackUri, CancellationToken ct) => Task.FromResult(true);
+
+        public Task<bool> UnsubscribeAsync(string eventName, string callbackUri, CancellationToken ct) => Task.FromResult(true);
+
+        // El último id es el del evento más reciente, que después de un reinicio puede ser menor que los anteriores.
+        public Task<long> GetLastEventIdAsync(string eventName, CancellationToken ct) => Task.FromResult(_events[^1].Id);
+
+        public Task<string> GetEventsJsonAsync(string eventName, long from, long to, CancellationToken ct)
+        {
+            Requests.Add((from, to));
+            // Solo los eventos de la numeración vigente: la del evento más reciente.
+            var current = _events[^1].Time;
+            var events = _events.Where(e => e.Time == current && e.Id >= from && e.Id <= to).Select(e => Json(e.Id, e.Time));
+            return Task.FromResult("[" + string.Join(",", events) + "]");
+        }
+    }
+}

@@ -50,8 +50,7 @@ public sealed class SizerSubscriptionWorker(
     {
         await using var scope = scopes.CreateAsyncScope();
         var gateway = scope.ServiceProvider.GetRequiredService<ISizerEventGateway>();
-        var ingestor = scope.ServiceProvider.GetRequiredService<SizerEventIngestor>();
-        var inbox = scope.ServiceProvider.GetRequiredService<IInbox>();
+        var recovery = scope.ServiceProvider.GetRequiredService<SizerEventRecovery>();
 
         foreach (var name in _options.Events.Distinct())
         {
@@ -59,16 +58,7 @@ public sealed class SizerSubscriptionWorker(
             var subscribed = await gateway.SubscribeAsync(name, _options.CallbackUrl, ct);
             if (!subscribed) log.LogWarning("El Sizer rechazó la suscripción a {Event}", name);
 
-            var cursor = await inbox.GetLastSequenceAsync(SizerEventIngestor.Source, name, ct);
-            if (cursor is null) continue; // Primera vez: no hay punto de partida que recuperar.
-
-            var last = await gateway.GetLastEventIdAsync(name, ct);
-            if (last == cursor) continue;
-
-            // Si el Sizer va por detrás de nuestro cursor, reinició su numeración: se pide desde el inicio.
-            var from = last < cursor ? 0 : cursor.Value;
-            var json = await gateway.GetEventsJsonAsync(name, from, last, ct);
-            var added = await ingestor.IngestAsync(json, ct);
+            var added = await recovery.RecoverAsync(name, ct);
             if (added > 0) log.LogInformation("Recuperados {Count} eventos {Event} del Sizer", added, name);
         }
     }

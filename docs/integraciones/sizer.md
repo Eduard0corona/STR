@@ -124,16 +124,18 @@ para revisarlo sin perderlo.
 
 Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salvo por el diagnóstico manual.
 
-- **Suscripción** (`SizerSubscriptionWorker`): se suscribe a cada evento de `Sizer:Events` con su nombre exacto. Si
-  el inbox ya tiene eventos de ese tipo, pide con `GetEvents` los que haya desde el último id guardado; si el Sizer va
-  por detrás de ese id, supone que reinició su numeración y los pide desde 0. El inbox descarta lo repetido.
+- **Suscripción** (`SizerSubscriptionWorker`, con la recuperación en `SizerEventRecovery`): se suscribe a cada evento
+  de `Sizer:Events` con su nombre exacto. Si el inbox ya tiene eventos de ese tipo, pide con `GetEvents` los que haya
+  desde el id del último evento recibido; si el Sizer va por detrás de ese id, supone que reinició su numeración y los
+  pide desde 0. El inbox descarta lo repetido.
 
-  **Defecto conocido:** el «último id guardado» es el máximo de `source_sequence` en el inbox, que no baja después de
-  un reinicio de la numeración. Mientras la numeración nueva no alcance ese máximo, cada sincronización (al arrancar y
-  cada 10 min) vuelve a pedir desde 0 todo el historial nuevo, cada vez más largo, y cada consulta bloquea la pantalla
-  del operador. Y si STR estaba caído cuando la numeración nueva pasó el máximo viejo, pide desde ese máximo: los
-  eventos de en medio no se piden nunca, y si eran `PackComplete`, el bin de salida se liga con otro pack o queda sin
-  pack. Hay que corregirlo antes de encender `Sizer:SubscribeOnStartup`.
+  El cursor es el id del último evento recibido, no el mayor: después de un reinicio sigue a la numeración nueva, así
+  que solo se pide desde 0 una vez y no quedan huecos cuando la numeración nueva pasa a la vieja.
+
+  **Límite que queda:** si el Sizer reinicia su numeración mientras STR está caído, y para cuando STR vuelve la
+  numeración nueva ya rebasó el último id que STR recibió, STR pide desde ese id y no ve los eventos anteriores de la
+  numeración nueva. Por el id solo no se distingue de un Sizer que siguió contando; habría que comparar el `EventTime`
+  del evento con ese id, y para eso falta saber si `GetEvents` incluye sus extremos (T2).
 - **Activación**: busca el lote por nombre en `GetCurrentBatches` y lo reutiliza si ya existe. Si no, llama a
   `ChangeBatch` con solo `Name` y `AvoidLayoutChange = true`; falta confirmar que el Sizer lo acepte así (T4).
   Corre dentro de la transacción de quien activa el lote, y lo que pasa si el Sizer falla depende de por dónde entra:
