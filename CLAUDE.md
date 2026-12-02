@@ -150,6 +150,9 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
 - Defecto conocido, sin corregir: tras un reinicio de la numeración del Sizer, la recuperación de eventos usa como
   cursor el máximo id del inbox, que no baja. Pide todo desde 0 en cada sincronización y puede perder eventos si STR
   estaba caído. Hay que corregirlo antes de encender `Sizer:SubscribeOnStartup` (`docs/integraciones/sizer.md`).
+- Pendiente, sin corregir: liberar un bin de un lote cerrado lo reabre y, con `ActivateBatchesInSizer` encendida, lo
+  vuelve a activar en el Sizer, que cambia de lote en toda la máquina y desplaza al lote que corría. Hay que decidirlo
+  antes de encender la bandera (E2, E8).
 - La documentación vive en `docs/`; empieza por `docs/README.md`.
 - No se ha confirmado el cuerpo real del callback del Sizer ni que `ChangeBatch` acepte solo el nombre.
 

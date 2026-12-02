@@ -187,3 +187,6 @@ Está en [`docs/`](docs/README.md): arquitectura, flujo, glosario, decisiones y 
    inbox, que no baja. Hasta que la numeración nueva lo alcance, cada sincronización vuelve a pedir todo desde 0; y
    si STR estaba caído cuando la numeración nueva lo pasó, se pierden los eventos de en medio. Hay que corregirlo
    antes de encender `Sizer:SubscribeOnStartup` (detalle en `docs/integraciones/sizer.md`).
+8. Liberar un bin de un lote cerrado lo reabre y, con `Traceability:ActivateBatchesInSizer` encendida, lo vuelve a
+   activar en el Sizer con `ChangeBatch`, que cambia de lote en toda la máquina: el lote que corría queda cerrado y su
+   fruta se atribuye al viejo. Hay que decidir qué debe pasar antes de encender la bandera (preguntas E2 y E8).

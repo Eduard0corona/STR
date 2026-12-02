@@ -119,7 +119,7 @@ para revisarlo sin perderlo.
 | Uso | Endpoints | Cuándo | Bandera |
 |---|---|---|---|
 | Suscripción y recuperación | `Subscribe`, `UnSubscribe`, `GetLastEventId`, `GetEvents` | Al arrancar, cada `Sizer:ResubscribeMinutes` (10 min) y al apagar | `Sizer:SubscribeOnStartup` |
-| Activar un lote | `GetCurrentBatches`, `ChangeBatch` | Al validar o liberar el primer bin de un lote pendiente | `Traceability:ActivateBatchesInSizer` |
+| Activar un lote | `GetCurrentBatches`, `ChangeBatch` | Al validar o liberar el primer bin de un lote pendiente, y al liberar un bin de un lote cerrado, que lo reabre | `Traceability:ActivateBatchesInSizer` |
 | Diagnóstico manual | `GetStagedBatches`, `GetOutlets` | Solo cuando alguien llama a `/api/sizer/...` | — |
 
 Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salvo por el diagnóstico manual.
@@ -145,3 +145,8 @@ Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salv
 
   Es un pendiente de diseño (README, «Pendientes»; [ADR 0010](../decisiones/0010-reintentos-y-fallas.md)) que hay
   que resolver antes de encender la bandera.
+
+  **Reabrir un lote lo vuelve a activar.** Liberar un bin de un lote cerrado lo reabre, y STR llama a `ChangeBatch`
+  con ese lote, que cambia de lote en toda la máquina. El Sizer regresa al lote viejo mientras pasa fruta del que
+  estaba corriendo; el `BatchChange` siguiente cierra ese lote en STR, sus bins quedan en revisión con «Lote ya
+  cerrado» y su fruta se atribuye en el Sizer al lote viejo. También hay que resolverlo antes de encender la bandera.

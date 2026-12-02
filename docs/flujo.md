@@ -87,6 +87,6 @@ Si llega sin peso, se liga con su pack pero no se envía al ERP.
 
 | Entidad | Estados |
 |---|---|
-| Lote | Pendiente → Activo → Cerrado. Un lote cerrado se reabre si un operador libera un bin suyo. Liberar un bin de un lote no registrado crea el lote. |
+| Lote | Pendiente → Activo → Cerrado. Un lote cerrado se reabre si un operador libera un bin suyo; con `ActivateBatchesInSizer` encendida, eso lo vuelve a activar en el Sizer y desplaza al lote que corría (pendiente, ver [integraciones/sizer.md](integraciones/sizer.md)). Liberar un bin de un lote no registrado crea el lote. |
 | Bin de entrada | Validado, o En revisión → Liberado o Rechazado. |
 | Bin de salida | Sin pack → Ligado → Encolado al ERP (solo si trae peso). |
