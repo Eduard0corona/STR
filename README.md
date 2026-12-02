@@ -50,8 +50,8 @@ dotnet ef migrations remove --project src/Str.Infrastructure
 ### En planta
 
 Fuera de `Development` la API no cambia el esquema: las migraciones se aplican antes de desplegar cada versión.
-Si a la base le falta alguna, la API no arranca y dice cuál. Si la base no responde al arrancar, la API arranca
-igual y lo deja en el log.
+Si a la base le falta alguna, la API no arranca y dice cuál. Si al arrancar no puede consultar la base (no responde
+o rechaza las credenciales), arranca igual y deja la causa en el log.
 
 1. Respalda la base: `pg_dump -Fc -h <host> -U <usuario> -d str -f str-antes-de-<versión>.dump`.
 2. Desde el commit que se va a desplegar, genera el script. Es idempotente: solo aplica lo que falte.

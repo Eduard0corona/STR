@@ -13,8 +13,8 @@ trazabilidad de la temporada: no se puede borrar para cambiar el esquema.
 - Fuera de desarrollo, la API no cambia el esquema. Las migraciones se aplican antes de desplegar, con respaldo previo,
   mediante un script SQL idempotente que se revisa antes de correrlo. Si no hay `psql`, con un bundle autocontenido.
 - Fuera de desarrollo, la API comprueba al arrancar que la base tenga todas las migraciones, y si falta alguna
-  no arranca. Si la base no responde, arranca igual y lo registra, como antes de esta comprobación: qué hacer con
-  la línea cuando STR o la base caen sigue abierto con la planta.
+  no arranca. Si no puede consultar la base (no responde o rechaza las credenciales), arranca igual y registra la
+  causa, como antes de esta comprobación: qué hacer con la línea cuando STR o la base caen sigue abierto con la planta.
 - Una fábrica de tiempo de diseño crea el contexto para `dotnet ef` sin arrancar la API, así las herramientas no
   dependen de la configuración del Sizer ni del resto de la composición.
 - Las pruebas construyen su base con las migraciones, y una prueba falla si el modelo cambió sin su migración.
