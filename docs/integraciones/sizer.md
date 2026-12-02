@@ -15,6 +15,8 @@ Base de cada servicio: `http://<ip>:8001/<Servicio>/api/`
 
 ## 1. Los que STR usa en la etapa 1
 
+Hoy el código solo llama a ocho de ellos (sección 6). Los demás de esta sección están previstos para la etapa 1.
+
 ### Eventos (SizerEventService)
 
 | Método | Ruta | Entrada | Salida | Para qué |
@@ -106,3 +108,26 @@ El resto de SizerService son lecturas de métricas por carril, etiquetas, muestr
 - El cuerpo exacto del POST que el Sizer hace a `callbackUri`. Hay que capturar uno real.
 - Ningún endpoint relaciona un bin físico con un pack. Ese dato solo puede venir del PLC.
 - No hay endpoint para enviar el Pack complete por Modbus.
+
+Mientras no se capture un callback real (T1), `SizerEventParser` acepta varias formas: un evento, una lista de
+eventos, la respuesta de long polling (`Events`), un objeto con una sola propiedad que envuelve al evento, y
+`EventArgs` como mapa o como lista de pares `Key`/`Value`. Lo que no reconoce se guarda en el inbox como `unparsed`,
+para revisarlo sin perderlo.
+
+## 6. Cómo lo usa STR hoy
+
+| Uso | Endpoints | Cuándo | Bandera |
+|---|---|---|---|
+| Suscripción y recuperación | `Subscribe`, `UnSubscribe`, `GetLastEventId`, `GetEvents` | Al arrancar, cada `Sizer:ResubscribeMinutes` (10 min) y al apagar | `Sizer:SubscribeOnStartup` |
+| Activar un lote | `GetCurrentBatches`, `ChangeBatch` | Al validar o liberar el primer bin de un lote pendiente | `Traceability:ActivateBatchesInSizer` |
+| Diagnóstico manual | `GetStagedBatches`, `GetOutlets` | Solo cuando alguien llama a `/api/sizer/...` | — |
+
+Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salvo por el diagnóstico manual.
+
+- **Suscripción** (`SizerSubscriptionWorker`): se suscribe a cada evento de `Sizer:Events` con su nombre exacto. Si
+  el inbox ya tiene eventos de ese tipo, pide con `GetEvents` los que haya desde el último id guardado; si el Sizer va
+  por detrás de ese id, reinició su numeración y los pide desde 0. El inbox descarta lo repetido.
+- **Activación**: busca el lote por nombre en `GetCurrentBatches` y lo reutiliza si ya existe. Si no, llama a
+  `ChangeBatch` con solo `Name` y `AvoidLayoutChange = true`; falta confirmar que el Sizer lo acepte así (T4).
+  Corre dentro de la transacción del evento: si el Sizer no responde, el evento se reintenta y puede quedar fuera
+  tras 10 intentos (pendiente de diseño, README «Pendientes»).

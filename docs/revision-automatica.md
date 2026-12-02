@@ -3,6 +3,7 @@
 Cada pull request hacia `main` pasa por el workflow `Claude Code Review` (`.github/workflows/claude-code-review.yml`)
 al abrirse, al recibir commits, al reabrirse y al salir de borrador. Los PR hacia otra rama, en borrador, desde un
 fork o de Dependabot no se revisan. Es la misma configuración que usa TienditApp, adaptada a las capas y las reglas de STR.
+La decisión está en el [ADR 0011](decisiones/0011-revision-automatica-de-los-pr.md).
 
 ## Cómo revisa
 

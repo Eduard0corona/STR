@@ -23,4 +23,5 @@
 | Inbox | Tabla donde entra todo mensaje antes de procesarse, con clave única. | `inbox_messages` |
 | Outbox | Tabla de envíos pendientes hacia el ERP. | `outbox_messages` |
 | Idempotencia | Procesar el mismo mensaje dos veces da el mismo resultado que una. | `MessageKey`, `IdempotencyKey` |
+| Migración | Cambio versionado del esquema de la base, de EF Core. En planta se aplica antes de desplegar. | `Persistence/Migrations` |
 | Pack Printing | Aplicación de etiquetas para cajas. Es de la etapa 2 del proyecto. | — |

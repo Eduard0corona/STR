@@ -26,17 +26,17 @@ Cuando se defina el protocolo real, solo cambia el proyecto `Str.Integrations.Pl
 | `eventId` | todos | Obligatorio. Consecutivo o id único del PLC. |
 | `type` | todos | `LotCodeRead`, `InboundBinWeighed` u `OutboundBinWeighed`. |
 | `station` | todos | Obligatorio. Estación que generó el evento. |
-| `lotCode` | `LotCodeRead` | Código leído en recepción. |
-| `weightKg` | los dos pesajes | Peso neto en kilogramos. |
-| `binCode` | `OutboundBinWeighed` | Código único del bin de salida. |
-| `outletId` | `OutboundBinWeighed` | Salida del Sizer que llenó el bin. **Supuesto por confirmar (M6).** |
+| `lotCode` | `LotCodeRead` | Obligatorio. Código leído en recepción; si llega vacío, el bin queda en revisión. |
+| `weightKg` | los dos pesajes | Peso neto en kilogramos. Obligatorio en `InboundBinWeighed`. En `OutboundBinWeighed` es opcional: sin él, el bin se liga pero no se envía al ERP. |
+| `binCode` | `OutboundBinWeighed` | Obligatorio. Código único del bin de salida. |
+| `outletId` | `OutboundBinWeighed` | Obligatorio. Salida del Sizer que llenó el bin. **Supuesto por confirmar (M6).** |
 | `occurredAt` | todos | Opcional. Si falta, se usa la hora de recepción. |
 
 Respuestas:
 
 - `200 { "accepted": true, "duplicate": false }` — guardado.
 - `200 { "accepted": true, "duplicate": true }` — ya se había recibido; no se procesa de nuevo.
-- `400 { "accepted": false, "error": "..." }` — falta un campo o el tipo no existe.
+- `400 { "accepted": false, "error": "..." }` — falta un campo, el tipo no existe o el JSON no es válido.
 
 ## Idempotencia
 
@@ -49,5 +49,5 @@ y una ventana de tiempo, que es más frágil.
 | Evento | Regla |
 |---|---|
 | `LotCodeRead` | Valida el lote. Si es válido, registra el bin y activa el lote. Si no, deja el bin en revisión. |
-| `InboundBinWeighed` | Asigna el peso a la lectura más antigua sin peso de esa estación. |
-| `OutboundBinWeighed` | Registra el bin y lo liga con el pack más antiguo sin bin de esa salida. |
+| `InboundBinWeighed` | Asigna el peso a la lectura validada o liberada más antigua sin peso de esa estación, y se salta las que están en revisión. Si no hay ninguna, solo avisa al dashboard y el peso se pierde. Ver el defecto conocido en el README («Pendientes»). |
+| `OutboundBinWeighed` | Registra el bin y lo liga con el pack más antiguo sin bin de esa salida. Si trae peso, encola el envío al ERP. |
