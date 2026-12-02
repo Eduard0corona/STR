@@ -147,6 +147,9 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
   abandonado aparece en el dashboard, pero no se puede reprocesar. Opciones: detener la cola en orden con espera
   creciente, mandar `ChangeBatch` al Sizer por un outbox propio, o reprocesar desde el dashboard. Depende de quién crea
   los lotes en el Sizer y de qué pasa con la línea si STR cae, preguntas abiertas con el encargado.
+- Defecto conocido, sin corregir: tras un reinicio de la numeración del Sizer, la recuperación de eventos usa como
+  cursor el máximo id del inbox, que no baja. Pide todo desde 0 en cada sincronización y puede perder eventos si STR
+  estaba caído. Hay que corregirlo antes de encender `Sizer:SubscribeOnStartup` (`docs/integraciones/sizer.md`).
 - La documentación vive en `docs/`; empieza por `docs/README.md`.
 - No se ha confirmado el cuerpo real del callback del Sizer ni que `ChangeBatch` acepte solo el nombre.
 
