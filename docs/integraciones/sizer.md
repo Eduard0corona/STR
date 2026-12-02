@@ -129,5 +129,7 @@ Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salv
   por detrás de ese id, reinició su numeración y los pide desde 0. El inbox descarta lo repetido.
 - **Activación**: busca el lote por nombre en `GetCurrentBatches` y lo reutiliza si ya existe. Si no, llama a
   `ChangeBatch` con solo `Name` y `AvoidLayoutChange = true`; falta confirmar que el Sizer lo acepte así (T4).
-  Corre dentro de la transacción del evento: si el Sizer no responde, el evento se reintenta y puede quedar fuera
-  tras 10 intentos (pendiente de diseño, README «Pendientes»).
+  Corre dentro de la transacción del evento: si el Sizer falla o no responde, el evento se reintenta cada 2 s, y
+  cada reintento vuelve a llamar al Sizer por debajo de los 5 s que permite su API. Tras 10 intentos el evento queda
+  fuera. Es un pendiente de diseño (README, «Pendientes»; [ADR 0010](../decisiones/0010-reintentos-y-fallas.md)) que
+  hay que resolver antes de encender la bandera.

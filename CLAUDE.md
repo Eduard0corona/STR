@@ -140,12 +140,13 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
   si ya se leyó un bin válido B, el peso de A cae en B, y el de B cae en A si ya se liberó o se descarta. Si no,
   el peso de A se descarta, y si A se libera, el peso del siguiente bin cae en A. Depende de si el PLC espera la
   validación de STR, pregunta abierta con el mecatrónico.
-- Pendiente de diseño, sin corregir: con `Traceability:ActivateBatchesInSizer` encendida, si el Sizer no responde
-  al activar un lote, el evento se reintenta cada 2 s y se abandona tras `InboxProcessor.MaxAttempts` (10). Los
-  eventos siguientes se procesan sin él, y el peso de ese bin puede caer en otro. El evento abandonado aparece en el
-  dashboard, pero no se puede reprocesar. Opciones: detener la cola en orden con espera creciente, mandar
-  `ChangeBatch` al Sizer por un outbox propio, o reprocesar desde el dashboard. Depende de quién crea los lotes en
-  el Sizer y de qué pasa con la línea si STR cae, preguntas abiertas con el encargado.
+- Pendiente de diseño, sin corregir: con `Traceability:ActivateBatchesInSizer` encendida, si el Sizer falla o no
+  responde al activar un lote, el evento se reintenta cada 2 s y se abandona tras `InboxProcessor.MaxAttempts` (10).
+  Cada reintento vuelve a llamar al Sizer por debajo de los 5 s que permite su API, así que hay que resolverlo antes de
+  encender la bandera. Los eventos siguientes se procesan sin él, y el peso de ese bin puede caer en otro. El evento
+  abandonado aparece en el dashboard, pero no se puede reprocesar. Opciones: detener la cola en orden con espera
+  creciente, mandar `ChangeBatch` al Sizer por un outbox propio, o reprocesar desde el dashboard. Depende de quién crea
+  los lotes en el Sizer y de qué pasa con la línea si STR cae, preguntas abiertas con el encargado.
 - La documentación vive en `docs/`; empieza por `docs/README.md`.
 - No se ha confirmado el cuerpo real del callback del Sizer ni que `ChangeBatch` acepte solo el nombre.
 

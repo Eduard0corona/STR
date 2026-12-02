@@ -11,7 +11,7 @@ mismo mensaje se reintentaba para siempre delante de todos los demás.
 ## Decisión
 - **Inbox:** cada falla deshace la transacción del mensaje y cuenta un intento. Se reintenta a los 2 s, en orden de
   llegada. Tras 10 intentos (`InboxProcessor.MaxAttempts`) el mensaje queda fuera de la cola y se muestra en el
-  dashboard.
+  dashboard. Esta espera no sirve para los eventos que llaman al Sizer (ver «Consecuencias»).
 - **Outbox:** cada falla cuenta un intento y espera 5 s, 10 s, 20 s… hasta 10 min. Nunca se abandona: la entrega es
   «al menos una vez» y el destino reconoce la clave de idempotencia.
 - Un timeout cuenta como falla, igual que cualquier otro error. Solo el apagado del worker, con su token cancelado,
@@ -23,5 +23,11 @@ mismo mensaje se reintentaba para siempre delante de todos los demás.
 - Un evento del inbox puede quedar fuera tras 10 intentos, y los siguientes se procesan sin él. Con el Sizer sin
   responder al activar un lote, eso puede dejar un peso en el bin equivocado. Queda como pendiente de diseño
   (README, «Pendientes»), ligado a las preguntas E8 y E12.
+- **Choca con la restricción del Sizer.** Con `Traceability:ActivateBatchesInSizer` encendida, el handler llama a
+  `GetCurrentBatches` y `ChangeBatch`. Si el Sizer falla rápido (responde -1, un error HTTP o algo inesperado), cada
+  reintento lo vuelve a llamar a los 2 s: hasta 10 escrituras y 10 lecturas en unos 20 s, y cada una bloquea la
+  pantalla del operador. Eso rompe la regla de su API, nada en ciclo ni por debajo de 5 s. Mientras la bandera siga
+  apagada no ocurre; antes de encenderla hay que resolver el pendiente de diseño, con una espera mínima o creciente
+  para los eventos que llaman al Sizer, o sacando `ChangeBatch` de la transacción del evento.
 - El dashboard muestra los mensajes abandonados, pero todavía no permite reprocesarlos.
 - Las pruebas de `InboxProcessor` y `OutboxDispatcher` cubren estos casos, incluido el timeout frente al apagado.
