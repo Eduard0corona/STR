@@ -38,8 +38,14 @@ sequenceDiagram
 
 - STR solo escribe en el Sizer si `Traceability:ActivateBatchesInSizer` está encendida; viene apagada. Antes de
   `ChangeBatch` busca el lote por nombre en `GetCurrentBatches` y, si ya existe, lo reutiliza.
+- STR solo activa lotes en el Sizer: nunca los cierra ahí ni llama a `FinishBatch`. «Cerrar el lote» es solo en la
+  base de STR, al llegar `BatchChange`.
 - `BatchChange` solo cierra lotes cuando STR conoce el id del lote en el Sizer, es decir, cuando lo activó con esa
   bandera encendida. Con la bandera apagada, como en la simulación, los lotes no se cierran solos.
+- **Sin probar contra el Sizer.** Lo anterior está comprobado contra el código y con un Sizer falso en las pruebas,
+  no contra el Sizer real ni el simulador de TOMRA. Falta confirmar que `ChangeBatch` acepte solo el nombre (T4), la
+  forma de las respuestas de `ChangeBatch` y `GetCurrentBatches`, y que `BatchChange` traiga el mismo id que devolvió
+  `ChangeBatch` (T1). Lo cubre el prompt «Simulador de TOMRA» de [prompts-claude-code.md](prompts-claude-code.md).
 - El peso no se liga a su propia lectura: va a la lectura validada o liberada más antigua sin peso de la estación.
   Con un bin en revisión puede caer en otro bin. Es un defecto conocido (README, «Pendientes») que depende de M5.
 
