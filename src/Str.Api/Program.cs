@@ -55,11 +55,14 @@ builder.Services.AddScoped<PlcEventIngestor>();
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
+// En desarrollo aplica las migraciones; en planta solo comprueba que estén aplicadas (ver DatabaseStartup).
+await using (var scope = app.Services.CreateAsyncScope())
 {
-    // Solo para arrancar. Sustituir por migraciones: dotnet ef migrations add Inicial
-    await using var scope = app.Services.CreateAsyncScope();
-    await scope.ServiceProvider.GetRequiredService<StrDbContext>().Database.EnsureCreatedAsync();
+    await DatabaseStartup.PrepareAsync(
+        scope.ServiceProvider.GetRequiredService<StrDbContext>(),
+        app.Environment.IsDevelopment(),
+        app.Logger,
+        app.Lifetime.ApplicationStopping);
 }
 
 app.MapStrEndpoints();

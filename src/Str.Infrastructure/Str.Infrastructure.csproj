@@ -2,6 +2,12 @@
   <ItemGroup>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+    <!-- Solo para dotnet ef (migraciones, script y bundle). PrivateAssets evita que llegue a la API. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <!-- Design 10.0.0 trae, vía MSBuild, System.Security.Cryptography.Pkcs y .Xml 9.0.0 con vulnerabilidades
+         conocidas (NU1902, NU1903). Se fijan versiones corregidas hasta que EF Core suba las suyas. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" PrivateAssets="all" />
+    <PackageReference Include="System.Security.Cryptography.Xml" PrivateAssets="all" />
     <ProjectReference Include="..\Str.Application\Str.Application.csproj" />
   </ItemGroup>
   <ItemGroup>

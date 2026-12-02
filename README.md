@@ -12,10 +12,67 @@ Backend .NET + PostgreSQL, dashboard React + SignalR. Esta versión simula el fl
 ## Arranque
 
 ```bash
-docker compose down -v && docker compose up -d   # PostgreSQL limpio (el esquema cambió)
+docker compose up -d                             # PostgreSQL
 dotnet build Str.slnx
-dotnet run --project src/Str.Api                 # http://localhost:5080
+dotnet run --project src/Str.Api                 # http://localhost:5080; aplica las migraciones al arrancar
 cd web && npm install && npm run dev             # http://localhost:5173
+```
+
+Si tu base local se creó antes de las migraciones (con `EnsureCreated`), la API no arranca
+(`42P07: relation "inbox_messages" already exists`). Bórrala una vez con `docker compose down -v`.
+
+## Migraciones
+
+El esquema vive en migraciones de EF Core, en `src/Str.Infrastructure/Persistence/Migrations`. La versión de
+`dotnet ef` está fijada en `dotnet-tools.json`; se instala con `dotnet tool restore`.
+
+### En desarrollo
+
+La API aplica las migraciones pendientes al arrancar, solo en `Development`. En una base vacía, EF registra un error
+al consultar `__EFMigrationsHistory` antes de crearla; es normal.
+
+Si cambias el modelo (entidades o `StrDbContext`), crea la migración y revisa el archivo que genera:
+
+```bash
+dotnet ef migrations add <NombreEnIngles> --project src/Str.Infrastructure --output-dir Persistence/Migrations
+```
+
+La prueba `Model_has_no_changes_without_a_migration` falla si el modelo cambió y falta su migración.
+
+Los comandos que se conectan a la base, como `migrations remove` o `database update`, toman la cadena de la variable
+`ConnectionStrings__Str`. Con la base de `docker compose`:
+
+```bash
+export ConnectionStrings__Str="Host=localhost;Port=5432;Database=str;Username=str;Password=str_dev"
+dotnet ef migrations remove --project src/Str.Infrastructure
+```
+
+### En planta
+
+Fuera de `Development` la API no cambia el esquema: las migraciones se aplican antes de desplegar cada versión.
+Si a la base le falta alguna, la API no arranca y dice cuál. Si al arrancar no puede consultar la base (no responde
+o rechaza las credenciales), arranca igual y deja la causa en el log.
+
+1. Respalda la base: `pg_dump -Fc -h <host> -U <usuario> -d str -f str-antes-de-<versión>.dump`.
+2. Desde el commit que se va a desplegar, genera el script. Es idempotente: solo aplica lo que falte.
+   ```bash
+   dotnet tool restore
+   dotnet ef migrations script --idempotent --project src/Str.Infrastructure -o migraciones.sql
+   ```
+3. Revisa `migraciones.sql` y aplícalo en la base de planta. Cada migración va en su propia transacción: si una falla,
+   se deshace completa y `psql` se detiene.
+   ```bash
+   psql -h <host> -U <usuario> -d str -v ON_ERROR_STOP=1 -f migraciones.sql
+   ```
+4. Comprueba la última migración aplicada:
+   `SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY 1 DESC LIMIT 1;`
+5. Despliega la API.
+
+Si en el equipo de planta no hay `psql`, usa un bundle: un ejecutable autocontenido que no necesita .NET instalado.
+
+```bash
+dotnet ef migrations bundle --project src/Str.Infrastructure --self-contained -r linux-x64 -o efbundle
+./efbundle --connection "Host=<host>;Database=str;Username=<usuario>;Password=<contraseña>"
 ```
 
 ## Simular el flujo
@@ -116,13 +173,12 @@ Está en [`docs/`](docs/README.md): arquitectura, flujo, glosario, decisiones y 
 
 1. Verificar el cuerpo real del callback del Sizer (filas `unparsed` en `inbox_messages`).
 2. Verificar que `ChangeBatch` acepte solo el nombre del lote.
-3. Migraciones en vez de `EnsureCreated`.
-4. Adaptador real del PLC y adaptadores de ERP (SAP/Oracle).
-5. Usuarios, roles y auditoría. Peso manual del bin de salida.
-6. Peso de entrada con su bin en revisión: el peso va a la lectura validada más antigua sin peso, no a la suya.
+3. Adaptador real del PLC y adaptadores de ERP (SAP/Oracle).
+4. Usuarios, roles y auditoría. Peso manual del bin de salida.
+5. Peso de entrada con su bin en revisión: el peso va a la lectura validada más antigua sin peso, no a la suya.
    Si ya se leyó otro bin válido, cae en ese; si no, se descarta. Los pesos que siguen pueden caer en el bin
    equivocado o perderse. Se resuelve cuando el mecatrónico diga si el PLC espera la validación de STR.
-7. Evento abandonado cuando el Sizer no responde: con `Traceability:ActivateBatchesInSizer` encendida, un evento
+6. Evento abandonado cuando el Sizer no responde: con `Traceability:ActivateBatchesInSizer` encendida, un evento
    que activa un lote se abandona tras 10 intentos (unos 3 min si el Sizer no contesta) y el peso de ese bin puede
    caer en otro. Aparece en el dashboard, pero no se puede reprocesar. Se decide cuando el encargado diga quién crea
    los lotes en el Sizer y qué pasa con la línea si STR cae.
