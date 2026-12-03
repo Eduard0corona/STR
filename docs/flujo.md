@@ -21,7 +21,10 @@ sequenceDiagram
   P->>S: Código leído (?)
   S->>S: Guarda en inbox, descarta repetidos
   alt Lote válido (?)
-    S->>Z: Activa el lote (ChangeBatch)
+    S->>S: Valida el bin y activa el lote
+    opt ActivateBatchesInSizer encendida
+      S->>Z: Activa el lote (ChangeBatch)
+    end
   else Lote inválido
     S->>O: Bin en revisión
     O->>S: Libera o rechaza (?)
@@ -32,6 +35,19 @@ sequenceDiagram
   Z->>S: BatchChange
   S->>S: Cierra el lote anterior
 ```
+
+- STR solo escribe en el Sizer si `Traceability:ActivateBatchesInSizer` está encendida; viene apagada. Antes de
+  `ChangeBatch` busca el lote por nombre en `GetCurrentBatches` y, si ya existe, lo reutiliza.
+- STR solo activa lotes en el Sizer: nunca los cierra ahí ni llama a `FinishBatch`. «Cerrar el lote» es solo en la
+  base de STR, al llegar `BatchChange`.
+- `BatchChange` solo cierra lotes cuando STR conoce el id del lote en el Sizer, es decir, cuando lo activó con esa
+  bandera encendida. Con la bandera apagada, como en la simulación, los lotes no se cierran solos.
+- **Sin probar contra el Sizer.** Lo anterior está comprobado contra el código y con un Sizer falso en las pruebas,
+  no contra el Sizer real ni el simulador de TOMRA. Falta confirmar que `ChangeBatch` acepte solo el nombre (T4), la
+  forma de las respuestas de `ChangeBatch` y `GetCurrentBatches`, y que `BatchChange` traiga el mismo id que devolvió
+  `ChangeBatch` (T1). Lo cubre el prompt «Simulador de TOMRA» de [prompts-claude-code.md](prompts-claude-code.md).
+- El peso no se liga a su propia lectura: va a la lectura validada o liberada más antigua sin peso de la estación.
+  Con un bin en revisión puede caer en otro bin. Es un defecto conocido (README, «Pendientes») que depende de M5.
 
 ## Etapa 2. Clasificado y llenado
 
@@ -47,7 +63,8 @@ sequenceDiagram
   S->>D: Aviso en tiempo real
 ```
 
-Un pack puede traer fruta de más de un lote justo después de un corte.
+Un pack puede traer fruta de más de un lote justo después de un corte. Los packs de salidas que no están en
+`Traceability:BinOutletIds` se ignoran; con la lista vacía cuentan todas.
 
 ## Etapa 3. Salida
 
@@ -64,11 +81,12 @@ sequenceDiagram
 ```
 
 Si el bin llega antes que el `PackComplete`, queda esperando y se liga cuando llega el pack.
+Si llega sin peso, se liga con su pack pero no se envía al ERP.
 
 ## Estados
 
 | Entidad | Estados |
 |---|---|
-| Lote | Pendiente → Activo → Cerrado. Un lote cerrado se reabre si un operador libera un bin suyo. |
+| Lote | Pendiente → Activo → Cerrado. Un lote cerrado se reabre si un operador libera un bin suyo; con `ActivateBatchesInSizer` encendida, eso lo vuelve a activar en el Sizer y desplaza al lote que corría (pendiente, ver [integraciones/sizer.md](integraciones/sizer.md)). Liberar un bin de un lote no registrado crea el lote. |
 | Bin de entrada | Validado, o En revisión → Liberado o Rechazado. |
-| Bin de salida | Sin pack → Ligado → Encolado al ERP. |
+| Bin de salida | Sin pack → Ligado → Encolado al ERP (solo si trae peso). |

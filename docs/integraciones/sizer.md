@@ -15,6 +15,8 @@ Base de cada servicio: `http://<ip>:8001/<Servicio>/api/`
 
 ## 1. Los que STR usa en la etapa 1
 
+Hoy el código solo llama a ocho de ellos (sección 6). Los demás de esta sección están previstos para la etapa 1.
+
 ### Eventos (SizerEventService)
 
 | Método | Ruta | Entrada | Salida | Para qué |
@@ -106,3 +108,45 @@ El resto de SizerService son lecturas de métricas por carril, etiquetas, muestr
 - El cuerpo exacto del POST que el Sizer hace a `callbackUri`. Hay que capturar uno real.
 - Ningún endpoint relaciona un bin físico con un pack. Ese dato solo puede venir del PLC.
 - No hay endpoint para enviar el Pack complete por Modbus.
+
+Mientras no se capture un callback real (T1), `SizerEventParser` acepta varias formas: un evento, una lista de
+eventos, la respuesta de long polling (`Events`), un objeto con una sola propiedad que envuelve al evento, y
+`EventArgs` como mapa o como lista de pares `Key`/`Value`. Lo que no reconoce se guarda en el inbox como `unparsed`,
+para revisarlo sin perderlo.
+
+## 6. Cómo lo usa STR hoy
+
+| Uso | Endpoints | Cuándo | Bandera |
+|---|---|---|---|
+| Suscripción y recuperación | `Subscribe`, `UnSubscribe`, `GetLastEventId`, `GetEvents` | Al arrancar, cada `Sizer:ResubscribeMinutes` (10 min) y al apagar | `Sizer:SubscribeOnStartup` |
+| Activar un lote | `GetCurrentBatches`, `ChangeBatch` | Al validar o liberar el primer bin de un lote pendiente, y al liberar un bin de un lote cerrado, que lo reabre | `Traceability:ActivateBatchesInSizer` |
+| Diagnóstico manual | `GetStagedBatches`, `GetOutlets` | Solo cuando alguien llama a `/api/sizer/...` | — |
+
+Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salvo por el diagnóstico manual.
+
+- **Suscripción** (`SizerSubscriptionWorker`): se suscribe a cada evento de `Sizer:Events` con su nombre exacto. Si
+  el inbox ya tiene eventos de ese tipo, pide con `GetEvents` los que haya desde el último id guardado; si el Sizer va
+  por detrás de ese id, supone que reinició su numeración y los pide desde 0. El inbox descarta lo repetido.
+
+  **Defecto conocido:** el «último id guardado» es el máximo de `source_sequence` en el inbox, que no baja después de
+  un reinicio de la numeración. Mientras la numeración nueva no alcance ese máximo, cada sincronización (al arrancar y
+  cada 10 min) vuelve a pedir desde 0 todo el historial nuevo, cada vez más largo, y cada consulta bloquea la pantalla
+  del operador. Y si STR estaba caído cuando la numeración nueva pasó el máximo viejo, pide desde ese máximo: los
+  eventos de en medio no se piden nunca, y si eran `PackComplete`, el bin de salida se liga con otro pack o queda sin
+  pack. Hay que corregirlo antes de encender `Sizer:SubscribeOnStartup`.
+- **Activación**: busca el lote por nombre en `GetCurrentBatches` y lo reutiliza si ya existe. Si no, llama a
+  `ChangeBatch` con solo `Name` y `AvoidLayoutChange = true`; falta confirmar que el Sizer lo acepte así (T4).
+  Corre dentro de la transacción de quien activa el lote, y lo que pasa si el Sizer falla depende de por dónde entra:
+  - **Lectura del PLC** (inbox): el evento se reintenta cada 2 s, y cada reintento vuelve a llamar al Sizer por debajo
+    de los 5 s que permite su API. Tras 10 intentos el evento queda fuera.
+  - **Liberación de un bin** (endpoint del operador): no hay reintento. Si el Sizer rechaza o responde con error, el
+    operador recibe un 400. Si vence por timeout, recibe un 500, y el Sizer pudo haber aplicado el `ChangeBatch` de
+    todos modos; el siguiente intento lo encuentra por nombre y lo reutiliza.
+
+  Es un pendiente de diseño (README, «Pendientes»; [ADR 0010](../decisiones/0010-reintentos-y-fallas.md)) que hay
+  que resolver antes de encender la bandera.
+
+  **Reabrir un lote lo vuelve a activar.** Liberar un bin de un lote cerrado lo reabre, y STR llama a `ChangeBatch`
+  con ese lote, que cambia de lote en toda la máquina. El Sizer regresa al lote viejo mientras pasa fruta del que
+  estaba corriendo; el `BatchChange` siguiente cierra ese lote en STR, sus bins quedan en revisión con «Lote ya
+  cerrado» y su fruta se atribuye en el Sizer al lote viejo. También hay que resolverlo antes de encender la bandera.

@@ -12,7 +12,7 @@ Las respuestas se copian textuales, con fecha y quién respondió. No resolver p
 | M2 | ¿El PLC empuja los eventos o STR lo consulta? | Define quién inicia la comunicación. |
 | M3 | ¿Puede mandar un id o consecutivo por cada evento? | Sin él, la clave de idempotencia es más frágil. |
 | M4 | ¿Qué hace el PLC si STR no responde: guarda y reenvía, o pierde el dato? | Define si puede haber huecos. |
-| M5 | ¿El PLC detiene el bin hasta que STR valida? ¿En cuánto tiempo debe responder STR? | Si es así, STR está en el ciclo de control. |
+| M5 | ¿El PLC detiene el bin hasta que STR valida? ¿En cuánto tiempo debe responder STR? | Si es así, STR está en el ciclo de control. Si no, el peso puede llegar con el bin en revisión y caer en otro bin (defecto conocido, README «Pendientes»). |
 | M6 | En la salida, ¿manda la salida del Sizer junto con el código del bin? | Sin ese dato no se puede ligar el bin con su pack. **La más importante.** |
 | M7 | ¿El Pack complete lo recibe el PLC, STR o ambos? ¿El Sizer puede mandarlo por Modbus? | El diagrama original lo deja como duda. |
 | M8 | ¿Qué operación hay entre el Sizer y el PLC en los bin fillers ("bin listo", "bin lleno")? | En el diagrama original está vacía. |
@@ -25,15 +25,15 @@ Las respuestas se copian textuales, con fecha y quién respondió. No resolver p
 | E1 | ¿El lote se valida contra el lote asignado al Sizer o contra el ERP? ¿Quién lo decide y para cuándo? | Hoy se valida contra lotes registrados en STR. |
 | E2 | ¿La pantalla con el botón de liberación es parte de STR o del panel de Rochin? | Define alcance del frontend. |
 | E3 | ¿Los operadores inician sesión con usuario propio? | Auditoría de liberaciones y pesos manuales. |
-| E4 | ¿Los bins de entrada traen código único por bin, o solo el código de lote? | Hoy una lectura equivale a un bin. |
+| E4 | ¿Los bins de entrada traen código único por bin, o solo el código de lote? | Hoy una lectura equivale a un bin. Con código por bin, el peso se podría ligar a su propia lectura. |
 | E5 | ¿Se permite repesar un bin? ¿El segundo peso reemplaza al primero? | Distinguir repesaje de duplicado. |
 | E6 | ¿Los bins se reutilizan con el mismo código? | Si sí, el código solo no puede ser único. |
 | E7 | ¿Se permite dejar pasar un bin y capturar su peso después? | Respuesta 8 lo deja "por valorar". |
-| E8 | ¿Quién crea los lotes en el Sizer: el operador o STR? | Define si STR usa `AddBatch`/`ChangeBatch`. |
+| E8 | ¿Quién crea los lotes en el Sizer: el operador o STR? | Define si STR usa `AddBatch`/`ChangeBatch`, y qué hacer con un evento cuando el Sizer no responde (pendiente de diseño, README «Pendientes»). |
 | E9 | ¿En qué campo del lote del Sizer va el código del ERP? | Hoy va en `Name`. |
 | E10 | ¿El ERP de destino es SAP, Oracle o ambos? ¿Cómo recibe los datos y qué campos pide? | Define los adaptadores de ERP. |
 | E11 | ¿SAP acepta una clave de idempotencia? | Evitar duplicados en el destino. |
-| E12 | ¿Qué hace la línea si STR está caído? ¿Hace falta un servidor de respaldo? | Disponibilidad. |
+| E12 | ¿Qué hace la línea si STR está caído? ¿Hace falta un servidor de respaldo? | Disponibilidad. También define qué hacer con un evento que no se pudo procesar y si la API debe arrancar cuando la base no responde. |
 | E13 | ¿Cuáles salidas del Sizer llenan bins y cuáles no entran en la etapa 1? | Hoy es configuración (`BinOutletIds`). |
 | E14 | ¿El 15 de marzo es solo la etapa 1? ¿La etapa 2 tiene fecha? | Alcance. |
 

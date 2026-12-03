@@ -1,5 +1,7 @@
 # Primer prompt para Claude Code
 
+**Estado:** hecho en el PR #2 (30 de noviembre de 2026).
+
 Pega lo siguiente en Claude Code, dentro del repositorio.
 
 ---
@@ -52,12 +54,12 @@ No hagas commit hasta que te lo pida.
 
 # Prompts siguientes, uno por sesión
 
-**Migraciones.** Sustituye `EnsureCreated` por migraciones de EF Core. Crea la migración inicial, aplica migraciones
+**Migraciones.** *Hecho en el PR #4.* Sustituye `EnsureCreated` por migraciones de EF Core. Crea la migración inicial, aplica migraciones
 al arrancar solo en desarrollo, y documenta en el README cómo aplicarlas en planta.
 
-**Documentación.** `docs/` ya existe. Revísala contra el código ya compilado y corrige lo que haya quedado
+**Documentación.** *Hecho en diciembre de 2026.* `docs/` ya existe. Revísala contra el código ya compilado y corrige lo que haya quedado
 desfasado. Agrega un ADR por cada decisión nueva. No copies documentación de TOMRA.
 
-**Simulador de TOMRA.** Con el simulador corriendo en `localhost:8001`: enciende `Sizer:SubscribeOnStartup`,
+**Simulador de TOMRA.** *Pendiente: necesita el simulador en la red.* Con el simulador corriendo en `localhost:8001`: enciende `Sizer:SubscribeOnStartup`,
 provoca un evento, revisa `inbox_messages` y dime si el cuerpo del callback se parseó o quedó como `unparsed`.
 Ajusta `SizerEventParser` si hace falta. Después prueba `ChangeBatch` con solo el nombre del lote y dime qué responde.

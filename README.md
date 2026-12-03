@@ -178,7 +178,15 @@ Está en [`docs/`](docs/README.md): arquitectura, flujo, glosario, decisiones y 
 5. Peso de entrada con su bin en revisión: el peso va a la lectura validada más antigua sin peso, no a la suya.
    Si ya se leyó otro bin válido, cae en ese; si no, se descarta. Los pesos que siguen pueden caer en el bin
    equivocado o perderse. Se resuelve cuando el mecatrónico diga si el PLC espera la validación de STR.
-6. Evento abandonado cuando el Sizer no responde: con `Traceability:ActivateBatchesInSizer` encendida, un evento
-   que activa un lote se abandona tras 10 intentos (unos 3 min si el Sizer no contesta) y el peso de ese bin puede
-   caer en otro. Aparece en el dashboard, pero no se puede reprocesar. Se decide cuando el encargado diga quién crea
-   los lotes en el Sizer y qué pasa con la línea si STR cae.
+6. Evento abandonado cuando el Sizer falla o no responde: con `Traceability:ActivateBatchesInSizer` encendida, un
+   evento que activa un lote se abandona tras 10 intentos (unos 3 min si el Sizer no contesta) y el peso de ese bin
+   puede caer en otro. Además, cada reintento vuelve a llamar al Sizer a los 2 s, por debajo de los 5 s que permite
+   su API. Aparece en el dashboard, pero no se puede reprocesar. Hay que resolverlo antes de encender la bandera; se
+   decide cuando el encargado diga quién crea los lotes en el Sizer y qué pasa con la línea si STR cae.
+7. Recuperación de eventos del Sizer tras un reinicio de su numeración: el cursor es el máximo id guardado en el
+   inbox, que no baja. Hasta que la numeración nueva lo alcance, cada sincronización vuelve a pedir todo desde 0; y
+   si STR estaba caído cuando la numeración nueva lo pasó, se pierden los eventos de en medio. Hay que corregirlo
+   antes de encender `Sizer:SubscribeOnStartup` (detalle en `docs/integraciones/sizer.md`).
+8. Liberar un bin de un lote cerrado lo reabre y, con `Traceability:ActivateBatchesInSizer` encendida, lo vuelve a
+   activar en el Sizer con `ChangeBatch`, que cambia de lote en toda la máquina: el lote que corría queda cerrado y su
+   fruta se atribuye al viejo. Hay que decidir qué debe pasar antes de encender la bandera (preguntas E2 y E8).

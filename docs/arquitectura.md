@@ -26,7 +26,7 @@ flowchart LR
 |---|---|---|
 | `Str.Domain` | Entidades y estados | nada |
 | `Str.Application` | `TraceabilityService` y los puertos | Domain |
-| `Str.Infrastructure` | EF Core, inbox, outbox y sus workers | Application |
+| `Str.Infrastructure` | EF Core y migraciones, inbox, outbox y sus workers | Application |
 | `Str.Integrations.Sizer` | Cliente de la API del Sizer y parseo de eventos | Application |
 | `Str.Integrations.Plc` | Contrato del PLC | Application |
 | `Str.Integrations.Erp` | Adaptadores de ERP | Application |
@@ -55,10 +55,24 @@ Las dependencias apuntan hacia adentro: el dominio y la aplicación no conocen P
 | Reintento tras un fallo a media operación | Una transacción por evento: se aplica todo o nada |
 | El lote ya existe en el Sizer | Se busca por nombre antes de llamar a `ChangeBatch` |
 
+## Fallas y reintentos
+
+| Caso | Qué pasa |
+|---|---|
+| Falla el handler de un mensaje del inbox | Se deshace todo y se cuenta un intento. Se reintenta a los 2 s; tras 10 intentos queda fuera de la cola y aparece en el dashboard («Eventos que no se pudieron procesar»). Todavía no se puede reprocesar desde ahí. |
+| Falla un envío al ERP | Se cuenta un intento y se espera 5 s, 10 s, 20 s… hasta 10 min. Nunca se abandona. |
+| Una llamada vence por timeout (Sizer, ERP) | Cuenta como falla, igual que cualquier otro error. |
+| STR se apaga a mitad de un mensaje | Se deshace sin contar intento y se retoma al arrancar. |
+| Falla el aviso a SignalR | Se registra y el mensaje ya quedó procesado. Un aviso de cambio se recupera con el siguiente aviso o al reconectar. Un aviso `warning` (peso sin lectura) no: no está en `/api/overview` ni en el log, y solo queda el evento crudo en `inbox_messages`. |
+
+Detalle en [ADR 0010](decisiones/0010-reintentos-y-fallas.md).
+
 ## Red y despliegue
 
 - El servidor de STR, la PC del Sizer y el PLC están en la misma red de planta.
 - La API del Sizer no tiene autenticación ni cifrado: no debe quedar expuesta a internet.
 - El Sizer llama a STR para entregar eventos, así que necesita alcanzar la dirección del servidor de STR.
+- Las migraciones de la base se aplican antes de desplegar cada versión, y si falta alguna, la API no arranca
+  ([README, «Migraciones»](../README.md#migraciones), [ADR 0009](decisiones/0009-migraciones-antes-de-desplegar.md)).
 
 Pendiente de definir: usuarios y roles, respaldo si STR cae, y si el dashboard lo sirve la misma API.
