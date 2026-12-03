@@ -96,6 +96,9 @@ Casos que conviene probar:
 
 El paso 3 fabrica un `PackComplete` con la forma documentada del Sizer. Solo existe en desarrollo.
 
+Al terminar, busca el bin de salida o el lote en el panel "Trazabilidad": muestra de qué lotes vino el bin, adónde
+fue la fruta del lote y si el envío al ERP salió.
+
 ## Usar el simulador de TOMRA en vez del paso 3
 
 En `src/Str.Api/appsettings.json`:
@@ -161,6 +164,7 @@ Respuesta: `{ "accepted": true, "duplicate": false }`.
 - `POST /integrations/plc/events`, `POST /integrations/sizer/events` — entradas de equipos; guardan en inbox.
 - `POST /api/lots`, `POST /api/inbound-bins/{id}/release`, `POST /api/inbound-bins/{id}/reject` — operador.
 - `GET /api/overview` — estado para el dashboard.
+- `GET /api/trace/outbound-bin?code=`, `GET /api/trace/lot?code=` — trazabilidad de un bin de salida o de un lote.
 - `GET /api/sizer/staged-batches`, `GET /api/sizer/outlets` — diagnóstico del Sizer, uso manual.
 - `POST /api/sim/pack-complete` — solo en desarrollo.
 - `/hubs/monitor` — SignalR. `GET /health`.
