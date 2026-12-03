@@ -108,3 +108,89 @@ export const rejectBin = (id: number) => send(`/api/inbound-bins/${id}/reject`, 
 export const sendPlcEvent = (body: PlcEventBody) => send("/integrations/plc/events", body);
 export const simulatePack = (outletId: number, fruitCount: number, weightKg: number) =>
   send("/api/sim/pack-complete", { outletId, fruitCount, weightKg });
+
+// ---------- Trazabilidad ----------
+
+export type ErpState = "NoPack" | "NoWeight" | "NotQueued" | "Queued" | "Sent";
+export type ErpStatus = { state: ErpState; attempts: number; sentAt: string | null; lastError: string | null };
+
+export type InboundBinRow = {
+  id: number;
+  station: string;
+  status: InboundBin["status"];
+  netWeightKg: number | null;
+  readAt: string;
+};
+
+export type InboundSummary = {
+  count: number;
+  netWeightKg: number;
+  firstReadAt: string | null;
+  lastReadAt: string | null;
+  bins: InboundBinRow[];
+};
+
+export type PackInfo = {
+  id: number;
+  sizerPackId: number;
+  outletId: number;
+  outletName: string;
+  productName: string;
+  fruitCount: number;
+  sizerWeightKg: number;
+  receivedAt: string;
+};
+
+export type LotShare = {
+  lotCode: string;
+  lotId: number | null;
+  lotStatus: Lot["status"] | null;
+  fruitCount: number;
+  weightKg: number;
+  inbound: InboundSummary;
+};
+
+export type OutboundBinTrace = {
+  id: number;
+  binCode: string;
+  outletId: number;
+  netWeightKg: number | null;
+  readAt: string;
+  erp: ErpStatus;
+  pack: PackInfo | null;
+  lots: LotShare[];
+};
+
+export type BinTrace = { binCode: string; matches: OutboundBinTrace[] };
+
+export type LotTrace = {
+  code: string;
+  lot: Lot | null;
+  inbound: InboundSummary;
+  packs: {
+    pack: PackInfo;
+    fruitCountFromLot: number;
+    weightKgFromLot: number;
+    outboundBin: { id: number; binCode: string; netWeightKg: number | null; readAt: string; erp: ErpStatus } | null;
+  }[];
+  totals: { inboundKg: number; packedKg: number; outboundBins: number; sentToErp: number };
+};
+
+async function getJson<T>(url: string): Promise<T> {
+  const response = await fetch(url);
+  let data: unknown = null;
+  try {
+    data = await response.json();
+  } catch {
+    /* respuesta sin cuerpo */
+  }
+  if (!response.ok) {
+    const error = (data as { error?: unknown } | null)?.error;
+    throw new Error(typeof error === "string" ? error : `Error ${response.status} al consultar STR`);
+  }
+  return data as T;
+}
+
+export const traceOutboundBin = (code: string) =>
+  getJson<BinTrace>(`/api/trace/outbound-bin?code=${encodeURIComponent(code)}`);
+export const traceLot = (code: string) => getJson<LotTrace>(`/api/trace/lot?code=${encodeURIComponent(code)}`);

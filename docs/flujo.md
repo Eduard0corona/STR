@@ -83,6 +83,17 @@ sequenceDiagram
 Si el bin llega antes que el `PackComplete`, queda esperando y se liga cuando llega el pack.
 Si llega sin peso, se liga con su pack pero no se envía al ERP.
 
+## Consultar la trazabilidad
+
+El panel «Trazabilidad» del dashboard busca por bin de salida o por lote
+([ADR 0013](decisiones/0013-consultas-de-trazabilidad.md)):
+
+- **Bin de salida:** su pack, los lotes del pack con frutas y peso de cada uno, los bins de entrada de esos lotes y
+  si el envío al ERP salió.
+- **Lote:** sus bins de entrada, la parte de cada pack que es suya, a qué bin de salida fue y cuántos llegaron al ERP.
+
+La fruta se mezcla después del volcador, así que se sabe de qué lotes vino un bin de salida, no de qué bins de entrada.
+
 ## Estados
 
 | Entidad | Estados |
