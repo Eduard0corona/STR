@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace Str.Integrations.Sizer;
@@ -122,19 +123,37 @@ public static class SizerEventParser
 public static class SizerEventKeys
 {
     /// <summary>
-    /// Clave de idempotencia.
-    /// PackComplete: BatchGuid + PackId, que identifica al pack aunque el Sizer reenvíe el evento con otro id.
-    /// Resto: nombre + id + hora del evento. La hora evita chocar con ids viejos si el Sizer reinicia su numeración.
+    /// Clave de idempotencia. Tiene que salir igual por las dos vías: el callback y la recuperación con GetEvents.
+    /// <list type="bullet">
+    /// <item>PackComplete: BatchGuid + PackId, que identifica al pack aunque el Sizer reenvíe el evento con otro id.</item>
+    /// <item>Con BatchGuid (los eventos de lote): nombre + id + BatchGuid. La hora no sirve: GetEvents devuelve
+    /// EventTime sin fracción de segundo y el callback con 7 decimales (prueba del simulador, 3 de diciembre de 2026).
+    /// El BatchGuid llega igual por las dos vías y separa un id repetido tras reiniciar la numeración, porque cada lote
+    /// pasa una sola vez por cada etapa.</item>
+    /// <item>Sin BatchGuid: nombre + id + hora al segundo, en UTC. Solo coincide entre vías si GetEvents trunca la
+    /// fracción; si la redondea, no. Ninguno de los eventos de Sizer:Events cae aquí.</item>
+    /// </list>
     /// </summary>
     public static string For(SizerEvent e)
     {
+        var batchGuid = e.Arg("BatchGuid");
         if (string.Equals(e.EventName, "PackComplete", StringComparison.OrdinalIgnoreCase))
         {
-            var batchGuid = e.Arg("BatchGuid");
             var packId = e.Arg("PackId");
             if (!string.IsNullOrWhiteSpace(batchGuid) && !string.IsNullOrWhiteSpace(packId))
                 return $"PackComplete:{batchGuid}:{packId}";
         }
-        return $"{e.EventName}:{e.Id}:{e.EventTime}";
+        if (!string.IsNullOrWhiteSpace(batchGuid))
+            return $"{e.EventName}:{e.Id}:{batchGuid}";
+        return $"{e.EventName}:{e.Id}:{ToSecond(e.EventTime)}";
+    }
+
+    private static string? ToSecond(string? eventTime)
+    {
+        if (!DateTimeOffset.TryParse(eventTime, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t))
+            return eventTime;
+        var utc = t.ToUniversalTime();
+        return new DateTimeOffset(utc.Ticks - utc.Ticks % TimeSpan.TicksPerSecond, TimeSpan.Zero)
+            .ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
     }
 }

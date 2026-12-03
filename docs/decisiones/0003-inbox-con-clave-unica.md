@@ -10,6 +10,7 @@ Todo mensaje entrante se guarda primero en `inbox_messages` con una clave única
 `ON CONFLICT DO NOTHING`. Un worker lo procesa después.
 
 Claves: `station:eventId` para el PLC; `PackComplete:{BatchGuid}:{PackId}` y `{EventName}:{Id}:{EventTime}` para el Sizer.
+La de los eventos de lote cambió a `{EventName}:{Id}:{BatchGuid}` ([ADR 0014](0014-llamadas-y-claves-del-sizer.md)).
 
 ## Consecuencias
 - El endpoint responde de inmediato, como exige el callback del Sizer.

@@ -124,4 +124,36 @@ public class SizerEventKeysTests
 
         Assert.NotEqual(SizerEventKeys.For(before), SizerEventKeys.For(afterRestart));
     }
+
+    // Formas vistas en la prueba del simulador (3 de diciembre de 2026): el callback trae 7 decimales y GetEvents
+    // ninguno. No se sabe si GetEvents trunca o redondea, así que se prueban las dos.
+    [Theory]
+    [InlineData("2026-12-03T12:55:45-08:00")]
+    [InlineData("2026-12-03T12:55:46-08:00")]
+    public void Batch_event_has_the_same_key_by_callback_and_by_GetEvents(string getEventsTime)
+    {
+        var guid = ("BatchGuid", "52a143c4-1baa-46b8-b77a-b51500d47802");
+        var callback = Event("BatchChange", 2688, "2026-12-03T12:55:45.7073429-08:00", ("BatchId", "2693"), guid);
+        var recovered = Event("BatchChange", 2688, getEventsTime, ("BatchId", "2693"), guid);
+
+        Assert.Equal(SizerEventKeys.For(callback), SizerEventKeys.For(recovered));
+    }
+
+    [Fact]
+    public void Batch_event_with_a_repeated_id_after_a_reset_is_another_event()
+    {
+        var before = Event("BatchStageChanged", 1, "2026-12-03T12:53:44.8989596-08:00", ("BatchGuid", "lote-a"));
+        var afterReset = Event("BatchStageChanged", 1, "2026-12-04T07:10:02.1234567-08:00", ("BatchGuid", "lote-b"));
+
+        Assert.NotEqual(SizerEventKeys.For(before), SizerEventKeys.For(afterReset));
+    }
+
+    [Fact]
+    public void Event_without_batch_guid_matches_when_GetEvents_truncates_the_time()
+    {
+        var callback = Event("OtroEvento", 9, "2026-12-03T13:01:57.4400000-08:00");
+        var recovered = Event("OtroEvento", 9, "2026-12-03T13:01:57-08:00");
+
+        Assert.Equal(SizerEventKeys.For(callback), SizerEventKeys.For(recovered));
+    }
 }

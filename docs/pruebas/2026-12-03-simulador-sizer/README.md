@@ -108,16 +108,16 @@ layout "Sep. Export".
    recibido por callback y por `GetEvents` se procesaría dos veces. `PackComplete` no se afecta porque su clave es
    `{BatchGuid}:{PackId}`. No ocurrió en la prueba, pero no es raro: por el hallazgo 3, si el Sizer reenvía igual los
    eventos de lote, cada `BatchChange` ocurrido mientras STR está caído llegaría por las dos vías. Con
-   `ActivateBatchesInSizer` apagada no tiene efecto; encendida, el repetido cierra los demás lotes activos. Hay que
-   corregirlo.
+   `ActivateBatchesInSizer` apagada no tiene efecto; encendida, el repetido cierra los demás lotes activos.
+   Corregido después de la prueba ([ADR 0014](../../decisiones/0014-llamadas-y-claves-del-sizer.md)).
 2. Al detener STR con Ctrl+C no quedó ningún `UnSubscribe` en el log: `dotnet run | Tee-Object` corta la salida. No se
    supo si STR se dio de baja. No causó envíos dobles.
 3. El Sizer guarda los callbacks que no pudo entregar y los manda juntos cuando STR vuelve. El inbox descartó los que
    ya se habían recuperado.
 4. **Rompe la regla de 5 segundos del Sizer.** STR manda las 4 suscripciones (y los 4 `GetLastEventId`, más
    `GetEvents` si hace falta) seguidas, en menos de un segundo, al arrancar y cada 10 minutos. Al apagar manda los 4
-   `UnSubscribe` igual de seguidos (`SizerSubscriptionWorker`). Queda como defecto conocido en CLAUDE.md, en el
-   README y en `integraciones/sizer.md`. Hay que corregirlo.
+   `UnSubscribe` igual de seguidos (`SizerSubscriptionWorker`). Corregido después de la prueba
+   ([ADR 0014](../../decisiones/0014-llamadas-y-claves-del-sizer.md)).
 5. Los eventos de lote no traen el nombre: una regla que dependa del nombre tiene que obtenerlo de otra parte.
 6. Un nombre de lote con coma rompería el desglose, porque `BatchNames` se separa por comas.
 7. El log de `HttpClient` oculta la query string, así que no se ven `from` y `to` de `GetEvents`.
@@ -131,7 +131,8 @@ layout "Sep. Export".
 
 - Confirmar qué salidas son bin fillers (pregunta E13) y repetir el paso 5 con fruta en BF1–BF3.
 - Confirmar con una llamada directa si `GetEvents` incluye sus extremos.
-- Corregir los hallazgos 1 y 4.
+- Repetir la recuperación con un cambio de lote durante una caída, para ver la corrección del hallazgo 1 contra el
+  simulador. Los hallazgos 1 y 4 se corrigieron después de la prueba (ADR 0014).
 - Probar la activación desde STR con `ActivateBatchesInSizer` encendida, que hoy solo se probó llamando a
   `ChangeBatch` a mano.
 
