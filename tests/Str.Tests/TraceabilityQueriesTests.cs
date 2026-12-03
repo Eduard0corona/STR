@@ -180,24 +180,44 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task A_pack_is_attributed_to_a_lot_with_the_same_rule_as_the_erp_payload()
     {
-        // Con el lote activado en el Sizer, STR lo reconoce por su id aunque el Sizer lo nombre distinto.
+        // El id del lote en el Sizer gana aunque el nombre que manda el Sizer sea el de otro lote de STR.
         _options = new TraceabilityOptions { ActivateBatchesInSizer = true };
         await Lot("L-001");
+        await Lot("L-002");
         await InboundBin("L-001", 400m);
         int sizerBatchId;
-        await using (var db = pg.CreateContext()) sizerBatchId = (await db.Lots.SingleAsync(Ct)).SizerBatchId!.Value;
-        await Pack(900, 1, (sizerBatchId, "nombre-en-sizer", 10, 2m));
+        await using (var db = pg.CreateContext())
+            sizerBatchId = (await db.Lots.SingleAsync(l => l.Code == "L-001", Ct)).SizerBatchId!.Value;
+        await Pack(900, 1, (sizerBatchId, "L-002", 10, 2m));
         await OutboundBin("BIN-1", 1, 100m);
 
         var bin = Assert.Single(await Query(q => q.OutboundBinAsync("BIN-1", Ct)));
-        var trace = await Query(q => q.LotAsync("L-001", Ct));
+        var first = await Query(q => q.LotAsync("L-001", Ct));
+        var second = await Query(q => q.LotAsync("L-002", Ct));
         string payload;
         await using (var db = pg.CreateContext()) payload = (await db.Outbox.SingleAsync(Ct)).Payload;
 
-        Assert.Equal("L-001", Assert.Single(bin.Lots).LotCode);
-        Assert.Equal(900, Assert.Single(trace!.Packs).Pack.SizerPackId);
         Assert.Contains("\"lotCode\":\"L-001\"", payload);
-        Assert.Null(await Query(q => q.LotAsync("nombre-en-sizer", Ct)));
+        Assert.Equal("L-001", Assert.Single(bin.Lots).LotCode);
+        Assert.Equal(900, Assert.Single(first!.Packs).Pack.SizerPackId);
+        Assert.Empty(second!.Packs);
+    }
+
+    [Fact]
+    public async Task Parts_of_a_pack_that_fall_in_the_same_lot_are_shown_as_one()
+    {
+        // Con la bandera apagada los lotes se reconocen por nombre: dos lotes del Sizer con el mismo nombre son el
+        // mismo lote de STR, y sus partes del pack se suman.
+        await Lot("L-001");
+        await Pack(900, 1, (7, "L-001", 100, 20m), (9, "L-002", 10, 2m), (8, "L-001", 50, 10m));
+        await OutboundBin("BIN-1", 1, 32m);
+
+        var bin = Assert.Single(await Query(q => q.OutboundBinAsync("BIN-1", Ct)));
+        var trace = await Query(q => q.LotAsync("L-001", Ct));
+
+        Assert.Equal(new[] { "L-001", "L-002" }, bin.Lots.Select(l => l.LotCode));
+        Assert.Equal((150, 30m), (bin.Lots[0].FruitCount, bin.Lots[0].WeightKg));
+        Assert.Equal((150, 30m), (Assert.Single(trace!.Packs).FruitCountFromLot, trace.Packs[0].WeightKgFromLot));
     }
 
     [Fact]

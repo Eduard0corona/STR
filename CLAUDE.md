@@ -134,7 +134,7 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (108 pruebas). Usa Testcontainers y necesita Docker.
+- `dotnet test Str.slnx` pasa completo (109 pruebas). Usa Testcontainers y necesita Docker.
 - El dashboard consulta la trazabilidad por bin de salida o por lote (ADR 0013). Es por lote, no por bin de entrada:
   la fruta se mezcla en la línea.
 - Defecto conocido, sin corregir: el peso de entrada no se liga a su propia lectura. Va a la lectura validada o

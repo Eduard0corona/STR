@@ -19,7 +19,10 @@ public sealed record PackInfo(
     long Id, long SizerPackId, int OutletId, string OutletName, string ProductName, int FruitCount, decimal SizerWeightKg,
     DateTimeOffset ReceivedAt);
 
-/// <summary>Lo que un lote aportó a un pack. LotId es null si el lote no está registrado en STR.</summary>
+/// <summary>
+/// Lo que un lote aportó a un pack, uno por lote: si varias partes del pack son del mismo lote, van sumadas.
+/// LotId es null si el lote no está registrado en STR.
+/// </summary>
 public sealed record LotShare(
     string LotCode, long? LotId, LotStatus? LotStatus, int FruitCount, decimal WeightKg, InboundSummary Inbound);
 
@@ -66,14 +69,18 @@ public sealed class TraceabilityQueries(StrDbContext db)
         var result = new List<OutboundBinTrace>();
         foreach (var bin in bins)
         {
+            // Dos partes del pack pueden caer en el mismo lote (dos lotes del Sizer con el mismo nombre, o un lote
+            // reabierto con otro id): se suman, para que el lote salga una vez con su total.
+            var parts = (bin.Pack?.Lots.AsEnumerable() ?? [])
+                .GroupBy(pl => owners[pl.Id]?.Code ?? pl.BatchName)
+                .Select(g => (Code: g.Key, Lot: owners[g.First().Id], Fruit: g.Sum(p => p.FruitCount), Kg: g.Sum(p => p.WeightKg)))
+                .OrderByDescending(x => x.Kg);
             var lots = new List<LotShare>();
-            foreach (var pl in bin.Pack?.Lots.OrderByDescending(l => l.WeightKg).AsEnumerable() ?? [])
+            foreach (var part in parts)
             {
-                var lot = owners[pl.Id];
-                var lotCode = lot?.Code ?? pl.BatchName;
-                if (!inbound.TryGetValue(lotCode, out var summary))
-                    inbound[lotCode] = summary = await InboundAsync(lot?.Id, lotCode, ct);
-                lots.Add(new LotShare(lotCode, lot?.Id, lot?.Status, pl.FruitCount, pl.WeightKg, summary));
+                if (!inbound.TryGetValue(part.Code, out var summary))
+                    inbound[part.Code] = summary = await InboundAsync(part.Lot?.Id, part.Code, ct);
+                lots.Add(new LotShare(part.Code, part.Lot?.Id, part.Lot?.Status, part.Fruit, part.Kg, summary));
             }
             result.Add(new OutboundBinTrace(
                 bin.Id, bin.BinCode, bin.OutletId, bin.NetWeightKg, bin.ReadAt, erp[bin.Id],
