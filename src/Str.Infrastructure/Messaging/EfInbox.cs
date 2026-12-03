@@ -17,8 +17,11 @@ public sealed class EfInbox(StrDbContext db) : IInbox
         return rows == 1;
     }
 
+    // El id del inbox crece con cada mensaje que entra, así que el de mayor id es el último recibido.
     public Task<long?> GetLastSequenceAsync(string source, string eventType, CancellationToken ct) =>
         db.Inbox
-            .Where(x => x.Source == source && x.EventType == eventType)
-            .MaxAsync(x => x.SourceSequence, ct);
+            .Where(x => x.Source == source && x.EventType == eventType && x.SourceSequence != null)
+            .OrderByDescending(x => x.Id)
+            .Select(x => x.SourceSequence)
+            .FirstOrDefaultAsync(ct);
 }

@@ -12,7 +12,10 @@ public interface IInbox
     Task<bool> TryAddAsync(
         string source, string messageKey, string eventType, string payload, long? sequence, CancellationToken ct);
 
-    /// <summary>Mayor consecutivo recibido de ese origen y tipo de evento, o null si no hay ninguno.</summary>
+    /// <summary>
+    /// Consecutivo del último mensaje que entró de ese origen y tipo de evento, o null si no hay ninguno.
+    /// Es el último recibido y no el mayor: si el origen reinicia su numeración, el mayor se queda en el id viejo.
+    /// </summary>
     Task<long?> GetLastSequenceAsync(string source, string eventType, CancellationToken ct);
 }
 

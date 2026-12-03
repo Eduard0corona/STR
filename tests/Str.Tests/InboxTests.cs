@@ -52,6 +52,20 @@ public sealed class InboxTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Last_sequence_is_the_last_received_not_the_highest()
+    {
+        await using var db = pg.CreateContext();
+        var inbox = new EfInbox(db);
+        // El origen reinició su numeración: después del 5000 llega el 3.
+        await inbox.TryAddAsync("sizer", "antes", "BatchChange", "{}", 5000, Ct);
+        await inbox.TryAddAsync("sizer", "despues", "BatchChange", "{}", 3, Ct);
+        // Un mensaje sin consecutivo no mueve el cursor.
+        await inbox.TryAddAsync("sizer", "sin-consecutivo", "BatchChange", "{}", null, Ct);
+
+        Assert.Equal(3, await inbox.GetLastSequenceAsync("sizer", "BatchChange", Ct));
+    }
+
+    [Fact]
     public async Task Plc_event_resent_is_reported_as_duplicate()
     {
         await using var db = pg.CreateContext();
