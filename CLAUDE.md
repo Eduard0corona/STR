@@ -135,6 +135,8 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
 - `dotnet test Str.slnx` pasa completo (100 pruebas). Usa Testcontainers y necesita Docker.
+- El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
+  frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
 - Defecto conocido, sin corregir: el peso de entrada no se liga a su propia lectura. Va a la lectura validada o
   liberada más antigua sin peso de la estación, y se salta las que están en revisión. Con el bin A en revisión:
   si ya se leyó un bin válido B, el peso de A cae en B, y el de B cae en A si ya se liberó o se descarta. Si no,

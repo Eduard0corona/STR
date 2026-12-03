@@ -6,6 +6,8 @@ Backend .NET + PostgreSQL, dashboard React + SignalR. Esta versión simula el fl
 
 - El frontend se compiló (`npm run build`).
 - La solución .NET compila con el SDK de .NET 10 y `dotnet test Str.slnx` pasa completo (requiere Docker).
+- Cada pull request pasa por el CI (`.github/workflows/ci.yml`): compilación sin advertencias, pruebas y build del
+  frontend. Además lo revisa Claude ([docs/revision-automatica.md](docs/revision-automatica.md)).
 - Apunta a `net10.0`. Para otra versión, cambia `TargetFramework` en `Directory.Build.props`
   y las versiones en `Directory.Packages.props`.
 
