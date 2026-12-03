@@ -1,8 +1,8 @@
 # Prueba STR ↔ simulador TOMRA, 3 de diciembre de 2026
 
-Primera prueba en planta de la comunicación entre STR y el simulador del Sizer. Resuelve T1 a T4 de
-[integraciones/sizer.md](../../integraciones/sizer.md). Las notas paso por paso están en [notas.md](notas.md) y los
-payloads capturados en [capturas/](capturas/).
+Primera prueba en planta de la comunicación entre STR y el simulador del Sizer. Responde T1, T3 y T4 de
+[preguntas-abiertas.md](../../preguntas-abiertas.md); T3 solo con `PackComplete`. T2 queda indicada, pero sin
+confirmar. Las notas paso por paso están en [notas.md](notas.md) y los payloads capturados en [capturas/](capturas/).
 
 ## Entorno
 
@@ -31,7 +31,7 @@ Antes de la prueba: build sin avisos ni errores, 100 de 100 pruebas.
 | 4. Llegan los eventos (T1) | Bien. Llegan los 4 tipos, ninguno `unparsed`, sin errores. |
 | 5. Packs en STR | Bien, con PTL1 como bin. Salida, producto, fruta, peso y desglose por lote correctos. |
 | 6. Recuperación (T2) | Bien. 6 eventos recuperados, nada perdido ni repetido. Ver hallazgo 1. |
-| 7. Suscripción repetida (T3) | Bien. Cada evento llega una vez. |
+| 7. Suscripción repetida (T3) | Bien. Cada evento llega una vez. Solo se vio con `PackComplete`. |
 | 8. `ChangeBatch` con solo el nombre (T4) | Bien. Aceptado; el `BatchChange` trae el mismo id. |
 
 ## T1: cuerpo del callback
@@ -71,7 +71,8 @@ lote**:
 ```
 
 La secuencia de un cambio de lote es `BatchStageChanged` "Infeed", unos 2 minutos después `BatchStageChanged`
-"Weigh bridge", y en menos de un segundo `BatchChangeStarted` y `BatchChange`.
+"Weigh bridge", y alrededor de un segundo después (0.8 s en el primer cambio, 1.2 s en el segundo) `BatchChangeStarted`
+y `BatchChange`.
 
 ## T2: recuperación
 
@@ -105,22 +106,33 @@ layout "Sep. Export".
 1. **Riesgo de procesar dos veces.** `GetEvents` devuelve `EventTime` sin fracción de segundo (`13:01:57-08:00`); el
    callback, con 7 decimales. La clave `{EventName}:{Id}:{EventTime}` cambia según la vía, así que un `BatchChange`
    recibido por callback y por `GetEvents` se procesaría dos veces. `PackComplete` no se afecta porque su clave es
-   `{BatchGuid}:{PackId}`. No ocurrió en la prueba. Hay que corregirlo.
+   `{BatchGuid}:{PackId}`. No ocurrió en la prueba, pero no es raro: por el hallazgo 3, si el Sizer reenvía igual los
+   eventos de lote, cada `BatchChange` ocurrido mientras STR está caído llegaría por las dos vías. Con
+   `ActivateBatchesInSizer` apagada no tiene efecto; encendida, el repetido cierra los demás lotes activos. Hay que
+   corregirlo.
 2. Al detener STR con Ctrl+C no quedó ningún `UnSubscribe` en el log: `dotnet run | Tee-Object` corta la salida. No se
    supo si STR se dio de baja. No causó envíos dobles.
 3. El Sizer guarda los callbacks que no pudo entregar y los manda juntos cuando STR vuelve. El inbox descartó los que
    ya se habían recuperado.
-4. STR manda las 4 suscripciones (y los 4 `GetLastEventId`) seguidas, en menos de un segundo, aunque la regla del
-   Sizer es no bajar de 5 segundos entre consultas.
+4. **Rompe la regla de 5 segundos del Sizer.** STR manda las 4 suscripciones (y los 4 `GetLastEventId`, más
+   `GetEvents` si hace falta) seguidas, en menos de un segundo, al arrancar y cada 10 minutos. Al apagar manda los 4
+   `UnSubscribe` igual de seguidos (`SizerSubscriptionWorker`). Queda como defecto conocido en CLAUDE.md, en el
+   README y en `integraciones/sizer.md`. Hay que corregirlo.
 5. Los eventos de lote no traen el nombre: una regla que dependa del nombre tiene que obtenerlo de otra parte.
 6. Un nombre de lote con coma rompería el desglose, porque `BatchNames` se separa por comas.
 7. El log de `HttpClient` oculta la query string, así que no se ven `from` y `to` de `GetEvents`.
 8. Los relojes de las dos PCs no coinciden: algunos eventos se reciben unos 60 ms "antes" de su `EventTime`.
 9. STR redondea el peso a gramos (270059 decigramos → 27.006 kg).
+10. Siete segundos después de `ChangeBatch`, el lote nuevo todavía no aparecía en `GetCurrentBatches`. STR busca ahí
+    el lote por nombre antes de llamar a `ChangeBatch`, así que un reintento en esa ventana no lo encontraría y
+    volvería a llamar a `ChangeBatch` con el mismo nombre. Importa antes de encender `ActivateBatchesInSizer`.
 
 ## Pendiente
 
 - Confirmar qué salidas son bin fillers (pregunta E13) y repetir el paso 5 con fruta en BF1–BF3.
 - Confirmar con una llamada directa si `GetEvents` incluye sus extremos.
+- Corregir los hallazgos 1 y 4.
+- Probar la activación desde STR con `ActivateBatchesInSizer` encendida, que hoy solo se probó llamando a
+  `ChangeBatch` a mano.
 
 El simulador quedó en el lote "L-PRUEBA".

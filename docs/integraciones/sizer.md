@@ -125,7 +125,8 @@ Detalle y payloads en [pruebas/2026-12-03-simulador-sizer](../pruebas/2026-12-03
 - **Ids de evento:** cada tipo lleva su propio contador.
 - **`GetEvents` (T2):** devuelve `EventTime` sin fracción de segundo; el callback, con 7 decimales. Lo más probable es
   que incluya sus dos extremos, pero no se vio directamente.
-- **Suscripción repetida (T3):** volver a suscribirse con el mismo `callbackUri` no duplica los envíos.
+- **Suscripción repetida (T3):** volver a suscribirse con el mismo `callbackUri` no duplica los envíos. Solo se vio
+  con `PackComplete`.
 - **`ChangeBatch` (T4):** acepta solo `Name` y `AvoidLayoutChange = true`, y responde el id del lote nuevo. El
   `BatchChange` posterior trae ese mismo id.
 
@@ -158,12 +159,22 @@ Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salv
   hasta ese id. Si lo alcanzó justo, no pide nada y se pierde toda la numeración nueva; si lo rebasó, pide desde ese
   id y se pierden los anteriores. Por el id solo no se distingue de un Sizer que siguió contando; habría que comparar
   el `EventTime` del evento con ese id. La prueba del simulador indica que `GetEvents` incluye sus extremos (T2),
-  pero falta confirmarlo con una llamada directa, y `GetEvents` redondea `EventTime` al segundo.
+  pero falta confirmarlo con una llamada directa. Además, `GetEvents` devuelve `EventTime` sin fracción de segundo
+  (no se sabe si redondea o trunca), así que la comparación tendría que hacerse al segundo.
 
   **Defecto conocido, sin corregir:** como `GetEvents` quita la fracción de segundo de `EventTime`, la clave
-  `{EventName}:{Id}:{EventTime}` cambia según el evento llegue por callback o por recuperación. Un `BatchChange` que
-  llegue por las dos vías se procesaría dos veces. `PackComplete` no se afecta, porque su clave es
+  `{EventName}:{Id}:{EventTime}` cambia según el evento llegue por callback o por recuperación. No es un caso raro:
+  en la prueba, cuando STR volvió de una caída, el Sizer le reenvió los `PackComplete` que no pudo entregar, y la
+  recuperación ya había pedido los mismos. Si hace lo mismo con los eventos de lote, cada uno ocurrido durante la
+  caída entraría dos veces al inbox. De los eventos de lote, STR solo actúa sobre `BatchChange`. Con `ActivateBatchesInSizer` apagada no tiene efecto, porque ningún lote
+  tiene id del Sizer y `OnBatchChangedAsync` no hace nada; encendida, un `BatchChange` repetido vuelve a cerrar los
+  demás lotes activos, y entre ellos puede estar el que corre. `PackComplete` no se afecta, porque su clave es
   `PackComplete:{BatchGuid}:{PackId}`.
+
+  **Defecto conocido, sin corregir: llamadas seguidas.** `SyncAsync` recorre los 4 eventos y por cada uno llama a
+  `Subscribe`, `GetLastEventId` y, si hace falta, `GetEvents`, sin espera: en la prueba del simulador salieron en menos
+  de un segundo. `StopAsync` manda los 4 `UnSubscribe` igual de seguidos. Rompe la regla de no bajar de 5 segundos
+  entre llamadas.
 - **Activación**: busca el lote por nombre en `GetCurrentBatches` y lo reutiliza si ya existe. Si no, llama a
   `ChangeBatch` con solo `Name` y `AvoidLayoutChange = true`, que el simulador acepta (T4).
   Corre dentro de la transacción de quien activa el lote, y lo que pasa si el Sizer falla depende de por dónde entra:
@@ -171,7 +182,10 @@ Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salv
     de los 5 s que permite su API. Tras 10 intentos el evento queda fuera.
   - **Liberación de un bin** (endpoint del operador): no hay reintento. Si el Sizer rechaza o responde con error, el
     operador recibe un 400. Si vence por timeout, recibe un 500, y el Sizer pudo haber aplicado el `ChangeBatch` de
-    todos modos; el siguiente intento lo encuentra por nombre y lo reutiliza.
+    todos modos. El siguiente intento busca el lote por nombre en `GetCurrentBatches`, pero en la prueba del
+    simulador el lote nuevo no aparecía ahí 7 segundos después de `ChangeBatch` (seguía en el infeed; el
+    `BatchChange` llegó 2 minutos después). Un reintento en esa ventana no lo encontraría y volvería a llamar a
+    `ChangeBatch` con el mismo nombre; no se probó qué hace el Sizer en ese caso.
 
   Es un pendiente de diseño (README, «Pendientes»; [ADR 0010](../decisiones/0010-reintentos-y-fallas.md)) que hay
   que resolver antes de encender la bandera.

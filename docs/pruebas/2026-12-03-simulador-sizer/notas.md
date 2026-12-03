@@ -104,7 +104,7 @@ Commit: 6e96fae. Build 0/0. Tests 100/100. Regla de firewall "STR 5080" (quedó 
     en el mismo orden, del más viejo al más nuevo. También vienen en plural BatchGuids, GrowerCodes, VarietyNames, OutletIds.
   - La clave del inbox usa el BatchGuid del lote nuevo.
 - El parser de STR (SizerInboxHandler.ToPackCompleted) separa por comas en ese mismo orden: por lectura de código,
-  saldría 2 PackLot (12 / 1.7015 kg y 70 / 9.5973 kg). NO verificado de punta a punta: esas salidas no están en BinOutletIds.
+  saldría 2 PackLot (12 frutas / 1.702 kg y 70 / 9.597 kg, ya redondeados a gramos). NO verificado de punta a punta: esas salidas no están en BinOutletIds.
 - Riesgo: un nombre de lote con coma rompería el desglose (BatchNames se separa por comas).
 - Los ids de evento siguen consecutivos después de la pausa (243 tras 242): no hubo reinicio.
 
