@@ -134,7 +134,7 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (99 pruebas). Usa Testcontainers y necesita Docker.
+- `dotnet test Str.slnx` pasa completo (100 pruebas). Usa Testcontainers y necesita Docker.
 - Defecto conocido, sin corregir: el peso de entrada no se liga a su propia lectura. Va a la lectura validada o
   liberada más antigua sin peso de la estación, y se salta las que están en revisión. Con el bin A en revisión:
   si ya se leyó un bin válido B, el peso de A cae en B, y el de B cae en A si ya se liberó o se descarta. Si no,
@@ -147,9 +147,9 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
   abandonado aparece en el dashboard, pero no se puede reprocesar. Opciones: detener la cola en orden con espera
   creciente, mandar `ChangeBatch` al Sizer por un outbox propio, o reprocesar desde el dashboard. Depende de quién crea
   los lotes en el Sizer y de qué pasa con la línea si STR cae, preguntas abiertas con el encargado.
-- Límite conocido: si el Sizer reinicia su numeración mientras STR está caído y la numeración nueva rebasa el último
-  id que STR recibió, la recuperación no ve los eventos anteriores de la numeración nueva. Detectarlo depende de T2
-  (`docs/integraciones/sizer.md`).
+- Límite conocido: si el Sizer reinicia su numeración mientras STR está caído y la numeración nueva alcanza o rebasa
+  el último id que STR recibió, la recuperación no ve los eventos de la numeración nueva hasta ese id. Detectarlo
+  depende de T2 (`docs/integraciones/sizer.md`).
 - Pendiente, sin corregir: liberar un bin de un lote cerrado lo reabre y, con `ActivateBatchesInSizer` encendida, lo
   vuelve a activar en el Sizer, que cambia de lote en toda la máquina y desplaza al lote que corría. Hay que decidirlo
   antes de encender la bandera (E2, E8).

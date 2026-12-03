@@ -130,12 +130,14 @@ Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salv
   pide desde 0. El inbox descarta lo repetido.
 
   El cursor es el id del último evento recibido, no el mayor: después de un reinicio sigue a la numeración nueva, así
-  que solo se pide desde 0 una vez y no quedan huecos cuando la numeración nueva pasa a la vieja.
+  que solo se pide desde 0 una vez y no quedan huecos cuando la numeración nueva pasa a la vieja. Los eventos de cada
+  respuesta se guardan en orden de id, porque no está confirmado en qué orden los devuelve `GetEvents`.
 
   **Límite que queda:** si el Sizer reinicia su numeración mientras STR está caído, y para cuando STR vuelve la
-  numeración nueva ya rebasó el último id que STR recibió, STR pide desde ese id y no ve los eventos anteriores de la
-  numeración nueva. Por el id solo no se distingue de un Sizer que siguió contando; habría que comparar el `EventTime`
-  del evento con ese id, y para eso falta saber si `GetEvents` incluye sus extremos (T2).
+  numeración nueva ya alcanzó o rebasó el último id que STR recibió, STR no ve los eventos de la numeración nueva
+  hasta ese id. Si lo alcanzó justo, no pide nada y se pierde toda la numeración nueva; si lo rebasó, pide desde ese
+  id y se pierden los anteriores. Por el id solo no se distingue de un Sizer que siguió contando; habría que comparar
+  el `EventTime` del evento con ese id, y para eso falta saber si `GetEvents` incluye sus extremos (T2).
 - **Activación**: busca el lote por nombre en `GetCurrentBatches` y lo reutiliza si ya existe. Si no, llama a
   `ChangeBatch` con solo `Name` y `AvoidLayoutChange = true`; falta confirmar que el Sizer lo acepte así (T4).
   Corre dentro de la transacción de quien activa el lote, y lo que pasa si el Sizer falla depende de por dónde entra:

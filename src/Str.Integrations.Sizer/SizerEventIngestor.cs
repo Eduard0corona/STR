@@ -22,8 +22,10 @@ public sealed class SizerEventIngestor(IInbox inbox)
             return await inbox.TryAddAsync(Source, $"raw:{hash}", UnparsedType, body, null, ct) ? 1 : 0;
         }
 
+        // En orden de id: el cursor de la recuperación es el último evento guardado, y el Sizer no garantiza el orden
+        // de su respuesta. Dentro de una misma respuesta todos son de la misma numeración, así que el id marca el tiempo.
         var added = 0;
-        foreach (var e in events)
+        foreach (var e in events.OrderBy(e => e.Id))
         {
             var isNew = await inbox.TryAddAsync(
                 Source, SizerEventKeys.For(e), e.EventName, SizerEventParser.Serialize(e), e.Id, ct);

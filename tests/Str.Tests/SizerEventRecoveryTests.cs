@@ -112,12 +112,31 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(new[] { (4900L, 6000L) }, _sizer.Requests);
     }
 
+    [Fact]
+    public async Task A_response_in_descending_order_leaves_the_cursor_on_the_highest_event()
+    {
+        await Received(BeforeReset, 10);
+        _sizer.Has(BeforeReset, 10, 11, 12, 13);
+        _sizer.Descending = true;
+
+        Assert.Equal(3, await Recover());
+
+        // La siguiente sincronización sigue desde el 13, no vuelve a pedir desde el 10.
+        _sizer.Has(BeforeReset, 14);
+        Assert.Equal(1, await Recover());
+
+        Assert.Equal(new[] { (10L, 13L), (13L, 14L) }, _sizer.Requests);
+    }
+
     /// <summary>Sizer falso: responde GetLastEventId y GetEvents con los eventos que se le dieron.</summary>
     private sealed class FakeSizerEvents : ISizerEventGateway
     {
         private readonly List<(long Id, string Time)> _events = [];
 
         public List<(long From, long To)> Requests { get; } = [];
+
+        /// <summary>Responder del más nuevo al más viejo: el orden de GetEvents no está confirmado.</summary>
+        public bool Descending { get; set; }
 
         public void Has(string time, params long[] ids) => _events.AddRange(ids.Select(id => (id, time)));
 
@@ -133,7 +152,9 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
             Requests.Add((from, to));
             // Solo los eventos de la numeración vigente: la del evento más reciente.
             var current = _events[^1].Time;
-            var events = _events.Where(e => e.Time == current && e.Id >= from && e.Id <= to).Select(e => Json(e.Id, e.Time));
+            var selected = _events.Where(e => e.Time == current && e.Id >= from && e.Id <= to);
+            if (Descending) selected = selected.Reverse();
+            var events = selected.Select(e => Json(e.Id, e.Time));
             return Task.FromResult("[" + string.Join(",", events) + "]");
         }
     }
