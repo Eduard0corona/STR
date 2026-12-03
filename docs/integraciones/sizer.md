@@ -105,14 +105,34 @@ El resto de SizerService son lecturas de métricas por carril, etiquetas, muestr
 
 ## 5. Lo que la especificación no dice
 
-- El cuerpo exacto del POST que el Sizer hace a `callbackUri`. Hay que capturar uno real.
+- El cuerpo exacto del POST que el Sizer hace a `callbackUri`. Ya se capturó (abajo).
 - Ningún endpoint relaciona un bin físico con un pack. Ese dato solo puede venir del PLC.
 - No hay endpoint para enviar el Pack complete por Modbus.
 
-Mientras no se capture un callback real (T1), `SizerEventParser` acepta varias formas: un evento, una lista de
-eventos, la respuesta de long polling (`Events`), un objeto con una sola propiedad que envuelve al evento, y
-`EventArgs` como mapa o como lista de pares `Key`/`Value`. Lo que no reconoce se guarda en el inbox como `unparsed`,
-para revisarlo sin perderlo.
+### Lo que se vio con el simulador (3 de diciembre de 2026)
+
+Detalle y payloads en [pruebas/2026-12-03-simulador-sizer](../pruebas/2026-12-03-simulador-sizer/README.md).
+
+- **Callback (T1):** cada evento es un objeto `{Id, EventName, EventTime, EventArgs}`, y `EventArgs` es un mapa con
+  todos los valores en texto. A veces el Sizer junta varios eventos en un solo POST, y cuando STR vuelve de una caída
+  le manda juntos los que no pudo entregar.
+- **`PackComplete`:** el desglose por lote viene en `BatchIds`, `BatchNames`, `FruitCounts` y
+  `FruitWeightsDecigrams`, listas separadas por comas en el mismo orden, del lote más viejo al más nuevo. `BatchId`,
+  `BatchGuid` y `BatchName` traen solo el lote más nuevo. `BatchName` es lo que la pantalla llama "Batch".
+- **Eventos de lote:** `BatchChange`, `BatchChangeStarted` y `BatchStageChanged` traen solo `BatchId`, `BatchGuid` y
+  `Stage`, sin el nombre. `BatchChange` llega cuando el lote nuevo pasa al pesaje ("Weigh bridge"), unos 2 minutos
+  después de entrar al infeed.
+- **Ids de evento:** cada tipo lleva su propio contador.
+- **`GetEvents` (T2):** devuelve `EventTime` sin fracción de segundo; el callback, con 7 decimales. Lo más probable es
+  que incluya sus dos extremos, pero no se vio directamente.
+- **Suscripción repetida (T3):** volver a suscribirse con el mismo `callbackUri` no duplica los envíos.
+- **`ChangeBatch` (T4):** acepta solo `Name` y `AvoidLayoutChange = true`, y responde el id del lote nuevo. El
+  `BatchChange` posterior trae ese mismo id.
+
+`SizerEventParser` reconoce este formato. También acepta otras formas por si el Sizer real difiere del simulador: una
+lista de eventos, la respuesta de long polling (`Events`), un objeto con una sola propiedad que envuelve al evento, y
+`EventArgs` como lista de pares `Key`/`Value`. Lo que no reconoce se guarda en el inbox como `unparsed`, para
+revisarlo sin perderlo.
 
 ## 6. Cómo lo usa STR hoy
 
@@ -137,9 +157,15 @@ Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salv
   numeración nueva ya alcanzó o rebasó el último id que STR recibió, STR no ve los eventos de la numeración nueva
   hasta ese id. Si lo alcanzó justo, no pide nada y se pierde toda la numeración nueva; si lo rebasó, pide desde ese
   id y se pierden los anteriores. Por el id solo no se distingue de un Sizer que siguió contando; habría que comparar
-  el `EventTime` del evento con ese id, y para eso falta saber si `GetEvents` incluye sus extremos (T2).
+  el `EventTime` del evento con ese id. La prueba del simulador indica que `GetEvents` incluye sus extremos (T2),
+  pero falta confirmarlo con una llamada directa, y `GetEvents` redondea `EventTime` al segundo.
+
+  **Defecto conocido, sin corregir:** como `GetEvents` quita la fracción de segundo de `EventTime`, la clave
+  `{EventName}:{Id}:{EventTime}` cambia según el evento llegue por callback o por recuperación. Un `BatchChange` que
+  llegue por las dos vías se procesaría dos veces. `PackComplete` no se afecta, porque su clave es
+  `PackComplete:{BatchGuid}:{PackId}`.
 - **Activación**: busca el lote por nombre en `GetCurrentBatches` y lo reutiliza si ya existe. Si no, llama a
-  `ChangeBatch` con solo `Name` y `AvoidLayoutChange = true`; falta confirmar que el Sizer lo acepte así (T4).
+  `ChangeBatch` con solo `Name` y `AvoidLayoutChange = true`, que el simulador acepta (T4).
   Corre dentro de la transacción de quien activa el lote, y lo que pasa si el Sizer falla depende de por dónde entra:
   - **Lectura del PLC** (inbox): el evento se reintenta cada 2 s, y cada reintento vuelve a llamar al Sizer por debajo
     de los 5 s que permite su API. Tras 10 intentos el evento queda fuera.

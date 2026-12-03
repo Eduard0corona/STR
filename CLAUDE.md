@@ -150,11 +150,16 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
 - Límite conocido: si el Sizer reinicia su numeración mientras STR está caído y la numeración nueva alcanza o rebasa
   el último id que STR recibió, la recuperación no ve los eventos de la numeración nueva hasta ese id. Detectarlo
   depende de T2 (`docs/integraciones/sizer.md`).
+- Defecto conocido, sin corregir: `GetEvents` devuelve `EventTime` sin fracción de segundo y el callback con 7
+  decimales, así que la clave `{EventName}:{Id}:{EventTime}` cambia según la vía. Un `BatchChange` recibido por
+  callback y por recuperación se procesaría dos veces. `PackComplete` no se afecta (su clave es `BatchGuid:PackId`).
 - Pendiente, sin corregir: liberar un bin de un lote cerrado lo reabre y, con `ActivateBatchesInSizer` encendida, lo
   vuelve a activar en el Sizer, que cambia de lote en toda la máquina y desplaza al lote que corría. Hay que decidirlo
   antes de encender la bandera (E2, E8).
 - La documentación vive en `docs/`; empieza por `docs/README.md`.
-- No se ha confirmado el cuerpo real del callback del Sizer ni que `ChangeBatch` acepte solo el nombre.
+- Probado con el simulador del Sizer el 3 de diciembre de 2026 (`docs/pruebas/2026-12-03-simulador-sizer/`): el
+  callback llega en el formato que espera el parser, la recuperación y la re-suscripción no pierden ni duplican
+  eventos, y `ChangeBatch` acepta solo el nombre. Falta probar con fruta en los bin fillers y con el Sizer real.
 
 ## Cómo trabajar aquí
 
