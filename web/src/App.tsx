@@ -1,4 +1,5 @@
 import Simulator from "./Simulator";
+import Trace from "./Trace";
 import { rejectBin, releaseBin, type InboundBin, type Lot } from "./api";
 import { useOverview } from "./useOverview";
 
@@ -41,6 +42,8 @@ export default function App() {
       )}
 
       <Simulator onDone={() => void refresh()} />
+
+      <Trace />
 
       {data && data.inboxFailed.length > 0 && (
         <section className="panel">

@@ -1,0 +1,186 @@
+using Microsoft.EntityFrameworkCore;
+using Str.Application.Traceability;
+using Str.Domain.Traceability;
+using Str.Infrastructure.Persistence;
+
+namespace Str.Infrastructure.Queries;
+
+/// <summary>Dónde está el envío al ERP de un bin de salida.</summary>
+public enum ErpState { NoPack, NoWeight, NotQueued, Queued, Sent }
+
+public sealed record ErpStatus(ErpState State, int Attempts, DateTimeOffset? SentAt, string? LastError);
+
+public sealed record InboundBinRow(long Id, string Station, InboundBinStatus Status, decimal? NetWeightKg, DateTimeOffset ReadAt);
+
+public sealed record InboundSummary(
+    int Count, decimal NetWeightKg, DateTimeOffset? FirstReadAt, DateTimeOffset? LastReadAt, IReadOnlyList<InboundBinRow> Bins);
+
+public sealed record PackInfo(
+    long Id, long SizerPackId, int OutletId, string OutletName, string ProductName, int FruitCount, decimal SizerWeightKg,
+    DateTimeOffset ReceivedAt);
+
+/// <summary>Lo que un lote aportó a un pack. LotId es null si el lote no está registrado en STR.</summary>
+public sealed record LotShare(
+    string LotCode, long? LotId, LotStatus? LotStatus, int FruitCount, decimal WeightKg, InboundSummary Inbound);
+
+public sealed record OutboundBinTrace(
+    long Id, string BinCode, int OutletId, decimal? NetWeightKg, DateTimeOffset ReadAt, ErpStatus Erp, PackInfo? Pack,
+    IReadOnlyList<LotShare> Lots);
+
+public sealed record LotInfo(
+    long Id, string Code, LotStatus Status, int? SizerBatchId, DateTimeOffset CreatedAt, DateTimeOffset? ActivatedAt,
+    DateTimeOffset? ClosedAt);
+
+public sealed record OutboundBinRow(long Id, string BinCode, decimal? NetWeightKg, DateTimeOffset ReadAt, ErpStatus Erp);
+
+public sealed record LotPack(PackInfo Pack, int FruitCountFromLot, decimal WeightKgFromLot, OutboundBinRow? OutboundBin);
+
+public sealed record LotTotals(decimal InboundKg, decimal PackedKg, int OutboundBins, int SentToErp);
+
+/// <summary>Lot es null si el código no está registrado en STR pero aparece en lecturas o en packs del Sizer.</summary>
+public sealed record LotTrace(string Code, LotInfo? Lot, InboundSummary Inbound, IReadOnlyList<LotPack> Packs, LotTotals Totals);
+
+/// <summary>
+/// Consultas de trazabilidad, de solo lectura. Un pack se atribuye a un lote con la misma regla que el envío al ERP
+/// (TraceabilityService.QueueErpAsync): primero por el id del lote en el Sizer y, si STR no lo conoce, por el nombre
+/// del lote en el Sizer. Así lo que muestra la consulta coincide con lo que se mandó.
+/// La fruta se mezcla en la línea: de un bin de salida se sabe de qué lotes vino, no de qué bins de entrada exactos.
+/// </summary>
+public sealed class TraceabilityQueries(StrDbContext db)
+{
+    /// <summary>Todos los bins de salida con ese código, del más reciente al más viejo (un código podría reutilizarse, E6).</summary>
+    public async Task<IReadOnlyList<OutboundBinTrace>> OutboundBinAsync(string binCode, CancellationToken ct)
+    {
+        var code = binCode.Trim();
+        var bins = await db.OutboundBins.AsNoTracking()
+            .Include(b => b.Pack!).ThenInclude(p => p.Lots)
+            .Where(b => b.BinCode == code)
+            .OrderByDescending(b => b.Id)
+            .ToListAsync(ct);
+        if (bins.Count == 0) return [];
+
+        var erp = await ErpStatusesAsync(bins, ct);
+        var owners = await OwnersAsync(bins.Where(b => b.Pack != null).SelectMany(b => b.Pack!.Lots).ToList(), ct);
+        var inbound = new Dictionary<string, InboundSummary>();
+
+        var result = new List<OutboundBinTrace>();
+        foreach (var bin in bins)
+        {
+            var lots = new List<LotShare>();
+            foreach (var pl in bin.Pack?.Lots.OrderByDescending(l => l.WeightKg).AsEnumerable() ?? [])
+            {
+                var lot = owners[pl.Id];
+                var lotCode = lot?.Code ?? pl.BatchName;
+                if (!inbound.TryGetValue(lotCode, out var summary))
+                    inbound[lotCode] = summary = await InboundAsync(lot?.Id, lotCode, ct);
+                lots.Add(new LotShare(lotCode, lot?.Id, lot?.Status, pl.FruitCount, pl.WeightKg, summary));
+            }
+            result.Add(new OutboundBinTrace(
+                bin.Id, bin.BinCode, bin.OutletId, bin.NetWeightKg, bin.ReadAt, erp[bin.Id],
+                bin.Pack is null ? null : ToInfo(bin.Pack), lots));
+        }
+        return result;
+    }
+
+    /// <summary>El lote con sus bins de entrada, los packs donde aparece y adónde fue su fruta. Null si no hay nada.</summary>
+    public async Task<LotTrace?> LotAsync(string code, CancellationToken ct)
+    {
+        code = code.Trim();
+        var lot = await db.Lots.AsNoTracking().FirstOrDefaultAsync(l => l.Code == code, ct);
+        var batchId = lot?.SizerBatchId;
+
+        var packs = await db.Packs.AsNoTracking()
+            .Include(p => p.Lots)
+            .Include(p => p.OutboundBin)
+            .Where(p => p.Lots.Any(l => l.BatchName == code || (batchId != null && l.SizerBatchId == batchId)))
+            .OrderBy(p => p.Id)
+            .ToListAsync(ct);
+        var owners = await OwnersAsync(packs.SelectMany(p => p.Lots).ToList(), ct);
+
+        // Solo las partes del pack que la regla del ERP atribuye a este lote.
+        bool Mine(PackLot pl) => lot is not null ? owners[pl.Id]?.Id == lot.Id : owners[pl.Id] is null && pl.BatchName == code;
+        var mine = packs
+            .Select(p => (Pack: p, Parts: p.Lots.Where(Mine).ToList()))
+            .Where(x => x.Parts.Count > 0)
+            .ToList();
+
+        var inbound = await InboundAsync(lot?.Id, code, ct);
+        if (lot is null && mine.Count == 0 && inbound.Count == 0) return null;
+
+        var bins = mine.Where(x => x.Pack.OutboundBin != null).Select(x => x.Pack.OutboundBin!).ToList();
+        var erp = await ErpStatusesAsync(bins, ct);
+
+        var lotPacks = mine.Select(x =>
+        {
+            var b = x.Pack.OutboundBin;
+            return new LotPack(
+                ToInfo(x.Pack), x.Parts.Sum(p => p.FruitCount), x.Parts.Sum(p => p.WeightKg),
+                b is null ? null : new OutboundBinRow(b.Id, b.BinCode, b.NetWeightKg, b.ReadAt, erp[b.Id]));
+        }).ToList();
+
+        var totals = new LotTotals(
+            inbound.NetWeightKg,
+            lotPacks.Sum(p => p.WeightKgFromLot),
+            bins.Count,
+            bins.Count(b => erp[b.Id].State == ErpState.Sent));
+
+        var info = lot is null ? null
+            : new LotInfo(lot.Id, lot.Code, lot.Status, lot.SizerBatchId, lot.CreatedAt, lot.ActivatedAt, lot.ClosedAt);
+        return new LotTrace(code, info, inbound, lotPacks, totals);
+    }
+
+    // Misma regla que el envío al ERP: id del lote en el Sizer, y si STR no lo conoce, el nombre.
+    private async Task<Dictionary<long, Lot?>> OwnersAsync(IReadOnlyCollection<PackLot> parts, CancellationToken ct)
+    {
+        if (parts.Count == 0) return new();
+        var ids = parts.Select(p => p.SizerBatchId).Distinct().ToList();
+        var names = parts.Select(p => p.BatchName).Distinct().ToList();
+        var lots = await db.Lots.AsNoTracking()
+            .Where(l => (l.SizerBatchId != null && ids.Contains(l.SizerBatchId.Value)) || names.Contains(l.Code))
+            .ToListAsync(ct);
+        return parts.ToDictionary(
+            p => p.Id,
+            p => lots.FirstOrDefault(l => l.SizerBatchId == p.SizerBatchId) ?? lots.FirstOrDefault(l => l.Code == p.BatchName));
+    }
+
+    // Las lecturas validadas o liberadas llevan el lote; las que están en revisión o rechazadas, solo el código leído.
+    private async Task<InboundSummary> InboundAsync(long? lotId, string code, CancellationToken ct)
+    {
+        var rows = await db.InboundBins.AsNoTracking()
+            .Where(b => (lotId != null && b.LotId == lotId) || (b.LotId == null && b.LotCode == code))
+            .OrderBy(b => b.Id)
+            .Select(b => new InboundBinRow(b.Id, b.Station, b.Status, b.NetWeightKg, b.ReadAt))
+            .ToListAsync(ct);
+        return new InboundSummary(
+            rows.Count,
+            rows.Sum(b => b.NetWeightKg ?? 0m),
+            rows.Count == 0 ? null : rows.Min(b => b.ReadAt),
+            rows.Count == 0 ? null : rows.Max(b => b.ReadAt),
+            rows);
+    }
+
+    private async Task<Dictionary<long, ErpStatus>> ErpStatusesAsync(IReadOnlyCollection<OutboundBin> bins, CancellationToken ct)
+    {
+        var keys = bins.Select(b => ErpMessages.KeyFor(b.PublicId)).ToList();
+        List<OutboxMessage> messages = keys.Count == 0 ? []
+            : await db.Outbox.AsNoTracking().Where(m => keys.Contains(m.IdempotencyKey)).ToListAsync(ct);
+
+        return bins.ToDictionary(b => b.Id, b =>
+        {
+            if (b.PackId is null) return new ErpStatus(ErpState.NoPack, 0, null, null);
+            if (b.NetWeightKg is null) return new ErpStatus(ErpState.NoWeight, 0, null, null);
+            var key = ErpMessages.KeyFor(b.PublicId);
+            // Un envío por destino: cuenta como enviado cuando todos llegaron.
+            var sent = messages.Where(m => m.IdempotencyKey == key).ToList();
+            if (sent.Count == 0) return new ErpStatus(ErpState.NotQueued, 0, null, null);
+            var pending = sent.Where(m => m.ProcessedAt is null).ToList();
+            return pending.Count == 0
+                ? new ErpStatus(ErpState.Sent, sent.Max(m => m.Attempts), sent.Max(m => m.ProcessedAt), null)
+                : new ErpStatus(ErpState.Queued, pending.Max(m => m.Attempts), null,
+                    pending.Select(m => m.LastError).FirstOrDefault(e => e != null));
+        });
+    }
+
+    private static PackInfo ToInfo(Pack p) =>
+        new(p.Id, p.SizerPackId, p.OutletId, p.OutletName, p.ProductName, p.FruitCount, p.SizerWeightKg, p.ReceivedAt);
+}

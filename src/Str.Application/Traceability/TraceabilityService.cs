@@ -248,7 +248,7 @@ public sealed class TraceabilityService(
         });
 
         // La clave viaja al ERP: si el envío se repite, el destino puede reconocerlo.
-        outbox.Enqueue(options.ErpDestination, $"outbound-bin:{bin.PublicId}", "OutboundBinCompleted", payload);
+        outbox.Enqueue(options.ErpDestination, ErpMessages.KeyFor(bin.PublicId), ErpMessages.OutboundBinCompleted, payload);
         bin.ErpQueuedAt = now;
     }
 

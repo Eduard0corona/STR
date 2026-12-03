@@ -1,0 +1,217 @@
+using Microsoft.EntityFrameworkCore;
+using Str.Application.Traceability;
+using Str.Domain.Traceability;
+using Str.Infrastructure.Messaging;
+using Str.Infrastructure.Persistence;
+using Str.Infrastructure.Queries;
+
+namespace Str.Tests;
+
+/// <summary>
+/// Consultas de trazabilidad sobre datos que arma TraceabilityService, igual que en la línea: lecturas y pesos de
+/// entrada, packs del Sizer y bins de salida.
+/// </summary>
+[Collection(PostgresCollection.Name)]
+public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private const string In = "recepcion";
+    private const string Out = "salida";
+    private static readonly CancellationToken Ct = CancellationToken.None;
+    private static readonly DateTimeOffset T0 = new(2026, 12, 3, 8, 0, 0, TimeSpan.Zero);
+
+    private readonly FakeSizerGateway _sizer = new();
+    private TraceabilityOptions _options = new();
+
+    public Task InitializeAsync() => pg.ResetAsync();
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    private async Task Act(Func<TraceabilityService, Task> action)
+    {
+        await using var db = pg.CreateContext();
+        await action(new TraceabilityService(db, new EfOutbox(db), _sizer, new RecordingNotifier(), _options));
+        await db.SaveChangesAsync(Ct);
+    }
+
+    private async Task<T> Query<T>(Func<TraceabilityQueries, Task<T>> query)
+    {
+        await using var db = pg.CreateContext();
+        return await query(new TraceabilityQueries(db));
+    }
+
+    private Task Lot(string code) => Act(s => s.RegisterLotAsync(code, T0, Ct));
+
+    private async Task InboundBin(string code, decimal? kg, int minute = 0)
+    {
+        await Act(s => s.OnLotCodeReadAsync(In, code, T0.AddMinutes(minute), Ct));
+        if (kg is { } w) await Act(s => s.OnInboundBinWeighedAsync(In, w, T0.AddMinutes(minute), Ct));
+    }
+
+    private Task Pack(long packId, int outlet, params (int BatchId, string Name, int Count, decimal Kg)[] lots) =>
+        Act(s => s.OnPackCompleteAsync(new PackCompleted("guid-1", packId, outlet, $"BF{outlet}", "Producto",
+            lots.Sum(l => l.Count), lots.Sum(l => l.Kg),
+            lots.Select(l => new PackLotData(l.BatchId, l.Name, l.Count, l.Kg)).ToList()), T0, Ct));
+
+    private Task OutboundBin(string code, int outlet, decimal? kg, int minute = 30) =>
+        Act(s => s.OnOutboundBinWeighedAsync(Out, code, outlet, kg, T0.AddMinutes(minute), Ct));
+
+    private async Task MarkAllSent()
+    {
+        await using var db = pg.CreateContext();
+        await db.Database.ExecuteSqlRawAsync("UPDATE outbox_messages SET processed_at = now()", Ct);
+    }
+
+    // ---------- Desde un bin de salida ----------
+
+    [Fact]
+    public async Task Outbound_bin_shows_its_pack_its_lot_the_lot_inbound_bins_and_the_erp_status()
+    {
+        await Lot("L-001");
+        await InboundBin("L-001", 400m, 0);
+        await InboundBin("L-001", 410m, 1);
+        await Pack(900, 1, (7, "L-001", 1800, 380m));
+        await OutboundBin("BIN-1", 1, 381.2m);
+
+        var bin = Assert.Single(await Query(q => q.OutboundBinAsync(" BIN-1 ", Ct)));
+
+        Assert.Equal(900, bin.Pack!.SizerPackId);
+        Assert.Equal(381.2m, bin.NetWeightKg);
+        Assert.Equal(ErpState.Queued, bin.Erp.State);
+        var lot = Assert.Single(bin.Lots);
+        Assert.Equal("L-001", lot.LotCode);
+        Assert.Equal(LotStatus.Active, lot.LotStatus);
+        Assert.Equal((1800, 380m), (lot.FruitCount, lot.WeightKg));
+        Assert.Equal(2, lot.Inbound.Count);
+        Assert.Equal(810m, lot.Inbound.NetWeightKg);
+
+        await MarkAllSent();
+        bin = Assert.Single(await Query(q => q.OutboundBinAsync("BIN-1", Ct)));
+        Assert.Equal(ErpState.Sent, bin.Erp.State);
+        Assert.NotNull(bin.Erp.SentAt);
+    }
+
+    [Fact]
+    public async Task Outbound_bin_from_a_pack_with_two_lots_lists_both_heaviest_first()
+    {
+        await Lot("L-001");
+        await Lot("L-002");
+        await InboundBin("L-001", 400m, 0);
+        await InboundBin("L-002", 300m, 1);
+        await Pack(900, 1, (7, "L-002", 600, 130m), (8, "L-001", 1200, 250m));
+        await OutboundBin("BIN-A", 1, 381m);
+
+        var bin = Assert.Single(await Query(q => q.OutboundBinAsync("BIN-A", Ct)));
+
+        Assert.Equal(new[] { "L-001", "L-002" }, bin.Lots.Select(l => l.LotCode));
+        Assert.Equal(new[] { 400m, 300m }, bin.Lots.Select(l => l.Inbound.NetWeightKg));
+    }
+
+    [Fact]
+    public async Task Outbound_bin_without_pack_or_without_weight_says_why_it_was_not_sent()
+    {
+        await OutboundBin("SIN-PACK", 1, 380m);
+        await Pack(901, 2, (7, "L-001", 10, 2m));
+        await OutboundBin("SIN-PESO", 2, null);
+
+        var noPack = Assert.Single(await Query(q => q.OutboundBinAsync("SIN-PACK", Ct)));
+        var noWeight = Assert.Single(await Query(q => q.OutboundBinAsync("SIN-PESO", Ct)));
+
+        Assert.Equal(ErpState.NoPack, noPack.Erp.State);
+        Assert.Null(noPack.Pack);
+        Assert.Empty(noPack.Lots);
+        Assert.Equal(ErpState.NoWeight, noWeight.Erp.State);
+        Assert.NotNull(noWeight.Pack);
+    }
+
+    [Fact]
+    public async Task A_reused_bin_code_returns_every_bin_newest_first()
+    {
+        await Pack(900, 1, (7, "L-001", 10, 2m));
+        await OutboundBin("BIN-1", 1, 100m, 30);
+        await Pack(901, 1, (7, "L-001", 10, 2m));
+        await OutboundBin("BIN-1", 1, 200m, 60);
+
+        var bins = await Query(q => q.OutboundBinAsync("BIN-1", Ct));
+
+        Assert.Equal(new[] { 901L, 900L }, bins.Select(b => b.Pack!.SizerPackId));
+    }
+
+    [Fact]
+    public async Task Unknown_codes_return_nothing()
+    {
+        Assert.Empty(await Query(q => q.OutboundBinAsync("NO-EXISTE", Ct)));
+        Assert.Null(await Query(q => q.LotAsync("NO-EXISTE", Ct)));
+    }
+
+    // ---------- Desde un lote ----------
+
+    [Fact]
+    public async Task Lot_shows_its_inbound_bins_the_part_of_each_pack_that_is_its_own_and_where_it_went()
+    {
+        await Lot("L-001");
+        await Lot("L-002");
+        await InboundBin("L-002", 300m, 0);
+        await InboundBin("L-002", 310m, 1);
+        await Pack(900, 1, (7, "L-001", 1200, 250m), (8, "L-002", 600, 130m));
+        await Pack(901, 2, (8, "L-002", 500, 100m));
+        await Pack(902, 3, (7, "L-001", 100, 20m));
+        await OutboundBin("BIN-A", 1, 381m);
+        await OutboundBin("BIN-B", 2, 101m);
+
+        var trace = await Query(q => q.LotAsync("L-002", Ct));
+
+        Assert.NotNull(trace!.Lot);
+        Assert.Equal(2, trace.Inbound.Count);
+        Assert.Equal(new[] { 900L, 901L }, trace.Packs.Select(p => p.Pack.SizerPackId));
+        Assert.Equal(new[] { 130m, 100m }, trace.Packs.Select(p => p.WeightKgFromLot));
+        Assert.Equal(new[] { "BIN-A", "BIN-B" }, trace.Packs.Select(p => p.OutboundBin!.BinCode));
+        Assert.Equal(new LotTotals(610m, 230m, 2, 0), trace.Totals);
+
+        var first = await Query(q => q.LotAsync("L-001", Ct));
+        Assert.Equal(new[] { 900L, 902L }, first!.Packs.Select(p => p.Pack.SizerPackId));
+        Assert.Null(first.Packs[1].OutboundBin);
+        Assert.Equal(1, first.Totals.OutboundBins);
+
+        await MarkAllSent();
+        trace = await Query(q => q.LotAsync("L-002", Ct));
+        Assert.Equal(2, trace!.Totals.SentToErp);
+    }
+
+    [Fact]
+    public async Task A_pack_is_attributed_to_a_lot_with_the_same_rule_as_the_erp_payload()
+    {
+        // Con el lote activado en el Sizer, STR lo reconoce por su id aunque el Sizer lo nombre distinto.
+        _options = new TraceabilityOptions { ActivateBatchesInSizer = true };
+        await Lot("L-001");
+        await InboundBin("L-001", 400m);
+        int sizerBatchId;
+        await using (var db = pg.CreateContext()) sizerBatchId = (await db.Lots.SingleAsync(Ct)).SizerBatchId!.Value;
+        await Pack(900, 1, (sizerBatchId, "nombre-en-sizer", 10, 2m));
+        await OutboundBin("BIN-1", 1, 100m);
+
+        var bin = Assert.Single(await Query(q => q.OutboundBinAsync("BIN-1", Ct)));
+        var trace = await Query(q => q.LotAsync("L-001", Ct));
+        string payload;
+        await using (var db = pg.CreateContext()) payload = (await db.Outbox.SingleAsync(Ct)).Payload;
+
+        Assert.Equal("L-001", Assert.Single(bin.Lots).LotCode);
+        Assert.Equal(900, Assert.Single(trace!.Packs).Pack.SizerPackId);
+        Assert.Contains("\"lotCode\":\"L-001\"", payload);
+        Assert.Null(await Query(q => q.LotAsync("nombre-en-sizer", Ct)));
+    }
+
+    [Fact]
+    public async Task A_lot_unknown_to_str_still_shows_its_reads_in_review_and_its_packs()
+    {
+        await InboundBin("EXTERNO", null, 0);
+        await InboundBin("EXTERNO", null, 1);
+        await Pack(900, 1, (55, "EXTERNO", 10, 2m));
+
+        var trace = await Query(q => q.LotAsync("EXTERNO", Ct));
+
+        Assert.Null(trace!.Lot);
+        Assert.Equal(2, trace.Inbound.Count);
+        Assert.All(trace.Inbound.Bins, b => Assert.Equal(InboundBinStatus.PendingReview, b.Status));
+        Assert.Equal(900, Assert.Single(trace.Packs).Pack.SizerPackId);
+    }
+}
