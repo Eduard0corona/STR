@@ -51,7 +51,8 @@ La decisión está en el [ADR 0011](decisiones/0011-revision-automatica-de-los-p
 
 No entran al diff de ningún revisor ni cuentan como sin revisar, aunque Claude los liste:
 `**/Migrations/*.Designer.cs` y `**/Migrations/*ModelSnapshot.cs`, que genera EF Core al crear una migración. La
-migración misma (`Up` y `Down`) sí se revisa. Hoy STR no tiene CI que compruebe esos archivos.
+migración misma (`Up` y `Down`) sí se revisa. El CI los comprueba de forma indirecta: las pruebas construyen la base
+con las migraciones y fallan si el modelo no coincide con el snapshot ([ADR 0012](decisiones/0012-ci-en-cada-pr.md)).
 
 ## Requisitos y límites
 

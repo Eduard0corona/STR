@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Str.Application.Abstractions;
 using Str.Infrastructure.Messaging;
 using Str.Infrastructure.Persistence;
+using Str.Infrastructure.Queries;
 
 namespace Str.Infrastructure;
 
@@ -15,6 +16,7 @@ public static class DependencyInjection
         services.AddScoped<IStrDbContext>(sp => sp.GetRequiredService<StrDbContext>());
         services.AddScoped<IInbox, EfInbox>();
         services.AddScoped<IOutbox, EfOutbox>();
+        services.AddScoped<TraceabilityQueries>();
         services.AddHostedService<InboxProcessor>();
         services.AddHostedService<OutboxDispatcher>();
         return services;

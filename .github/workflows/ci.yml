@@ -1,0 +1,72 @@
+name: CI
+
+# Compila y prueba cada PR y cada cambio en main. La revisión con Claude lee el código; este workflow lo ejecuta.
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (compilación y pruebas)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      # Las actions van fijadas a un commit, no a una etiqueta: una etiqueta se puede mover a otro código.
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore Str.slnx
+
+      # Hoy la compilación no tiene advertencias: una nueva, incluida una vulnerabilidad que NuGet descubra en un
+      # paquete, deja el check en rojo hasta que se atienda.
+      - name: Build
+        run: dotnet build Str.slnx --no-restore --configuration Release -warnaserror
+
+      # Las pruebas levantan PostgreSQL con Testcontainers; el runner ya trae Docker. Construyen la base con las
+      # migraciones y fallan si el modelo de EF cambió sin su migración.
+      - name: Test
+        run: dotnet test Str.slnx --no-build --configuration Release --logger "console;verbosity=normal"
+
+  frontend:
+    name: Frontend (tipos y build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      # npm ci instala exactamente lo de package-lock.json y falla si no coincide con package.json.
+      - name: Install
+        run: npm ci
+
+      # tsc --noEmit revisa los tipos antes de que Vite arme el build.
+      - name: Build
+        run: npm run build

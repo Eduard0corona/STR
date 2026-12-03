@@ -5,6 +5,7 @@ using Str.Application.Abstractions;
 using Str.Application.Traceability;
 using Str.Domain.Traceability;
 using Str.Infrastructure.Persistence;
+using Str.Infrastructure.Queries;
 using Str.Integrations.Plc;
 using Str.Integrations.Sizer;
 
@@ -131,6 +132,24 @@ public static class Endpoints
                 .ToListAsync(ct);
 
             return Results.Ok(new { lots, inboundBins, packs, outboundBins, outbox, inboxPending, inboxFailed });
+        });
+
+        // Trazabilidad. El código va en la query string y no en la ruta: un código de lote podría traer «/».
+        app.MapGet("/api/trace/outbound-bin", async (string? code, TraceabilityQueries queries, CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(code)) return Results.BadRequest(new { error = "Falta el código del bin." });
+            var matches = await queries.OutboundBinAsync(code, ct);
+            return matches.Count == 0
+                ? Results.NotFound(new { error = $"No hay un bin de salida con el código {code.Trim()}." })
+                : Results.Ok(new { binCode = code.Trim(), matches });
+        });
+        app.MapGet("/api/trace/lot", async (string? code, TraceabilityQueries queries, CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(code)) return Results.BadRequest(new { error = "Falta el código del lote." });
+            var trace = await queries.LotAsync(code, ct);
+            return trace is null
+                ? Results.NotFound(new { error = $"No hay datos del lote {code.Trim()}." })
+                : Results.Ok(trace);
         });
 
         // Lecturas de diagnóstico contra el Sizer. Uso manual, no en ciclos.
