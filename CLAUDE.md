@@ -89,8 +89,8 @@ La revisión automática de los PR (`docs/revision-automatica.md`) marca como BL
 - El callback debe responder de inmediato y no puede llamar al Sizer mientras responde.
 - Suscribirse con nombres exactos de evento, **sin comodines**: con comodines cambia la numeración de ids.
 - `PackId` y los ids de evento pueden reiniciarse. Claves: `PackComplete:{BatchGuid}:{PackId}`, y para los eventos de lote
-  `{EventName}:{Id}:{BatchGuid}:{Stage}`. La hora no sirve: `GetEvents` devuelve `EventTime` sin fracción y el callback
-  con 7 decimales.
+  `{EventName}:{Id}:{BatchGuid}`, más `:{Stage}` en `BatchStageChanged`. La hora no sirve: `GetEvents` devuelve
+  `EventTime` sin fracción y el callback con 7 decimales. Falta ver un evento de lote por `GetEvents` (ADR 0014).
 - Un pack puede traer fruta de varios lotes, y puede haber varios lotes activos a la vez.
 - Valores que significan "nada": `EndTime` en el año 0001, `LastDeliveredBatchId` = -1, GUID en ceros.
 - Las etapas de `GetStagedBatches` vienen anidadas en `Children`.
@@ -136,7 +136,7 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (126 pruebas). Usa Testcontainers y necesita Docker.
+- `dotnet test Str.slnx` pasa completo (127 pruebas). Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
 - El dashboard consulta la trazabilidad por bin de salida o por lote (ADR 0013). Es por lote, no por bin de entrada:

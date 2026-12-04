@@ -126,10 +126,12 @@ public static class SizerEventKeys
     /// Clave de idempotencia. Tiene que salir igual por las dos vías: el callback y la recuperación con GetEvents.
     /// <list type="bullet">
     /// <item>PackComplete: BatchGuid + PackId, que identifica al pack aunque el Sizer reenvíe el evento con otro id.</item>
-    /// <item>Con BatchGuid (los eventos de lote): nombre + id + BatchGuid + Stage. La hora no sirve: GetEvents devuelve
+    /// <item>Con BatchGuid (los eventos de lote): nombre + id + BatchGuid. La hora no sirve: GetEvents devuelve
     /// EventTime sin fracción de segundo y el callback con 7 decimales (prueba del simulador, 3 de diciembre de 2026).
-    /// BatchGuid y Stage llegan igual por las dos vías. Juntos separan un id repetido tras reiniciar la numeración,
-    /// porque cada lote pasa una sola vez por cada etapa. El GUID en ceros significa «nada», así que no cuenta.</item>
+    /// El BatchGuid separa un id repetido tras reiniciar la numeración, porque BatchChange y BatchChangeStarted salen
+    /// una vez por lote. BatchStageChanged sale una vez por etapa, así que lleva también Stage. Que BatchGuid llega
+    /// igual por las dos vías se vio con PackComplete; Stage por GetEvents no se ha visto, y por eso no entra en la
+    /// clave de BatchChange, el único que STR usa. El GUID en ceros significa «nada», así que no cuenta.</item>
     /// <item>Sin BatchGuid: nombre + id + hora al segundo, en UTC. Solo coincide entre vías si GetEvents trunca la
     /// fracción; si la redondea, no. Ninguno de los eventos de Sizer:Events cae aquí.</item>
     /// </list>
@@ -145,7 +147,9 @@ public static class SizerEventKeys
         }
         if (IsBatch(batchGuid))
         {
-            var stage = e.Arg("Stage");
+            var stage = string.Equals(e.EventName, "BatchStageChanged", StringComparison.OrdinalIgnoreCase)
+                ? e.Arg("Stage")
+                : null;
             return string.IsNullOrWhiteSpace(stage)
                 ? $"{e.EventName}:{e.Id}:{batchGuid}"
                 : $"{e.EventName}:{e.Id}:{batchGuid}:{stage}";

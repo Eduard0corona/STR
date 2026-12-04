@@ -162,6 +162,19 @@ public class SizerEventKeysTests
     }
 
     [Fact]
+    public void The_batch_change_key_does_not_depend_on_how_the_stage_arrives()
+    {
+        // No se ha visto cómo llega Stage por GetEvents: si llegara distinto, el BatchChange no debe tener dos claves.
+        var guid = ("BatchGuid", "52a143c4-1baa-46b8-b77a-b51500d47802");
+        var callback = Event("BatchChange", 2688, "2026-12-03T12:55:45.7073429-08:00", guid, ("Stage", "Weigh bridge"));
+        var recovered = Event("BatchChange", 2688, "2026-12-03T12:55:45-08:00", guid, ("Stage", "1"));
+        var withoutStage = Event("BatchChange", 2688, "2026-12-03T12:55:45-08:00", guid);
+
+        Assert.Equal(SizerEventKeys.For(callback), SizerEventKeys.For(recovered));
+        Assert.Equal(SizerEventKeys.For(callback), SizerEventKeys.For(withoutStage));
+    }
+
+    [Fact]
     public void A_guid_of_zeros_means_nothing_and_the_key_falls_back_to_the_time()
     {
         var zeros = ("BatchGuid", "00000000-0000-0000-0000-000000000000");

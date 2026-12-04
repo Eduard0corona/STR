@@ -165,10 +165,11 @@ Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salv
   **Clave de los eventos de lote** ([ADR 0014](../decisiones/0014-llamadas-y-claves-del-sizer.md)): como `GetEvents`
   quita la fracción de segundo de `EventTime`, una clave con la hora cambiaba según el evento llegara por callback o
   por recuperación, y al volver de una caída el Sizer reenvía los callbacks pendientes (se vio con `PackComplete`).
-  Por eso los eventos que traen `BatchGuid` usan `{EventName}:{Id}:{BatchGuid}:{Stage}`, que sale igual por las dos
-  vías y separa un id repetido tras un reinicio, porque cada lote pasa una sola vez por cada etapa. Un `BatchGuid` en
-  ceros no cuenta. Sin `BatchGuid` se usa la hora al segundo, en UTC; ninguno de los eventos de `Sizer:Events` cae
-  ahí.
+  Por eso los eventos que traen `BatchGuid` usan `{EventName}:{Id}:{BatchGuid}`: `BatchChange` y
+  `BatchChangeStarted` salen una vez por lote. `BatchStageChanged`, que sale una vez por etapa, lleva también `Stage`.
+  Un `BatchGuid` en ceros no cuenta. Sin `BatchGuid` se usa la hora al segundo, en UTC; ninguno de los eventos de
+  `Sizer:Events` cae ahí. Supuesto por confirmar: que `BatchGuid` y `Stage` llegan igual por `GetEvents`. Con
+  `PackComplete` se vio para `BatchGuid`; ningún evento de lote ha llegado todavía por esa vía.
 - **Una llamada a la vez** (`SizerCallGate`, ADR 0014): las llamadas de los dos clientes, SizerService y
   SizerEventService, pasan por una sola compuerta. Sale una a la vez y la siguiente espera
   `Sizer:MinSecondsBetweenCalls` (5 s; STR no arranca con menos) desde que terminó la anterior. Con 4 eventos, una

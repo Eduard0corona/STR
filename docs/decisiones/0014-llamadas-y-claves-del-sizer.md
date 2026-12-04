@@ -18,12 +18,18 @@ encontró dos defectos:
 No se sabe si `GetEvents` trunca o redondea la fracción de segundo.
 
 ## Decisión
-- **Clave.** Los eventos que traen `BatchGuid` usan `{EventName}:{Id}:{BatchGuid}:{Stage}`. `BatchGuid` y `Stage`
-  llegan igual por las dos vías, así que la clave no depende de cómo `GetEvents` trate la hora. Juntos separan un id
-  repetido tras reiniciar la numeración, porque cada lote pasa una sola vez por cada etapa: sin `Stage`, dos etapas
-  del mismo lote con el mismo id darían la misma clave. Un `BatchGuid` en ceros significa «nada» y no cuenta. Los
-  eventos sin `BatchGuid` usan la hora al segundo, en UTC; ninguno de los 4 de `Sizer:Events` cae ahí.
+- **Clave.** Los eventos que traen `BatchGuid` usan `{EventName}:{Id}:{BatchGuid}`, así que la clave no depende de
+  cómo `GetEvents` trate la hora. El `BatchGuid` separa un id repetido tras reiniciar la numeración, porque
+  `BatchChange` y `BatchChangeStarted` salen una vez por lote (así se vio en la prueba). `BatchStageChanged` sale una
+  vez por etapa, así que su clave lleva también `Stage`: `{EventName}:{Id}:{BatchGuid}:{Stage}`; sin ella, dos etapas
+  del mismo lote con el mismo id tras un reinicio darían la misma clave. Un `BatchGuid` en ceros significa «nada» y
+  no cuenta. Los eventos sin `BatchGuid` usan la hora al segundo, en UTC; ninguno de los 4 de `Sizer:Events` cae ahí.
   `PackComplete` sigue con `PackComplete:{BatchGuid}:{PackId}`.
+- **Supuesto por confirmar.** Que `BatchGuid` llega igual por las dos vías se vio de forma indirecta con
+  `PackComplete`: el inbox descartó los repetidos, que usan esa clave. Ningún evento de lote ha llegado todavía por
+  `GetEvents`, así que no se ha visto cómo llega `Stage` por esa vía. Por eso `Stage` solo entra en la clave de
+  `BatchStageChanged`, sobre el que STR no actúa: si llegara distinto, ese evento entraría dos veces sin efecto. La
+  clave de `BatchChange`, el único que STR usa, no depende de él.
 - **Una compuerta para todas las llamadas.** `SizerCallGate` es un singleton por el que pasan los dos clientes
   (SizerService y SizerEventService). Los registra `AddSizerClients`, que usa `Program.cs`, para que reciban la misma
   instancia. Sale una llamada a la vez, y la siguiente espera
@@ -47,4 +53,5 @@ No se sabe si `GetEvents` trunca o redondea la fracción de segundo.
 - Las pruebas usan un reloj falso para comprobar la pausa, que dos llamadas no se encimen, que los cuatro caminos que
   llegan al Sizer pasen por la compuerta y que el registro de la API dé la misma a los dos clientes. Con el inbox real
   comprueban que un `BatchChange` por las dos vías se guarda una vez.
-- Falta repetir contra el simulador la recuperación con un cambio de lote durante una caída.
+- Falta repetir contra el simulador la recuperación con un cambio de lote durante una caída, comparando cómo llegan
+  `BatchGuid` y `Stage` por callback y por `GetEvents`.

@@ -132,7 +132,8 @@ layout "Sep. Export".
 - Confirmar qué salidas son bin fillers (pregunta E13) y repetir el paso 5 con fruta en BF1–BF3.
 - Confirmar con una llamada directa si `GetEvents` incluye sus extremos.
 - Repetir la recuperación con un cambio de lote durante una caída, para ver la corrección del hallazgo 1 contra el
-  simulador. Los hallazgos 1 y 4 se corrigieron después de la prueba (ADR 0014).
+  simulador, y comparar cómo llegan `BatchGuid` y `Stage` por callback y por `GetEvents`. Los hallazgos 1 y 4 se
+  corrigieron después de la prueba (ADR 0014).
 - Probar la activación desde STR con `ActivateBatchesInSizer` encendida, que hoy solo se probó llamando a
   `ChangeBatch` a mano.
 
