@@ -63,6 +63,8 @@ export type InboxFailure = { id: number; source: string; eventType: string; atte
 
 export type Overview = {
   lots: Lot[];
+  /** Todos los lotes activos, aunque no estén entre los 20 recientes de `lots`. */
+  activeLots: Lot[];
   inboundBins: InboundBin[];
   pendingReview: PendingReview;
   packs: Pack[];

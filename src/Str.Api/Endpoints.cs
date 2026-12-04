@@ -116,6 +116,7 @@ public static class Endpoints
 
             var outboundBins = await queries.RecentOutboundBinsAsync(30, ct);
             var pendingReview = await queries.PendingReviewAsync(100, ct);
+            var activeLots = await queries.ActiveLotsAsync(ct);
 
             var outbox = await db.Outbox.AsNoTracking()
                 .OrderByDescending(m => m.Id).Take(20)
@@ -129,7 +130,7 @@ public static class Endpoints
                 .Select(m => new { m.Id, m.Source, m.EventType, m.Attempts, m.LastError })
                 .ToListAsync(ct);
 
-            return Results.Ok(new { lots, inboundBins, pendingReview, packs, outboundBins, outbox, inboxPending, inboxFailed });
+            return Results.Ok(new { lots, activeLots, inboundBins, pendingReview, packs, outboundBins, outbox, inboxPending, inboxFailed });
         });
 
         // Trazabilidad. El código va en la query string y no en la ruta: un código de lote podría traer «/».

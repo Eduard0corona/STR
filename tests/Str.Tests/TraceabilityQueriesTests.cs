@@ -275,6 +275,20 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task Active_lots_include_a_running_lot_older_than_the_recent_ones()
+    {
+        await Lot("L-001");
+        await InboundBin("L-001", null, 0);
+        for (var i = 2; i <= 25; i++) await Lot($"L-{i:000}");
+        await InboundBin("L-025", null, 5);
+
+        var active = await Query(q => q.ActiveLotsAsync(Ct));
+
+        Assert.Equal(new[] { "L-001", "L-025" }, active.Select(l => l.Code));
+        Assert.All(active, l => Assert.Equal(LotStatus.Active, l.Status));
+    }
+
+    [Fact]
     public async Task A_lot_unknown_to_str_still_shows_its_reads_in_review_and_its_packs()
     {
         await InboundBin("EXTERNO", null, 0);

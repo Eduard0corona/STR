@@ -70,7 +70,7 @@ function ReviewCard({ bin, onDone }: { bin: PendingBin; onDone: () => void }) {
 
 /** Lo que el operador necesita ver y atender en la línea. */
 export default function Operation({ data, refresh, openTrace }: Props) {
-  const active = data.lots.filter((l) => l.status === "Active");
+  const active = data.activeLots;
   const pending = data.pendingReview;
 
   return (

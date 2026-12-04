@@ -194,6 +194,17 @@ public sealed class TraceabilityQueries(StrDbContext db)
     }
 
     /// <summary>
+    /// Todos los lotes activos, del activado primero al último. Puede haber varios a la vez, y el que corre puede ser
+    /// más viejo que los lotes recientes: si solo se buscara entre esos, el dashboard diría que no hay lote activo.
+    /// </summary>
+    public async Task<IReadOnlyList<LotInfo>> ActiveLotsAsync(CancellationToken ct) =>
+        await db.Lots.AsNoTracking()
+            .Where(l => l.Status == LotStatus.Active)
+            .OrderBy(l => l.ActivatedAt).ThenBy(l => l.Id)
+            .Select(l => new LotInfo(l.Id, l.Code, l.Status, l.SizerBatchId, l.CreatedAt, l.ActivatedAt, l.ClosedAt))
+            .ToListAsync(ct);
+
+    /// <summary>
     /// Las lecturas en revisión, de la más vieja a la más nueva, sin importar cuántas lecturas llegaron después: si solo
     /// se vieran entre las recientes, una lectura en revisión desaparecería de la pantalla donde se libera.
     /// </summary>
