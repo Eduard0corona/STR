@@ -10,8 +10,8 @@ Del servidor no se sabe todavía la distribución ni la arquitectura, ni si habr
 ## Decisión
 - **Un servicio de systemd** (`deploy/systemd/str-api.service`) corre la API como el usuario `str`, con la
   configuración en `/etc/str/str.env` (fuera del repositorio, porque lleva la contraseña de la base). Reinicia si
-  falla, deja de intentar tras 5 fallos en 5 minutos y da 60 s para apagar, porque al darse de baja del Sizer las
-  llamadas van espaciadas 5 s (ADR 0014).
+  falla, deja de intentar tras 5 fallos en 5 minutos y da 120 s para apagar, porque al darse de baja del Sizer las
+  llamadas van espaciadas (ADR 0014): la API se da pausa × eventos + 20 s, 40 s con los valores por defecto.
 - **La API se publica autocontenida** (`deploy/publish.sh`, `linux-x64` por defecto): no hace falta instalar .NET en
   el servidor, igual que el bundle de migraciones (ADR 0009).
 - **La misma API sirve el dashboard compilado** cuando se configura `Web:Root`. Queda en el mismo origen que la API y

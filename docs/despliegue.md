@@ -108,7 +108,9 @@ y abre `http://<servidor>:5080` en un navegador: el encabezado debe decir «Tiem
   dice cuál), `Web__Root` sin el dashboard (lo dice) o la contraseña de la base. Tras 5 fallos en 5 minutos systemd
   deja de intentarlo: corrige la causa y corre `sudo systemctl reset-failed str-api && sudo systemctl start str-api`.
 - **Detener:** `sudo systemctl stop str-api`. Si está suscrito al Sizer, tarda hasta unos 40 s porque se da de baja
-  con 5 s entre llamadas (ADR 0014); systemd le da 60.
+  con 5 s entre llamadas (ADR 0014); systemd le da 120. Si alargas `Sizer__MinSecondsBetweenCalls`, la API se da
+  pausa × eventos + 20 s: pasando de 25 s con 4 eventos, sube `TimeoutStopSec` en la unidad, o systemd la detiene a
+  mitad de la baja y STR queda suscrito en el Sizer.
 
 ## 5. Respaldos
 
