@@ -144,5 +144,8 @@ sudo systemctl start str-api
 - Usuarios y roles para el dashboard (E3), y cifrado si alguna vez sale de la red de planta.
 - La distribución y la arquitectura del servidor (`deploy/publish.sh` arma `linux-x64` por defecto; `STR_RUNTIME`
   lo cambia).
-- El panel «Simulador de la línea» también aparece en el dashboard de planta, y lo que manda entra a la base real.
-  Hoy es además la única forma de registrar lotes desde el dashboard. Falta decidir qué se ve en planta.
+- **Quitar el panel «Simulador de la línea» antes de salir a producción.** Se deja mientras se configura la planta
+  (decisión del 4 de diciembre de 2026), pero en planta lo que manda entra a la base real. Su paso 3 no funciona
+  fuera de desarrollo, porque `/api/sim/pack-complete` solo existe en `Development`. Antes de quitarlo hace falta
+  otra forma de registrar lotes: hoy es la única desde el dashboard, y cuál depende de E1 y E8. Está en
+  `web/src/Simulator.tsx`, se usa en `App.tsx` y lo describe el README («Simular el flujo»).

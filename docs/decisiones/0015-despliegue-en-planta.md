@@ -36,7 +36,8 @@ Del servidor no se sabe todavía la distribución ni la arquitectura, ni si habr
 - El dashboard queda abierto en la red de planta hasta que haya usuarios y roles (E3).
 - Los respaldos quedan en el mismo servidor; copiarlos fuera depende de la planta (E12).
 - El panel «Simulador de la línea» también aparece en el dashboard de planta y lo que manda entra a la base real.
-  Queda pendiente decidir qué se ve en planta.
+  Se deja mientras se configura la planta y se quita antes de salir a producción
+  ([despliegue.md](../despliegue.md), «Pendiente»).
 - Probado en un contenedor, no en el servidor de planta: el paquete de `publish.sh`, la API en `Production` con el
   dashboard, el apagado con SIGTERM, el respaldo con su retención y la restauración. Las unidades pasan
   `systemd-analyze verify`, pero no se arrancaron con systemd.
