@@ -24,4 +24,22 @@ public sealed class EfInbox(StrDbContext db) : IInbox
             .OrderByDescending(x => x.Id)
             .Select(x => x.SourceSequence)
             .FirstOrDefaultAsync(ct);
+
+    public async Task<IReadOnlyList<InboxEntry>> LatestAsync(
+        string source, string? eventType, int limit, CancellationToken ct)
+    {
+        var query = db.Inbox.AsNoTracking().Where(x => x.Source == source);
+        if (!string.IsNullOrWhiteSpace(eventType)) query = query.Where(x => x.EventType == eventType);
+        var rows = await query.OrderByDescending(x => x.Id).Take(limit).ToListAsync(ct);
+        return rows.Select(x => new InboxEntry(
+            x.Id, x.EventType, x.SourceSequence, x.ReceivedAt, x.ProcessedAt, x.Attempts, x.LastError, StateOf(x), x.Payload))
+            .ToList();
+    }
+
+    // El mismo criterio que InboxProcessor: tras MaxAttempts intentos el mensaje ya no se vuelve a tomar.
+    private static InboxState StateOf(InboxMessage m) =>
+        m.ProcessedAt is not null ? InboxState.Processed
+        : m.Attempts >= InboxProcessor.MaxAttempts ? InboxState.Abandoned
+        : m.Attempts > 0 ? InboxState.Retrying
+        : InboxState.Pending;
 }

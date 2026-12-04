@@ -194,3 +194,39 @@ async function getJson<T>(url: string): Promise<T> {
 export const traceOutboundBin = (code: string) =>
   getJson<BinTrace>(`/api/trace/outbound-bin?code=${encodeURIComponent(code)}`);
 export const traceLot = (code: string) => getJson<LotTrace>(`/api/trace/lot?code=${encodeURIComponent(code)}`);
+
+// Panel «Eventos del Sizer»: lo que llegó del Sizer, leído del inbox de STR.
+export type InboxState = "Pending" | "Retrying" | "Abandoned" | "Processed";
+export type PackOutcome = "Registered" | "OutletWithoutBin" | "NotProcessedYet" | "NotRegistered";
+
+export type SizerPackView = {
+  packId: number;
+  batchGuid: string;
+  outletId: number;
+  outletName: string;
+  productName: string;
+  fruitCount: number;
+  weightKg: number;
+  lots: PackLot[];
+  outcome: PackOutcome;
+};
+
+export type SizerBatchView = { batchId: number | null; batchGuid: string | null; stage: string | null };
+
+export type SizerEventView = {
+  id: number;
+  eventType: string;
+  sizerEventId: number | null;
+  eventTime: string | null;
+  receivedAt: string;
+  processedAt: string | null;
+  attempts: number;
+  lastError: string | null;
+  state: InboxState;
+  pack: SizerPackView | null;
+  batch: SizerBatchView | null;
+  payload: string;
+};
+
+export const getSizerEvents = (type: string) =>
+  getJson<SizerEventView[]>(`/api/sizer-events${type ? `?type=${encodeURIComponent(type)}` : ""}`);

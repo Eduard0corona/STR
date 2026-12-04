@@ -1,4 +1,5 @@
 import Simulator from "./Simulator";
+import SizerEvents from "./SizerEvents";
 import Trace from "./Trace";
 import { rejectBin, releaseBin, type InboundBin, type Lot } from "./api";
 import { useOverview } from "./useOverview";
@@ -145,6 +146,9 @@ export default function App() {
           {data?.outboundBins.length === 0 && <p className="hint">Sin bins de salida todavía.</p>}
         </section>
       </div>
+
+      {/* Se refresca con cada aviso de SignalR y, por su cuenta, cada 5 s (ver SizerEvents). */}
+      <SizerEvents refreshKey={data} />
 
       <section className="panel">
         <h2>Envíos al ERP</h2>

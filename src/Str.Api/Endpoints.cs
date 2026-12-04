@@ -152,6 +152,10 @@ public static class Endpoints
                 : Results.Ok(trace);
         });
 
+        // Lo que mandó el Sizer, leído del inbox. No llama al Sizer, así que el dashboard puede refrescarlo seguido.
+        app.MapGet("/api/sizer-events", async (string? type, int? limit, SizerEventsQuery query, CancellationToken ct) =>
+            Results.Ok(await query.LatestAsync(type, limit ?? SizerEventsQuery.DefaultLimit, ct)));
+
         // Lecturas de diagnóstico contra el Sizer. Uso manual, no en ciclos.
         app.MapGet("/api/sizer/staged-batches", async (ISizerGateway sizer, CancellationToken ct) =>
             Results.Content(await sizer.GetStagedBatchesJsonAsync(ct), "application/json"));

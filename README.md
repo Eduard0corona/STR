@@ -103,6 +103,11 @@ fue la fruta del lote y si el envío al ERP salió.
 
 ## Usar el simulador de TOMRA en vez del paso 3
 
+Lo que llega del simulador se ve en el panel «Eventos del Sizer» del dashboard: cada evento con su resumen (salida,
+lotes, frutas y peso de un `PackComplete`; lote y etapa de un evento de lote), su JSON y qué hizo STR con él. Un
+`PackComplete` de una salida que no está en `Traceability:BinOutletIds` sale como ignorado, y un cuerpo que STR no
+reconoce sale como «formato no reconocido».
+
 En `src/Str.Api/appsettings.json`:
 
 | Clave | Valor | Efecto |
@@ -169,6 +174,8 @@ Respuesta: `{ "accepted": true, "duplicate": false }`.
 - `POST /api/lots`, `POST /api/inbound-bins/{id}/release`, `POST /api/inbound-bins/{id}/reject` — operador.
 - `GET /api/overview` — estado para el dashboard.
 - `GET /api/trace/outbound-bin?code=`, `GET /api/trace/lot?code=` — trazabilidad de un bin de salida o de un lote.
+- `GET /api/sizer-events?type=&limit=` — los últimos eventos del Sizer tal como llegaron, con lo que STR hizo con cada
+  uno. Lee el inbox; no llama al Sizer.
 - `GET /api/sizer/staged-batches`, `GET /api/sizer/outlets` — diagnóstico del Sizer, uso manual.
 - `POST /api/sim/pack-complete` — solo en desarrollo.
 - `/hubs/monitor` — SignalR. `GET /health`.
