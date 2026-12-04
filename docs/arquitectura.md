@@ -50,7 +50,7 @@ Las dependencias apuntan hacia adentro: el dominio y la aplicación no conocen P
 |---|---|
 | El PLC o el Sizer reenvían un evento | Clave única en el inbox, `ON CONFLICT DO NOTHING` |
 | El mismo pack llega con otro id de evento | Clave `PackComplete:{BatchGuid}:{PackId}` e índice único en `packs` |
-| Un evento de lote llega por callback y por `GetEvents` | Clave `{EventName}:{Id}:{BatchGuid}`, igual por las dos vías ([ADR 0014](decisiones/0014-llamadas-y-claves-del-sizer.md)) |
+| Un evento de lote llega por callback y por `GetEvents` | Clave `{EventName}:{Id}:{BatchGuid}:{Stage}`, igual por las dos vías ([ADR 0014](decisiones/0014-llamadas-y-claves-del-sizer.md)) |
 | Dos workers toman el mismo mensaje | `FOR UPDATE SKIP LOCKED` |
 | Un envío al ERP se repite | Clave de idempotencia única por destino, que viaja en el mensaje |
 | Reintento tras un fallo a media operación | Una transacción por evento: se aplica todo o nada |

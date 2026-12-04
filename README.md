@@ -187,7 +187,7 @@ Está en [`docs/`](docs/README.md): arquitectura, flujo, glosario, decisiones y 
 4. Evento abandonado cuando el Sizer falla o no responde: con `Traceability:ActivateBatchesInSizer` encendida, un
    evento que activa un lote se abandona tras 10 intentos (unos 3 min si el Sizer no contesta) y el peso de ese bin
    puede caer en otro. Los reintentos ya respetan los 5 s entre llamadas al Sizer (`SizerCallGate`, ADR 0014), pero
-   el evento se sigue abandonando. Aparece en el dashboard, pero no se puede reprocesar. Hay que resolverlo antes de
+   siguen siendo llamadas en ciclo y el evento se sigue abandonando. Aparece en el dashboard, pero no se puede reprocesar. Hay que resolverlo antes de
    encender la bandera; se decide cuando el encargado diga quién crea los lotes en el Sizer y qué pasa con la línea si
    STR cae.
 5. Recuperación de eventos del Sizer: si el Sizer reinicia su numeración mientras STR está caído y la numeración nueva

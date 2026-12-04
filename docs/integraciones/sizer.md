@@ -165,9 +165,10 @@ Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salv
   **Clave de los eventos de lote** ([ADR 0014](../decisiones/0014-llamadas-y-claves-del-sizer.md)): como `GetEvents`
   quita la fracción de segundo de `EventTime`, una clave con la hora cambiaba según el evento llegara por callback o
   por recuperación, y al volver de una caída el Sizer reenvía los callbacks pendientes (se vio con `PackComplete`).
-  Por eso los eventos que traen `BatchGuid` usan `{EventName}:{Id}:{BatchGuid}`, que sale igual por las dos vías y
-  separa un id repetido tras un reinicio, porque cada lote pasa una sola vez por cada etapa. Sin `BatchGuid` se usa
-  la hora al segundo, en UTC; ninguno de los eventos de `Sizer:Events` cae ahí.
+  Por eso los eventos que traen `BatchGuid` usan `{EventName}:{Id}:{BatchGuid}:{Stage}`, que sale igual por las dos
+  vías y separa un id repetido tras un reinicio, porque cada lote pasa una sola vez por cada etapa. Un `BatchGuid` en
+  ceros no cuenta. Sin `BatchGuid` se usa la hora al segundo, en UTC; ninguno de los eventos de `Sizer:Events` cae
+  ahí.
 - **Una llamada a la vez** (`SizerCallGate`, ADR 0014): las llamadas de los dos clientes, SizerService y
   SizerEventService, pasan por una sola compuerta. Sale una a la vez y la siguiente espera
   `Sizer:MinSecondsBetweenCalls` (5 s; STR no arranca con menos) desde que terminó la anterior. Con 4 eventos, una
@@ -176,7 +177,7 @@ Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salv
   `ChangeBatch` con solo `Name` y `AvoidLayoutChange = true`, que el simulador acepta (T4).
   Corre dentro de la transacción de quien activa el lote, y lo que pasa si el Sizer falla depende de por dónde entra:
   - **Lectura del PLC** (inbox): el evento se reintenta cada 2 s, pero cada llamada al Sizer espera su turno en
-    `SizerCallGate`, así que no bajan de 5 s. Tras 10 intentos el evento queda fuera. Mientras espera, la transacción
+    `SizerCallGate`, así que no bajan de 5 s. Siguen siendo llamadas en ciclo: tras 10 intentos el evento queda fuera. Mientras espera, la transacción
     del evento sigue abierta y la cola del inbox se detiene.
   - **Liberación de un bin** (endpoint del operador): no hay reintento. Si el Sizer rechaza o responde con error, el
     operador recibe un 400. Si vence por timeout, recibe un 500, y el Sizer pudo haber aplicado el `ChangeBatch` de

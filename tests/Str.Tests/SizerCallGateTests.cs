@@ -134,7 +134,7 @@ public class SizerCallGateTests
     }
 
     [Fact]
-    public async Task SizerService_and_SizerEventService_share_the_gate()
+    public async Task Every_call_to_the_sizer_goes_through_the_shared_gate()
     {
         var gate = Gate();
         var sizer = new RecordingSizer(_time);
@@ -142,14 +142,29 @@ public class SizerCallGateTests
         var events = new SizerHttpEventGateway(http, gate);
         var service = new SizerHttpGateway(http, gate);
 
+        // Un camino de código por llamada: POST y GET de SizerEventService, GET y ChangeBatch de SizerService.
         Assert.True(await events.SubscribeAsync("PackComplete", "http://str:5080/integrations/sizer/events", Ct));
-        var outlets = service.GetOutletsJsonAsync(Ct);
-        Assert.False(await Within(outlets, 200));
-        _time.Advance(Five);
-        Assert.True(await Within(outlets));
+        Assert.Equal(5L, await AfterThePause(events.GetLastEventIdAsync("PackComplete", Ct)));
+        Assert.Equal("[]", await AfterThePause(service.GetOutletsJsonAsync(Ct)));
+        Assert.Equal(2694, await AfterThePause(service.ChangeBatchAsync("L-PRUEBA", Ct)));
 
-        Assert.Equal(new[] { "/SizerEventService/api/Subscribe", "/SizerService/api/GetOutlets" }, sizer.Paths);
-        Assert.Equal(Five, sizer.Times[1] - sizer.Times[0]);
+        Assert.Equal(new[]
+        {
+            "/SizerEventService/api/Subscribe",
+            "/SizerEventService/api/GetLastEventId",
+            "/SizerService/api/GetOutlets",
+            "/SizerService/api/ChangeBatch",
+        }, sizer.Paths);
+        Assert.All(sizer.Times.Zip(sizer.Times.Skip(1)), t => Assert.Equal(Five, t.Second - t.First));
+    }
+
+    /// <summary>La llamada no sale hasta que pasan 5 s del reloj falso.</summary>
+    private async Task<T> AfterThePause<T>(Task<T> call)
+    {
+        Assert.False(await Within(call, 200));
+        _time.Advance(Five);
+        Assert.True(await Within(call));
+        return await call;
     }
 
     /// <summary>Sizer falso: anota qué se pidió y a qué hora del reloj falso.</summary>
@@ -162,7 +177,13 @@ public class SizerCallGateTests
         {
             Paths.Add(request.RequestUri!.AbsolutePath);
             Times.Add(time.GetUtcNow());
-            var body = request.RequestUri.AbsolutePath.EndsWith("Subscribe") ? "true" : "[]";
+            var body = request.RequestUri.AbsolutePath.Split('/')[^1] switch
+            {
+                "Subscribe" => "true",
+                "GetLastEventId" => "5",
+                "ChangeBatch" => "2694",
+                _ => "[]",
+            };
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),

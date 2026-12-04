@@ -126,10 +126,10 @@ public static class SizerEventKeys
     /// Clave de idempotencia. Tiene que salir igual por las dos vías: el callback y la recuperación con GetEvents.
     /// <list type="bullet">
     /// <item>PackComplete: BatchGuid + PackId, que identifica al pack aunque el Sizer reenvíe el evento con otro id.</item>
-    /// <item>Con BatchGuid (los eventos de lote): nombre + id + BatchGuid. La hora no sirve: GetEvents devuelve
+    /// <item>Con BatchGuid (los eventos de lote): nombre + id + BatchGuid + Stage. La hora no sirve: GetEvents devuelve
     /// EventTime sin fracción de segundo y el callback con 7 decimales (prueba del simulador, 3 de diciembre de 2026).
-    /// El BatchGuid llega igual por las dos vías y separa un id repetido tras reiniciar la numeración, porque cada lote
-    /// pasa una sola vez por cada etapa.</item>
+    /// BatchGuid y Stage llegan igual por las dos vías. Juntos separan un id repetido tras reiniciar la numeración,
+    /// porque cada lote pasa una sola vez por cada etapa. El GUID en ceros significa «nada», así que no cuenta.</item>
     /// <item>Sin BatchGuid: nombre + id + hora al segundo, en UTC. Solo coincide entre vías si GetEvents trunca la
     /// fracción; si la redondea, no. Ninguno de los eventos de Sizer:Events cae aquí.</item>
     /// </list>
@@ -143,10 +143,18 @@ public static class SizerEventKeys
             if (!string.IsNullOrWhiteSpace(batchGuid) && !string.IsNullOrWhiteSpace(packId))
                 return $"PackComplete:{batchGuid}:{packId}";
         }
-        if (!string.IsNullOrWhiteSpace(batchGuid))
-            return $"{e.EventName}:{e.Id}:{batchGuid}";
+        if (IsBatch(batchGuid))
+        {
+            var stage = e.Arg("Stage");
+            return string.IsNullOrWhiteSpace(stage)
+                ? $"{e.EventName}:{e.Id}:{batchGuid}"
+                : $"{e.EventName}:{e.Id}:{batchGuid}:{stage}";
+        }
         return $"{e.EventName}:{e.Id}:{ToSecond(e.EventTime)}";
     }
+
+    private static bool IsBatch(string? batchGuid) =>
+        !string.IsNullOrWhiteSpace(batchGuid) && !(Guid.TryParse(batchGuid, out var g) && g == Guid.Empty);
 
     private static string? ToSecond(string? eventTime)
     {

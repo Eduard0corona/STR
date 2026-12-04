@@ -18,10 +18,12 @@ encontró dos defectos:
 No se sabe si `GetEvents` trunca o redondea la fracción de segundo.
 
 ## Decisión
-- **Clave.** Los eventos que traen `BatchGuid` usan `{EventName}:{Id}:{BatchGuid}`. El `BatchGuid` llega igual por
-  las dos vías, y separa un id repetido tras reiniciar la numeración porque cada lote pasa una sola vez por cada
-  etapa. Así no depende de cómo `GetEvents` trate la hora. Los eventos sin `BatchGuid` usan la hora al segundo, en
-  UTC; ninguno de los 4 de `Sizer:Events` cae ahí. `PackComplete` sigue con `PackComplete:{BatchGuid}:{PackId}`.
+- **Clave.** Los eventos que traen `BatchGuid` usan `{EventName}:{Id}:{BatchGuid}:{Stage}`. `BatchGuid` y `Stage`
+  llegan igual por las dos vías, así que la clave no depende de cómo `GetEvents` trate la hora. Juntos separan un id
+  repetido tras reiniciar la numeración, porque cada lote pasa una sola vez por cada etapa: sin `Stage`, dos etapas
+  del mismo lote con el mismo id darían la misma clave. Un `BatchGuid` en ceros significa «nada» y no cuenta. Los
+  eventos sin `BatchGuid` usan la hora al segundo, en UTC; ninguno de los 4 de `Sizer:Events` cae ahí.
+  `PackComplete` sigue con `PackComplete:{BatchGuid}:{PackId}`.
 - **Una compuerta para todas las llamadas.** `SizerCallGate` es un singleton por el que pasan los dos clientes
   (SizerService y SizerEventService): sale una llamada a la vez, y la siguiente espera
   `Sizer:MinSecondsBetweenCalls` desde que terminó la anterior, aunque haya fallado. El valor por defecto es 5 s;
@@ -35,7 +37,8 @@ No se sabe si `GetEvents` trunca o redondea la fracción de segundo.
   mientras tanto, porque no llaman al Sizer.
 - Con `ActivateBatchesInSizer` encendida, la activación de un lote puede esperar su turno detrás de la
   sincronización, con la transacción del evento abierta y la cola del inbox detenida. Los reintentos del inbox ya no
-  bajan de 5 s, pero el abandono tras 10 intentos sigue pendiente ([ADR 0010](0010-reintentos-y-fallas.md)).
+  bajan de 5 s, pero siguen siendo llamadas en ciclo: hasta 10 intentos, cada uno con `GetCurrentBatches` y quizá
+  `ChangeBatch`, y luego el abandono. Eso sigue pendiente ([ADR 0010](0010-reintentos-y-fallas.md)).
 - Apagar STR tarda unos 20 s más. Si el proceso se mata antes, la suscripción queda en el Sizer; en la prueba eso no
   duplicó nada, porque el inbox descarta los callbacks que el Sizer reenvía.
 - Cambia la clave de los eventos de lote. Si una base ya tiene eventos de lote con la clave vieja, el primero que se
