@@ -79,7 +79,7 @@ dotnet ef migrations bundle --project src/Str.Infrastructure --self-contained -r
 
 ## Simular el flujo
 
-Abre `http://localhost:5173`. El panel "Simulador de la línea" tiene los pasos en orden:
+Abre `http://localhost:5173` y entra a la vista «Simulador». El panel «Simulador de la línea» tiene los pasos en orden:
 
 | Paso | Quién | Qué manda | Qué hace STR |
 |---|---|---|---|
@@ -98,12 +98,12 @@ Casos que conviene probar:
 
 El paso 3 fabrica un `PackComplete` con la forma documentada del Sizer. Solo existe en desarrollo.
 
-Al terminar, busca el bin de salida o el lote en el panel "Trazabilidad": muestra de qué lotes vino el bin, adónde
-fue la fruta del lote y si el envío al ERP salió.
+Al terminar, busca el bin de salida o el lote en la vista «Trazabilidad», o toca su código en «Operación»: muestra de
+qué lotes vino el bin, adónde fue la fruta del lote y si el envío al ERP salió.
 
 ## Usar el simulador de TOMRA en vez del paso 3
 
-Lo que llega del simulador se ve en el panel «Eventos del Sizer» del dashboard: cada evento con su resumen (salida,
+Lo que llega del simulador se ve en el panel «Eventos del Sizer», en la vista «Técnico» del dashboard: cada evento con su resumen (salida,
 lotes, frutas y peso de un `PackComplete`; lote y etapa de un evento de lote), su JSON y qué hizo STR con él. Un
 `PackComplete` de una salida que no está en `Traceability:BinOutletIds` sale como ignorado, y un cuerpo que STR no
 reconoce sale como «formato no reconocido».
@@ -166,13 +166,14 @@ Respuesta: `{ "accepted": true, "duplicate": false }`.
 | `Str.Integrations.Plc` | Contrato provisional del PLC. |
 | `Str.Integrations.Erp` | Adaptador de desarrollo que escribe al log. |
 | `Str.Api` | Endpoints, hub de SignalR y workers. |
-| `web` | Dashboard con simulador, lotes, bins, packs y envíos. |
+| `web` | Dashboard en cuatro vistas: Operación, Trazabilidad, Técnico y Simulador. |
 
 ## Endpoints
 
 - `POST /integrations/plc/events`, `POST /integrations/sizer/events` — entradas de equipos; guardan en inbox.
 - `POST /api/lots`, `POST /api/inbound-bins/{id}/release`, `POST /api/inbound-bins/{id}/reject` — operador.
-- `GET /api/overview` — estado para el dashboard.
+- `GET /api/overview` — estado para el dashboard: lo reciente, todos los bins en revisión y el estado del envío al ERP de
+  cada bin de salida.
 - `GET /api/trace/outbound-bin?code=`, `GET /api/trace/lot?code=` — trazabilidad de un bin de salida o de un lote.
 - `GET /api/sizer-events?type=&limit=` — los últimos eventos del Sizer tal como llegaron, con lo que STR hizo con cada
   uno. Lee el inbox; no llama al Sizer.

@@ -87,7 +87,7 @@ Si llega sin peso, se liga con su pack pero no se envía al ERP.
 
 ## Consultar la trazabilidad
 
-El panel «Trazabilidad» del dashboard busca por bin de salida o por lote
+La vista «Trazabilidad» del dashboard busca por bin de salida o por lote
 ([ADR 0013](decisiones/0013-consultas-de-trazabilidad.md)):
 
 - **Bin de salida:** su pack, los lotes del pack con frutas y peso de cada uno, los bins de entrada de esos lotes y

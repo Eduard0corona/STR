@@ -48,6 +48,10 @@ export default function Simulator({ onDone }: Props) {
   return (
     <section className="panel sim">
       <h2>Simulador de la línea</h2>
+      <p className="msg warn">
+        Solo para pruebas sin fruta en la línea: lo que mandes aquí entra a la base de STR y se liga con los packs, bins y
+        pesos reales.
+      </p>
       <p className="hint">Cada botón manda a STR lo mismo que mandaría el equipo real. Sigue el orden de arriba hacia abajo.</p>
 
       <form onSubmit={submit(() => void run(() => registerLot(lotCode)))}>

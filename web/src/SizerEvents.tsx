@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getSizerEvents, type InboxState, type PackOutcome, type SizerEventView } from "./api";
+import { count, kg3, pretty, when } from "./format";
 
 const TYPES: { value: string; label: string }[] = [
   { value: "", label: "Todos" },
@@ -24,21 +25,10 @@ const OUTCOME: Record<PackOutcome, { label: string; cls: string }> = {
   NotRegistered: { label: "no quedó como pack", cls: "bad" },
 };
 
-const time = (iso: string) => new Date(iso).toLocaleTimeString();
-
 // Los avisos de SignalR solo salen cuando un evento se procesa bien: un evento que entra a la cola, falla o se
-// abandona no avisa. Por eso el panel también se refresca solo, mientras la pestaña está a la vista. Lee STR, no el
-// Sizer.
+// abandona no avisa. Por eso el panel también se refresca solo, mientras su vista está abierta y la pestaña a la
+// vista. Lee STR, no el Sizer.
 const POLL_MS = 5000;
-const kg = (n: number) => `${n.toFixed(3)} kg`;
-
-function pretty(payload: string) {
-  try {
-    return JSON.stringify(JSON.parse(payload), null, 2);
-  } catch {
-    return payload;
-  }
-}
 
 function Summary({ e }: { e: SizerEventView }) {
   if (e.pack) {
@@ -47,11 +37,11 @@ function Summary({ e }: { e: SizerEventView }) {
     return (
       <>
         <div>
-          {p.outletName || `salida ${p.outletId}`} · {p.productName} · {p.fruitCount} frutas · {kg(p.weightKg)}
+          {p.outletName || `salida ${p.outletId}`} · {p.productName} · {count(p.fruitCount)} frutas · {kg3(p.weightKg)}
         </div>
         <div>
           <small>
-            {p.lots.map((l) => `${l.batchName || l.sizerBatchId}: ${l.fruitCount} frutas, ${kg(l.weightKg)}`).join(" · ")}
+            {p.lots.map((l) => `${l.batchName || l.sizerBatchId}: ${count(l.fruitCount)} frutas, ${kg3(l.weightKg)}`).join(" · ")}
           </small>
         </div>
         <span className={`pill ${o.cls}`}>{o.label}</span>
@@ -72,7 +62,7 @@ function Summary({ e }: { e: SizerEventView }) {
 }
 
 /** Lo que mandó el Sizer, tal como llegó, y qué hizo STR con cada evento. No consulta al Sizer. */
-export default function SizerEvents({ refreshKey }: { refreshKey: unknown }) {
+export default function SizerEvents({ refreshKey, active }: { refreshKey: unknown; active: boolean }) {
   const [type, setType] = useState("");
   const [events, setEvents] = useState<SizerEventView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,13 +71,16 @@ export default function SizerEvents({ refreshKey }: { refreshKey: unknown }) {
   const latest = useRef(0);
 
   useEffect(() => {
+    if (!active) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") setTick((t) => t + 1);
     }, POLL_MS);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [active]);
 
   useEffect(() => {
+    // Con la vista cerrada no se consulta; al abrirla se pide lo último.
+    if (!active) return;
     const id = ++latest.current;
     getSizerEvents(type)
       .then((result) => {
@@ -98,7 +91,7 @@ export default function SizerEvents({ refreshKey }: { refreshKey: unknown }) {
       .catch((e: unknown) => {
         if (id === latest.current) setError(e instanceof Error ? e.message : "No se pudo consultar STR");
       });
-  }, [type, refreshKey, tick]);
+  }, [type, refreshKey, tick, active]);
 
   return (
     <section className="panel sizer-events">
@@ -114,13 +107,14 @@ export default function SizerEvents({ refreshKey }: { refreshKey: unknown }) {
 
       {error && <p className="msg bad">{error}</p>}
 
+      <div className="table-wrap">
       <table>
         <thead><tr><th>Llegó</th><th>Evento</th><th>Resumen</th><th>Estado</th></tr></thead>
         <tbody>
           {events?.map((e) => (
             <tr key={e.id}>
-              <td>{time(e.receivedAt)}</td>
-              <td>
+              <td>{when(e.receivedAt)}</td>
+              <td className="event">
                 {e.eventType}
                 {e.sizerEventId !== null && <small> #{e.sizerEventId}</small>}
               </td>
@@ -134,12 +128,13 @@ export default function SizerEvents({ refreshKey }: { refreshKey: unknown }) {
               <td>
                 <span className={`pill ${STATE[e.state].cls}`}>{STATE[e.state].label}</span>
                 {e.attempts > 0 && <small> {e.attempts} intentos</small>}
-                {e.lastError && <div><small>{e.lastError}</small></div>}
+                {e.lastError && <div className="wrap"><small>{e.lastError}</small></div>}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+      </div>
       {events?.length === 0 && <p className="hint">Todavía no ha llegado nada del Sizer.</p>}
     </section>
   );

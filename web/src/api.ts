@@ -41,8 +41,11 @@ export type OutboundBin = {
   netWeightKg: number | null;
   readAt: string;
   packId: number | null;
-  erpQueuedAt: string | null;
+  erp: ErpStatus;
 };
+
+/** Todas las lecturas en revisión, de la más vieja a la más nueva; `bins` trae como máximo las 100 primeras. */
+export type PendingReview = { total: number; bins: Omit<InboundBin, "reviewedBy">[] };
 
 export type OutboxMessage = {
   id: number;
@@ -61,6 +64,7 @@ export type InboxFailure = { id: number; source: string; eventType: string; atte
 export type Overview = {
   lots: Lot[];
   inboundBins: InboundBin[];
+  pendingReview: PendingReview;
   packs: Pack[];
   outboundBins: OutboundBin[];
   outbox: OutboxMessage[];

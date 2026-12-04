@@ -43,6 +43,17 @@ public sealed record LotTotals(decimal InboundKg, decimal PackedKg, int Outbound
 /// <summary>Lot es null si el código no está registrado en STR pero aparece en lecturas o en packs del Sizer.</summary>
 public sealed record LotTrace(string Code, LotInfo? Lot, InboundSummary Inbound, IReadOnlyList<LotPack> Packs, LotTotals Totals);
 
+/// <summary>Un bin de salida reciente, con dónde va su envío al ERP.</summary>
+public sealed record RecentOutboundBin(
+    long Id, string BinCode, int OutletId, decimal? NetWeightKg, DateTimeOffset ReadAt, long? PackId, ErpStatus Erp);
+
+/// <summary>Una lectura de entrada que espera que el operador la libere o la rechace.</summary>
+public sealed record PendingReviewBin(
+    long Id, string Station, string LotCode, InboundBinStatus Status, string? ReviewReason, decimal? NetWeightKg,
+    DateTimeOffset ReadAt);
+
+public sealed record PendingReview(int Total, IReadOnlyList<PendingReviewBin> Bins);
+
 /// <summary>
 /// Consultas de trazabilidad, de solo lectura. Un pack se atribuye a un lote con la misma regla que el envío al ERP
 /// (TraceabilityService.QueueErpAsync): primero por el id del lote en el Sizer y, si STR no lo conoce, por el nombre
@@ -164,6 +175,38 @@ public sealed class TraceabilityQueries(StrDbContext db)
             rows.Count == 0 ? null : rows.Min(b => b.ReadAt),
             rows.Count == 0 ? null : rows.Max(b => b.ReadAt),
             rows);
+    }
+
+    /// <summary>
+    /// Los bins de salida más recientes con el estado de su envío al ERP, el mismo que da la consulta por bin: así el
+    /// dashboard no dice «en cola» de un bin que ya se envió.
+    /// </summary>
+    public async Task<IReadOnlyList<RecentOutboundBin>> RecentOutboundBinsAsync(int count, CancellationToken ct)
+    {
+        var bins = await db.OutboundBins.AsNoTracking()
+            .OrderByDescending(b => b.Id)
+            .Take(count)
+            .ToListAsync(ct);
+        var erp = await ErpStatusesAsync(bins, ct);
+        return bins
+            .Select(b => new RecentOutboundBin(b.Id, b.BinCode, b.OutletId, b.NetWeightKg, b.ReadAt, b.PackId, erp[b.Id]))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Las lecturas en revisión, de la más vieja a la más nueva, sin importar cuántas lecturas llegaron después: si solo
+    /// se vieran entre las recientes, una lectura en revisión desaparecería de la pantalla donde se libera.
+    /// </summary>
+    public async Task<PendingReview> PendingReviewAsync(int limit, CancellationToken ct)
+    {
+        var pending = db.InboundBins.AsNoTracking().Where(b => b.Status == InboundBinStatus.PendingReview);
+        var total = await pending.CountAsync(ct);
+        var bins = await pending
+            .OrderBy(b => b.Id)
+            .Take(limit)
+            .Select(b => new PendingReviewBin(b.Id, b.Station, b.LotCode, b.Status, b.ReviewReason, b.NetWeightKg, b.ReadAt))
+            .ToListAsync(ct);
+        return new PendingReview(total, bins);
     }
 
     private async Task<Dictionary<long, ErpStatus>> ErpStatusesAsync(IReadOnlyCollection<OutboundBin> bins, CancellationToken ct)
