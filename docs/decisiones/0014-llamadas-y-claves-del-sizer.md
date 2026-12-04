@@ -25,7 +25,8 @@ No se sabe si `GetEvents` trunca o redondea la fracción de segundo.
   eventos sin `BatchGuid` usan la hora al segundo, en UTC; ninguno de los 4 de `Sizer:Events` cae ahí.
   `PackComplete` sigue con `PackComplete:{BatchGuid}:{PackId}`.
 - **Una compuerta para todas las llamadas.** `SizerCallGate` es un singleton por el que pasan los dos clientes
-  (SizerService y SizerEventService): sale una llamada a la vez, y la siguiente espera
+  (SizerService y SizerEventService). Los registra `AddSizerClients`, que usa `Program.cs`, para que reciban la misma
+  instancia. Sale una llamada a la vez, y la siguiente espera
   `Sizer:MinSecondsBetweenCalls` desde que terminó la anterior, aunque haya fallado. El valor por defecto es 5 s;
   la configuración puede alargarlo, y con menos STR no arranca.
 - La espera ocurre antes de la petición, así que el timeout del cliente HTTP (15 s) solo cuenta la llamada.
@@ -43,6 +44,7 @@ No se sabe si `GetEvents` trunca o redondea la fracción de segundo.
   duplicó nada, porque el inbox descarta los callbacks que el Sizer reenvía.
 - Cambia la clave de los eventos de lote. Si una base ya tiene eventos de lote con la clave vieja, el primero que se
   recupere después de actualizar entra una vez más. En planta todavía no hay datos.
-- Las pruebas usan un reloj falso para comprobar la pausa, que dos llamadas no se encimen y que los dos clientes
-  compartan la compuerta, y el inbox real para comprobar que un `BatchChange` por las dos vías se guarda una vez.
+- Las pruebas usan un reloj falso para comprobar la pausa, que dos llamadas no se encimen, que los cuatro caminos que
+  llegan al Sizer pasen por la compuerta y que el registro de la API dé la misma a los dos clientes. Con el inbox real
+  comprueban que un `BatchChange` por las dos vías se guarda una vez.
 - Falta repetir contra el simulador la recuperación con un cambio de lote durante una caída.

@@ -38,24 +38,13 @@ builder.Services.AddScoped<TraceabilityService>();
 builder.Services.AddScoped<IInboxHandler, SizerInboxHandler>();
 builder.Services.AddScoped<SizerEventIngestor>();
 builder.Services.AddScoped<SizerEventRecovery>();
-// Una sola compuerta para SizerService y SizerEventService. Falla al arrancar si la pausa configurada baja de 5 s.
 var sizerOptions = sizerSection.Get<SizerOptions>() ?? new SizerOptions();
-builder.Services.AddSingleton(SizerCallGate.FromOptions(sizerOptions, TimeProvider.System));
+builder.Services.AddSizerClients(sizerOptions, sizerBaseAddress, TimeProvider.System);
 // Al apagar, los UnSubscribe van espaciados por la compuerta: el host tiene que esperarlos.
 builder.Services.Configure<HostOptions>(o =>
 {
     var needed = SizerSubscriptionWorker.UnsubscribeBudget(sizerOptions) + TimeSpan.FromSeconds(5);
     if (o.ShutdownTimeout < needed) o.ShutdownTimeout = needed;
-});
-builder.Services.AddHttpClient<ISizerGateway, SizerHttpGateway>(c =>
-{
-    c.BaseAddress = sizerBaseAddress;
-    c.Timeout = TimeSpan.FromSeconds(15);
-});
-builder.Services.AddHttpClient<ISizerEventGateway, SizerHttpEventGateway>(c =>
-{
-    c.BaseAddress = sizerBaseAddress;
-    c.Timeout = TimeSpan.FromSeconds(15);
 });
 builder.Services.AddHostedService<SizerSubscriptionWorker>();
 

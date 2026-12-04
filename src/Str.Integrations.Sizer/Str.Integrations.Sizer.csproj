@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Http" />
     <ProjectReference Include="..\Str.Application\Str.Application.csproj" />
   </ItemGroup>
 </Project>

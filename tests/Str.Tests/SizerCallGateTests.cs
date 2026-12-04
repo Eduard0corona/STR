@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using Str.Application.Abstractions;
 using Str.Integrations.Sizer;
 
 namespace Str.Tests;
@@ -156,6 +158,24 @@ public class SizerCallGateTests
             "/SizerService/api/ChangeBatch",
         }, sizer.Paths);
         Assert.All(sizer.Times.Zip(sizer.Times.Skip(1)), t => Assert.Equal(Five, t.Second - t.First));
+    }
+
+    [Fact]
+    public async Task The_api_registration_gives_both_clients_the_same_gate()
+    {
+        // El mismo registro que usa Program.cs; solo se cambia la red por el Sizer falso.
+        var sizer = new RecordingSizer(_time);
+        var services = new ServiceCollection();
+        services.AddSizerClients(new SizerOptions(), new Uri("http://sizer:8001/"), _time);
+        services.ConfigureHttpClientDefaults(b => b.ConfigurePrimaryHttpMessageHandler(() => sizer));
+        await using var provider = services.BuildServiceProvider();
+        var events = provider.GetRequiredService<ISizerEventGateway>();
+        var service = provider.GetRequiredService<ISizerGateway>();
+
+        Assert.True(await events.SubscribeAsync("PackComplete", "http://str:5080/integrations/sizer/events", Ct));
+        Assert.Equal("[]", await AfterThePause(service.GetOutletsJsonAsync(Ct)));
+
+        Assert.Equal(Five, sizer.Times[1] - sizer.Times[0]);
     }
 
     /// <summary>La llamada no sale hasta que pasan 5 s del reloj falso.</summary>
