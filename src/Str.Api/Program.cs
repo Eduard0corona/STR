@@ -65,6 +65,7 @@ await using (var scope = app.Services.CreateAsyncScope())
         app.Lifetime.ApplicationStopping);
 }
 
+DashboardFiles.Use(app);
 app.MapStrEndpoints();
 app.MapHub<MonitorHub>("/hubs/monitor");
 

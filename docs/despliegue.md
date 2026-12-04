@@ -1,0 +1,143 @@
+# Despliegue en planta
+
+Cómo instalar, actualizar y operar STR en el servidor de planta. La decisión y sus alternativas están en el
+[ADR 0015](decisiones/0015-despliegue-en-planta.md).
+
+## Supuestos (PROVISIONAL)
+
+- Un servidor Linux x64 con systemd, en la red de planta junto al Sizer y el PLC. La distribución y la arquitectura
+  están por confirmar.
+- PostgreSQL 17 en el mismo servidor.
+- Un solo servidor: si se cae, STR se detiene. Qué hace la línea en ese caso y si hace falta un respaldo es la
+  pregunta E12 ([preguntas-abiertas.md](preguntas-abiertas.md)).
+- Sin usuarios ni roles todavía (E3): el dashboard queda abierto para quien llegue al puerto 5080 desde la red de
+  planta. Igual que la API del Sizer, no debe quedar expuesto a internet.
+
+## Qué se instala
+
+| Ruta | Qué es |
+|---|---|
+| `/opt/str/api` | La API, autocontenida: no hace falta instalar .NET. |
+| `/opt/str/web` | El dashboard compilado. Lo sirve la misma API (`Web__Root`). |
+| `/opt/str/deploy` | `backup.sh` y las unidades de systemd. |
+| `/etc/str/str.env` | La configuración, con la contraseña de la base. Dueño `root:str`, permisos 640. |
+| `/var/backups/str` | Los respaldos diarios. Dueño `postgres`, permisos 750. |
+| `/etc/systemd/system/` | `str-api.service`, `str-backup.service` y `str-backup.timer`. |
+
+## 1. Armar el paquete
+
+En una máquina con el repositorio, .NET 10 SDK y Node 24, en el commit que se va a desplegar:
+
+```bash
+deploy/publish.sh            # deja todo en out/str
+scp -r out/str usuario@servidor:/tmp/str-nueva
+```
+
+`out/str` lleva `api/`, `web/`, `migraciones.sql` (idempotente), `deploy/` y `VERSION` (el commit).
+
+## 2. Preparar el servidor (una sola vez)
+
+```bash
+sudo useradd --system --home-dir /opt/str --shell /usr/sbin/nologin str
+sudo install -d -o root -g root -m 755 /opt/str
+sudo install -d -o root -g str -m 750 /etc/str
+sudo install -d -o postgres -g postgres -m 750 /var/backups/str
+
+# Usuario y base de STR en PostgreSQL. \password pide la contraseña sin dejarla en el historial.
+sudo -u postgres psql -c "CREATE ROLE str LOGIN"
+sudo -u postgres psql -c "\password str"
+sudo -u postgres createdb -O str str
+```
+
+Abre el puerto 5080/tcp desde la red de planta: por ahí llegan los eventos del Sizer y entra el dashboard. Con `ufw`:
+`sudo ufw allow from <red de planta> to any port 5080 proto tcp`.
+
+## 3. Instalar o actualizar una versión
+
+```bash
+cd /tmp/str-nueva
+
+# Respaldo antes de tocar nada (la primera vez todavía no hay nada que respaldar).
+sudo systemctl start str-backup.service
+
+# STR se detiene mientras se actualiza. El Sizer guarda los eventos que no pudo entregar y STR recupera lo que falte
+# al volver; qué hace el PLC mientras tanto está por confirmar (M4).
+sudo systemctl stop str-api
+
+# Migraciones: el script solo aplica lo que falte. Detalle en el README, «Migraciones».
+psql -h localhost -U str -d str -v ON_ERROR_STOP=1 -f migraciones.sql
+
+sudo rm -rf /opt/str/api /opt/str/web /opt/str/deploy
+sudo cp -r api web deploy VERSION /opt/str/
+sudo cp deploy/systemd/str-api.service deploy/systemd/str-backup.service deploy/systemd/str-backup.timer \
+  /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl start str-api
+```
+
+La primera vez, antes de arrancar, crea la configuración y habilita los servicios:
+
+```bash
+sudo install -o root -g str -m 640 deploy/str.env.example /etc/str/str.env
+sudoedit /etc/str/str.env    # contraseña de la base, IP del Sizer y de STR, salidas con bin filler
+sudo systemctl enable --now str-api str-backup.timer
+```
+
+Las banderas que escriben en el Sizer vienen apagadas en la plantilla. Mientras `Sizer__SubscribeOnStartup` siga
+en `false`, STR no recibe eventos del Sizer; encenderla es una decisión aparte (CLAUDE.md, «API del Sizer»).
+
+Para comprobar:
+
+```bash
+systemctl status str-api
+curl http://localhost:5080/health      # {"status":"ok"}
+cat /opt/str/VERSION                   # el commit instalado
+```
+
+y abre `http://<servidor>:5080` en un navegador: el encabezado debe decir «Tiempo real: conectado».
+
+## 4. Operación
+
+- **Logs:** van a journald, cada línea con su nivel. `journalctl -u str-api -f` para seguirlos,
+  `journalctl -u str-api -p warning --since today` para ver solo avisos y errores. Cuánto se guarda lo define
+  journald (`SystemMaxUse` en `/etc/systemd/journald.conf`).
+- **Si no arranca:** `journalctl -u str-api -n 50`. Las causas más probables son una migración que falta (la API
+  dice cuál), `Web__Root` sin el dashboard (lo dice) o la contraseña de la base. Tras 5 fallos en 5 minutos systemd
+  deja de intentarlo: corrige la causa y corre `sudo systemctl reset-failed str-api && sudo systemctl start str-api`.
+- **Detener:** `sudo systemctl stop str-api`. Si está suscrito al Sizer, tarda hasta unos 40 s porque se da de baja
+  con 5 s entre llamadas (ADR 0014); systemd le da 60.
+
+## 5. Respaldos
+
+`str-backup.timer` respalda la base todos los días a las 02:30 (o al encender, si el servidor estaba apagado) en
+`/var/backups/str`, con `pg_dump` en formato custom, y borra los respaldos de más de 30 días.
+
+```bash
+systemctl list-timers str-backup.timer       # cuándo fue el último y cuándo toca el siguiente
+journalctl -u str-backup                     # cómo le fue
+ls -lh /var/backups/str
+sudo systemctl start str-backup.service      # uno a mano
+```
+
+- `pg_dump` tiene que ser de la misma versión mayor que el servidor de PostgreSQL, o más nueva.
+- Si el respaldo falla, el servicio queda en `failed` (`systemctl --failed`) y no deja archivos a medias.
+- Un respaldo en el mismo disco no sirve si el disco falla. Hay que copiarlos fuera del servidor; a dónde depende de
+  la planta (E12).
+- Para otra base o servidor: `PGHOST`, `PGUSER` y `PGPASSWORD` en `/etc/str/backup.env`.
+
+Para restaurar uno:
+
+```bash
+sudo systemctl stop str-api
+sudo -u postgres pg_restore --clean --if-exists -d str /var/backups/str/str-AAAAMMDD-HHMMSS.dump
+sudo systemctl start str-api
+```
+
+## 6. Pendiente
+
+- Si hace falta un servidor de respaldo y a dónde se copian los respaldos (E12).
+- Usuarios y roles para el dashboard (E3), y cifrado si alguna vez sale de la red de planta.
+- La distribución y la arquitectura del servidor (`deploy/publish.sh` arma `linux-x64` por defecto; `STR_RUNTIME`
+  lo cambia).
+- El panel «Simulador de la línea» también aparece en el dashboard de planta, y lo que manda entra a la base real.
+  Hoy es además la única forma de registrar lotes desde el dashboard. Falta decidir qué se ve en planta.

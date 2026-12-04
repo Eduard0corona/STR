@@ -5,3 +5,5 @@ obj/
 node_modules/
 dist/
 appsettings.Development.json
+# Lo que arma deploy/publish.sh para copiar a planta.
+out/

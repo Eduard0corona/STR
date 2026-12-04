@@ -68,7 +68,7 @@ o rechaza las credenciales), arranca igual y deja la causa en el log.
    ```
 4. Comprueba la última migración aplicada:
    `SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY 1 DESC LIMIT 1;`
-5. Despliega la API.
+5. Despliega la API ([docs/despliegue.md](docs/despliegue.md)).
 
 Si en el equipo de planta no hay `psql`, usa un bundle: un ejecutable autocontenido que no necesita .NET instalado.
 

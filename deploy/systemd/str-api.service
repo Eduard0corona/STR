@@ -1,0 +1,29 @@
+[Unit]
+# Instalación y operación: docs/despliegue.md del repositorio de STR.
+Description=STR, sistema de trazabilidad (API y dashboard)
+Wants=network-online.target
+After=network-online.target postgresql.service
+# Si falla al arrancar (por ejemplo, le falta una migración), lo intenta 5 veces en 5 minutos y se detiene.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=str
+Group=str
+WorkingDirectory=/opt/str/api
+ExecStart=/opt/str/api/Str.Api
+EnvironmentFile=/etc/str/str.env
+Environment=ASPNETCORE_ENVIRONMENT=Production
+# Cada línea del log con su nivel, en el formato que entiende journald.
+Environment=Logging__Console__FormatterName=systemd
+Restart=on-failure
+RestartSec=5
+# Al apagar, STR se da de baja del Sizer con 5 s entre llamadas (ADR 0014): puede tardar hasta unos 40 s.
+TimeoutStopSec=60
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

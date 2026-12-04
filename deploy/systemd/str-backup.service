@@ -1,0 +1,15 @@
+[Unit]
+# Instalación y operación: docs/despliegue.md del repositorio de STR.
+Description=Respaldo de la base de STR
+After=postgresql.service
+
+[Service]
+Type=oneshot
+# PROVISIONAL: PostgreSQL en el mismo servidor; el usuario postgres entra por socket, sin contraseña.
+User=postgres
+Environment=STR_BACKUP_DIR=/var/backups/str
+Environment=STR_BACKUP_KEEP_DAYS=30
+Environment=PGDATABASE=str
+# Para otra base o servidor: PGHOST, PGUSER y PGPASSWORD en este archivo (opcional).
+EnvironmentFile=-/etc/str/backup.env
+ExecStart=/opt/str/deploy/backup.sh

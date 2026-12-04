@@ -21,6 +21,7 @@ dotnet test Str.slnx                     # necesita Docker (Testcontainers)
 dotnet run --project src/Str.Api         # http://localhost:5080
 cd web && npm install && npm run dev     # http://localhost:5173
 cd web && npm run build                  # typecheck + build del frontend
+deploy/publish.sh                        # arma lo que se copia a planta (docs/despliegue.md)
 ```
 
 El esquema está en migraciones de EF Core (`src/Str.Infrastructure/Persistence/Migrations`). En desarrollo la API
@@ -143,6 +144,9 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
   la fruta se mezcla en la línea.
 - El panel «Eventos del Sizer» muestra lo que mandó el Sizer, tal como llegó, y qué hizo STR con cada evento. Lee el
   inbox (`GET /api/sizer-events`); no llama al Sizer.
+- En planta corre como servicio de systemd; la API autocontenida sirve también el dashboard (`Web:Root`) y la base se
+  respalda a diario con `pg_dump` (`deploy/`, `docs/despliegue.md`, ADR 0015). Probado en un contenedor, no en el
+  servidor de planta.
 - Defecto conocido, sin corregir: el peso de entrada no se liga a su propia lectura. Va a la lectura validada o
   liberada más antigua sin peso de la estación, y se salta las que están en revisión. Con el bin A en revisión:
   si ya se leyó un bin válido B, el peso de A cae en B, y el de B cae en A si ya se liberó o se descarta. Si no,
