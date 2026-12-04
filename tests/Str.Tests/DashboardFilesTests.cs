@@ -8,6 +8,8 @@ namespace Str.Tests;
 /// <summary>
 /// En planta la API sirve el dashboard compilado. Si esto se rompe, se descubre en planta: el dashboard no carga, o
 /// tras actualizar STR el navegador sigue con un index.html viejo que pide assets que ya no existen.
+/// Prueban DashboardFiles.Use por sí solo, como DatabaseStartupTests prueba DatabaseStartup. Que Program.cs lo llame
+/// antes de arrancar no lo cubren: eso se probó a mano en un contenedor (ADR 0015).
 /// </summary>
 public sealed class DashboardFilesTests : IDisposable
 {
@@ -36,7 +38,7 @@ public sealed class DashboardFilesTests : IDisposable
     }
 
     [Fact]
-    public async Task The_api_does_not_start_when_web_root_has_no_dashboard()
+    public async Task Use_throws_when_web_root_has_no_index_html()
     {
         var web = Path.Combine(_root, "web");
         Directory.CreateDirectory(web);

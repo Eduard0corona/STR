@@ -40,6 +40,6 @@ Del servidor no se sabe todavía la distribución ni la arquitectura, ni si habr
   ([despliegue.md](../despliegue.md), «Pendiente»).
 - Probado en un contenedor, no en el servidor de planta: el paquete de `publish.sh`, la API en `Production` con el
   dashboard, el apagado con SIGTERM, el respaldo con su retención y la restauración. Las unidades pasan
-  `systemd-analyze verify`, pero no se arrancaron con systemd. Cómo sirve la API el dashboard tiene además pruebas
-  automáticas (`DashboardFilesTests`): no arranca sin `index.html`, manda `index.html` sin caché y sin `Web:Root`
-  no sirve nada.
+  `systemd-analyze verify`, pero no se arrancaron con systemd. `DashboardFiles` tiene además pruebas automáticas:
+  falla si `Web:Root` no tiene `index.html`, manda `index.html` sin caché y sin `Web:Root` no sirve nada. Que
+  `Program.cs` lo llame antes de arrancar solo se probó en el contenedor.
