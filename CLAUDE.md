@@ -85,10 +85,12 @@ La revisión automática de los PR (`docs/revision-automatica.md`) marca como BL
 
 - Web API en JSON: `http://<ip>:8001/<Servicio>/api/<Método>`. Sin autenticación ni cifrado; solo red local.
 - **Atiende una petición a la vez y bloquea la pantalla del operador.** No consultar en ciclos; nada por debajo de 5 segundos.
-  Usar eventos y caché.
+  Usar eventos y caché. Toda llamada pasa por `SizerCallGate`: una a la vez y al menos 5 s entre una y otra (ADR 0014).
 - El callback debe responder de inmediato y no puede llamar al Sizer mientras responde.
 - Suscribirse con nombres exactos de evento, **sin comodines**: con comodines cambia la numeración de ids.
-- `PackId` y los ids de evento pueden reiniciarse. Claves: `PackComplete:{BatchGuid}:{PackId}` y `{EventName}:{Id}:{EventTime}`.
+- `PackId` y los ids de evento pueden reiniciarse. Claves: `PackComplete:{BatchGuid}:{PackId}`, y para los eventos de lote
+  `{EventName}:{Id}:{BatchGuid}`, más `:{Stage}` en `BatchStageChanged`. La hora no sirve: `GetEvents` devuelve
+  `EventTime` sin fracción y el callback con 7 decimales. Falta ver un evento de lote por `GetEvents` (ADR 0014).
 - Un pack puede traer fruta de varios lotes, y puede haber varios lotes activos a la vez.
 - Valores que significan "nada": `EndTime` en el año 0001, `LastDeliveredBatchId` = -1, GUID en ceros.
 - Las etapas de `GetStagedBatches` vienen anidadas en `Children`.
@@ -134,7 +136,7 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (109 pruebas). Usa Testcontainers y necesita Docker.
+- `dotnet test Str.slnx` pasa completo (127 pruebas). Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
 - El dashboard consulta la trazabilidad por bin de salida o por lote (ADR 0013). Es por lote, no por bin de entrada:
@@ -146,8 +148,8 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
   validación de STR, pregunta abierta con el mecatrónico.
 - Pendiente de diseño, sin corregir: con `Traceability:ActivateBatchesInSizer` encendida, si el Sizer falla o no
   responde al activar un lote, el evento se reintenta cada 2 s y se abandona tras `InboxProcessor.MaxAttempts` (10).
-  Cada reintento vuelve a llamar al Sizer por debajo de los 5 s que permite su API, así que hay que resolverlo antes de
-  encender la bandera. Los eventos siguientes se procesan sin él, y el peso de ese bin puede caer en otro. El evento
+  Los reintentos ya respetan los 5 s entre llamadas al Sizer (`SizerCallGate`), pero siguen siendo llamadas en ciclo y
+  hay que resolverlo, con el abandono, antes de encender la bandera. Los eventos siguientes se procesan sin él, y el peso de ese bin puede caer en otro. El evento
   abandonado aparece en el dashboard, pero no se puede reprocesar. Opciones: detener la cola en orden con espera
   creciente, mandar `ChangeBatch` al Sizer por un outbox propio, o reprocesar desde el dashboard. Depende de quién crea
   los lotes en el Sizer y de qué pasa con la línea si STR cae, preguntas abiertas con el encargado.
@@ -155,23 +157,15 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
   el último id que STR recibió, la recuperación no ve los eventos de la numeración nueva hasta ese id. Detectarlo
   depende de T2 (`docs/integraciones/sizer.md`): la prueba del simulador indica que `GetEvents` incluye sus extremos,
   pero falta confirmarlo con una llamada directa.
-- Defecto conocido, sin corregir: `GetEvents` devuelve `EventTime` sin fracción de segundo y el callback con 7
-  decimales, así que la clave `{EventName}:{Id}:{EventTime}` cambia según la vía. Al volver de una caída, el Sizer
-  reenvía los callbacks pendientes (se vio con `PackComplete`) y la recuperación los vuelve a pedir: cada
-  `BatchChange` de la caída se procesaría dos veces. Con `ActivateBatchesInSizer` apagada no tiene efecto; encendida, el repetido cierra los demás lotes
-  activos. `PackComplete` no se afecta (su clave es `BatchGuid:PackId`).
-- Defecto conocido, sin corregir: `SizerSubscriptionWorker` llama al Sizer sin espera entre llamadas. Al arrancar y
-  cada 10 minutos manda `Subscribe`, `GetLastEventId` y, si hace falta, `GetEvents` por cada evento, todo en menos de
-  un segundo, y al apagar 4 `UnSubscribe` seguidos. Rompe la regla de 5 segundos de la API del Sizer.
 - Pendiente, sin corregir: liberar un bin de un lote cerrado lo reabre y, con `ActivateBatchesInSizer` encendida, lo
   vuelve a activar en el Sizer, que cambia de lote en toda la máquina y desplaza al lote que corría. Hay que decidirlo
   antes de encender la bandera (E2, E8).
 - La documentación vive en `docs/`; empieza por `docs/README.md`.
 - Probado con el simulador del Sizer el 3 de diciembre de 2026 (`docs/pruebas/2026-12-03-simulador-sizer/`): el
   callback llega en el formato que espera el parser, y `ChangeBatch` acepta solo el nombre. En la recuperación y en la
-  re-suscripción no se perdió ni se repitió ningún `PackComplete`; no hubo eventos de lote en esas ventanas, y para
-  ellos aplica el defecto de la clave con `EventTime`. Falta probar con fruta en los bin fillers, la activación desde
-  STR con la bandera encendida y el Sizer real.
+  re-suscripción no se perdió ni se repitió ningún `PackComplete`. Los dos defectos que encontró (la clave con
+  `EventTime` y las llamadas seguidas) están corregidos (ADR 0014), sin volver a probar contra el simulador. Falta
+  probar con fruta en los bin fillers, la activación desde STR con la bandera encendida y el Sizer real.
 
 ## Cómo trabajar aquí
 

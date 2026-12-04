@@ -1,0 +1,213 @@
+using System.Net;
+using System.Text;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
+using Str.Application.Abstractions;
+using Str.Integrations.Sizer;
+
+namespace Str.Tests;
+
+/// <summary>
+/// La API del Sizer atiende una petición a la vez y pide no bajar de 5 s entre llamadas. El reloj es falso: el tiempo
+/// solo avanza cuando la prueba lo dice.
+/// </summary>
+public class SizerCallGateTests
+{
+    private static readonly CancellationToken Ct = CancellationToken.None;
+    private static readonly TimeSpan Five = TimeSpan.FromSeconds(5);
+
+    private readonly FakeTimeProvider _time = new();
+
+    private SizerCallGate Gate() => new(Five, _time);
+
+    /// <summary>Si la tarea termina en un tiempo real razonable. Para comprobar que algo NO pasó se usa un plazo corto.</summary>
+    private static async Task<bool> Within(Task task, int ms = 2000) => await Task.WhenAny(task, Task.Delay(ms)) == task;
+
+    private static Func<CancellationToken, Task<int>> Marking(TaskCompletionSource started) => _ =>
+    {
+        started.TrySetResult();
+        return Task.FromResult(0);
+    };
+
+    [Fact]
+    public async Task The_first_call_goes_out_at_once()
+    {
+        Assert.Equal(7, await Gate().RunAsync(_ => Task.FromResult(7), Ct));
+    }
+
+    [Fact]
+    public async Task The_next_call_waits_until_five_seconds_after_the_previous_one_ended()
+    {
+        var gate = Gate();
+        await gate.RunAsync(_ => Task.FromResult(0), Ct);
+        var started = new TaskCompletionSource();
+
+        var second = gate.RunAsync(Marking(started), Ct);
+        _time.Advance(TimeSpan.FromSeconds(4.9));
+        Assert.False(await Within(started.Task, 200));
+        _time.Advance(TimeSpan.FromSeconds(0.1));
+        Assert.True(await Within(started.Task));
+        await second;
+    }
+
+    [Fact]
+    public async Task The_pause_counts_from_the_end_of_a_slow_call()
+    {
+        var gate = Gate();
+        var answer = new TaskCompletionSource<int>();
+        var first = gate.RunAsync(_ => answer.Task, Ct);
+        _time.Advance(TimeSpan.FromSeconds(3));
+        answer.SetResult(0);
+        await first;
+        var started = new TaskCompletionSource();
+
+        var second = gate.RunAsync(Marking(started), Ct);
+        _time.Advance(TimeSpan.FromSeconds(4.9));
+        Assert.False(await Within(started.Task, 200));
+        _time.Advance(TimeSpan.FromSeconds(0.1));
+        Assert.True(await Within(started.Task));
+        await second;
+    }
+
+    [Fact]
+    public async Task Two_calls_never_go_out_at_the_same_time()
+    {
+        var gate = Gate();
+        var answer = new TaskCompletionSource<int>();
+        var first = gate.RunAsync(_ => answer.Task, Ct);
+        var started = new TaskCompletionSource();
+
+        var second = gate.RunAsync(Marking(started), Ct);
+        _time.Advance(TimeSpan.FromSeconds(30));
+        Assert.False(await Within(started.Task, 200));
+
+        answer.SetResult(0);
+        await first;
+        Assert.False(await Within(started.Task, 200));
+        _time.Advance(Five);
+        Assert.True(await Within(started.Task));
+        await second;
+    }
+
+    [Fact]
+    public async Task A_failed_call_also_counts()
+    {
+        var gate = Gate();
+        await Assert.ThrowsAsync<HttpRequestException>(
+            () => gate.RunAsync(_ => Task.FromException<int>(new HttpRequestException("sin respuesta")), Ct));
+        var started = new TaskCompletionSource();
+
+        var second = gate.RunAsync(Marking(started), Ct);
+        Assert.False(await Within(started.Task, 200));
+        _time.Advance(Five);
+        Assert.True(await Within(started.Task));
+        await second;
+    }
+
+    [Fact]
+    public async Task A_call_cancelled_while_waiting_never_reaches_the_sizer_nor_blocks_the_next()
+    {
+        var gate = Gate();
+        await gate.RunAsync(_ => Task.FromResult(0), Ct);
+        using var cancel = new CancellationTokenSource();
+        var reached = false;
+
+        var waiting = gate.RunAsync(_ => { reached = true; return Task.FromResult(0); }, cancel.Token);
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+        Assert.False(reached);
+
+        var started = new TaskCompletionSource();
+        var next = gate.RunAsync(Marking(started), Ct);
+        _time.Advance(Five);
+        Assert.True(await Within(started.Task));
+        await next;
+    }
+
+    [Fact]
+    public void The_configuration_can_lengthen_the_pause_but_not_shorten_it()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => SizerCallGate.FromOptions(new SizerOptions { MinSecondsBetweenCalls = 2 }, _time));
+
+        var gate = SizerCallGate.FromOptions(new SizerOptions { MinSecondsBetweenCalls = 8 }, _time);
+
+        Assert.Equal(TimeSpan.FromSeconds(8), gate.MinInterval);
+    }
+
+    [Fact]
+    public async Task Every_call_to_the_sizer_goes_through_the_shared_gate()
+    {
+        var gate = Gate();
+        var sizer = new RecordingSizer(_time);
+        using var http = new HttpClient(sizer) { BaseAddress = new Uri("http://sizer:8001/") };
+        var events = new SizerHttpEventGateway(http, gate);
+        var service = new SizerHttpGateway(http, gate);
+
+        // Un camino de código por llamada: POST y GET de SizerEventService, GET y ChangeBatch de SizerService.
+        Assert.True(await events.SubscribeAsync("PackComplete", "http://str:5080/integrations/sizer/events", Ct));
+        Assert.Equal(5L, await AfterThePause(events.GetLastEventIdAsync("PackComplete", Ct)));
+        Assert.Equal("[]", await AfterThePause(service.GetOutletsJsonAsync(Ct)));
+        Assert.Equal(2694, await AfterThePause(service.ChangeBatchAsync("L-PRUEBA", Ct)));
+
+        Assert.Equal(new[]
+        {
+            "/SizerEventService/api/Subscribe",
+            "/SizerEventService/api/GetLastEventId",
+            "/SizerService/api/GetOutlets",
+            "/SizerService/api/ChangeBatch",
+        }, sizer.Paths);
+        Assert.All(sizer.Times.Zip(sizer.Times.Skip(1)), t => Assert.Equal(Five, t.Second - t.First));
+    }
+
+    [Fact]
+    public async Task The_api_registration_gives_both_clients_the_same_gate()
+    {
+        // El mismo registro que usa Program.cs; solo se cambia la red por el Sizer falso.
+        var sizer = new RecordingSizer(_time);
+        var services = new ServiceCollection();
+        services.AddSizerClients(new SizerOptions(), new Uri("http://sizer:8001/"), _time);
+        services.ConfigureHttpClientDefaults(b => b.ConfigurePrimaryHttpMessageHandler(() => sizer));
+        await using var provider = services.BuildServiceProvider();
+        var events = provider.GetRequiredService<ISizerEventGateway>();
+        var service = provider.GetRequiredService<ISizerGateway>();
+
+        Assert.True(await events.SubscribeAsync("PackComplete", "http://str:5080/integrations/sizer/events", Ct));
+        Assert.Equal("[]", await AfterThePause(service.GetOutletsJsonAsync(Ct)));
+
+        Assert.Equal(Five, sizer.Times[1] - sizer.Times[0]);
+    }
+
+    /// <summary>La llamada no sale hasta que pasan 5 s del reloj falso.</summary>
+    private async Task<T> AfterThePause<T>(Task<T> call)
+    {
+        Assert.False(await Within(call, 200));
+        _time.Advance(Five);
+        Assert.True(await Within(call));
+        return await call;
+    }
+
+    /// <summary>Sizer falso: anota qué se pidió y a qué hora del reloj falso.</summary>
+    private sealed class RecordingSizer(TimeProvider time) : HttpMessageHandler
+    {
+        public List<string> Paths { get; } = [];
+        public List<DateTimeOffset> Times { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Paths.Add(request.RequestUri!.AbsolutePath);
+            Times.Add(time.GetUtcNow());
+            var body = request.RequestUri.AbsolutePath.Split('/')[^1] switch
+            {
+                "Subscribe" => "true",
+                "GetLastEventId" => "5",
+                "ChangeBatch" => "2694",
+                _ => "[]",
+            };
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            });
+        }
+    }
+}

@@ -162,24 +162,24 @@ Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salv
   pero falta confirmarlo con una llamada directa. Además, `GetEvents` devuelve `EventTime` sin fracción de segundo
   (no se sabe si redondea o trunca), así que la comparación tendría que hacerse al segundo.
 
-  **Defecto conocido, sin corregir:** como `GetEvents` quita la fracción de segundo de `EventTime`, la clave
-  `{EventName}:{Id}:{EventTime}` cambia según el evento llegue por callback o por recuperación. No es un caso raro:
-  en la prueba, cuando STR volvió de una caída, el Sizer le reenvió los `PackComplete` que no pudo entregar, y la
-  recuperación ya había pedido los mismos. Si hace lo mismo con los eventos de lote, cada uno ocurrido durante la
-  caída entraría dos veces al inbox. De los eventos de lote, STR solo actúa sobre `BatchChange`. Con `ActivateBatchesInSizer` apagada no tiene efecto, porque ningún lote
-  tiene id del Sizer y `OnBatchChangedAsync` no hace nada; encendida, un `BatchChange` repetido vuelve a cerrar los
-  demás lotes activos, y entre ellos puede estar el que corre. `PackComplete` no se afecta, porque su clave es
-  `PackComplete:{BatchGuid}:{PackId}`.
-
-  **Defecto conocido, sin corregir: llamadas seguidas.** `SyncAsync` recorre los 4 eventos y por cada uno llama a
-  `Subscribe`, `GetLastEventId` y, si hace falta, `GetEvents`, sin espera: en la prueba del simulador salieron en menos
-  de un segundo. `StopAsync` manda los 4 `UnSubscribe` igual de seguidos. Rompe la regla de no bajar de 5 segundos
-  entre llamadas.
+  **Clave de los eventos de lote** ([ADR 0014](../decisiones/0014-llamadas-y-claves-del-sizer.md)): como `GetEvents`
+  quita la fracción de segundo de `EventTime`, una clave con la hora cambiaba según el evento llegara por callback o
+  por recuperación, y al volver de una caída el Sizer reenvía los callbacks pendientes (se vio con `PackComplete`).
+  Por eso los eventos que traen `BatchGuid` usan `{EventName}:{Id}:{BatchGuid}`: `BatchChange` y
+  `BatchChangeStarted` salen una vez por lote. `BatchStageChanged`, que sale una vez por etapa, lleva también `Stage`.
+  Un `BatchGuid` en ceros no cuenta. Sin `BatchGuid` se usa la hora al segundo, en UTC; ninguno de los eventos de
+  `Sizer:Events` cae ahí. Supuesto por confirmar: que `BatchGuid` y `Stage` llegan igual por `GetEvents`. Con
+  `PackComplete` se vio para `BatchGuid`; ningún evento de lote ha llegado todavía por esa vía.
+- **Una llamada a la vez** (`SizerCallGate`, ADR 0014): las llamadas de los dos clientes, SizerService y
+  SizerEventService, pasan por una sola compuerta. Sale una a la vez y la siguiente espera
+  `Sizer:MinSecondsBetweenCalls` (5 s; STR no arranca con menos) desde que terminó la anterior. Con 4 eventos, una
+  sincronización tarda de 40 a 60 s, y al apagar los 4 `UnSubscribe` tardan unos 20 s; el host espera lo necesario.
 - **Activación**: busca el lote por nombre en `GetCurrentBatches` y lo reutiliza si ya existe. Si no, llama a
   `ChangeBatch` con solo `Name` y `AvoidLayoutChange = true`, que el simulador acepta (T4).
   Corre dentro de la transacción de quien activa el lote, y lo que pasa si el Sizer falla depende de por dónde entra:
-  - **Lectura del PLC** (inbox): el evento se reintenta cada 2 s, y cada reintento vuelve a llamar al Sizer por debajo
-    de los 5 s que permite su API. Tras 10 intentos el evento queda fuera.
+  - **Lectura del PLC** (inbox): el evento se reintenta cada 2 s, pero cada llamada al Sizer espera su turno en
+    `SizerCallGate`, así que no bajan de 5 s. Siguen siendo llamadas en ciclo: tras 10 intentos el evento queda fuera. Mientras espera, la transacción
+    del evento sigue abierta y la cola del inbox se detiene.
   - **Liberación de un bin** (endpoint del operador): no hay reintento. Si el Sizer rechaza o responde con error, el
     operador recibe un 400. Si vence por timeout, recibe un 500, y el Sizer pudo haber aplicado el `ChangeBatch` de
     todos modos. El siguiente intento busca el lote por nombre en `GetCurrentBatches`, pero en la prueba del
