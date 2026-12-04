@@ -116,7 +116,7 @@ En `src/Str.Api/appsettings.json`:
 | `Sizer:CallbackUrl` | URL de STR vista desde esa PC | A dónde manda los eventos el Sizer. |
 | `Sizer:SubscribeOnStartup` | `true` | STR se suscribe a los eventos al arrancar. |
 | `Traceability:ActivateBatchesInSizer` | `true` | Al validar el primer bin, STR hace `ChangeBatch` en el Sizer. |
-| `Traceability:BinOutletIds` | `[1, 2, 3]` | Salidas que llenan bins. Vacío = todas. |
+| `Traceability:BinOutletIds` | `[1, 2, 3]` | Salidas que llenan bins. Viene vacía, y vacía cuentan todas. |
 | `Sizer:MinSecondsBetweenCalls` | `5` | Pausa mínima entre llamadas al Sizer. Se puede alargar; con menos de 5, STR no arranca. |
 
 `Sizer:SubscribeOnStartup` y `Traceability:ActivateBatchesInSizer` escriben en el Sizer. Vienen apagadas: enciéndelas

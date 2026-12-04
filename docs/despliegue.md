@@ -83,6 +83,9 @@ sudoedit /etc/str/str.env    # contraseña de la base, IP del Sizer y de STR, sa
 sudo systemctl enable --now str-api str-backup.timer
 ```
 
+La lista de salidas con bin filler queda exactamente con las líneas `Traceability__BinOutletIds__N` del archivo, desde
+el 0 y sin saltar números; sin ninguna, todas las salidas cuentan como bin filler (pregunta E13).
+
 Las banderas que escriben en el Sizer vienen apagadas en la plantilla. Mientras `Sizer__SubscribeOnStartup` siga
 en `false`, STR no recibe eventos del Sizer; encenderla es una decisión aparte (CLAUDE.md, «API del Sizer»).
 
