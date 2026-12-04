@@ -35,6 +35,9 @@ Del servidor no se sabe todavía la distribución ni la arquitectura, ni si habr
   confirmar (M4).
 - El dashboard queda abierto en la red de planta hasta que haya usuarios y roles (E3).
 - Los respaldos quedan en el mismo servidor; copiarlos fuera depende de la planta (E12).
+- Restaurar un respaldo pierde lo que mandó el PLC después y, con la suscripción al Sizer encendida, liga los packs
+  que se recuperan del Sizer con bins equivocados. Cómo conciliarlo está pendiente ([despliegue.md](../despliegue.md),
+  «Respaldos»).
 - El panel «Simulador de la línea» también aparece en el dashboard de planta y lo que manda entra a la base real.
   Se deja mientras se configura la planta, pero no se usa en cuanto pase fruta real, porque sus eventos se ligan con
   los packs, bins y pesos reales. Se quita antes de salir a producción ([despliegue.md](../despliegue.md),

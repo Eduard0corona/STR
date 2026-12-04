@@ -146,7 +146,8 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
   inbox (`GET /api/sizer-events`); no llama al Sizer.
 - En planta corre como servicio de systemd; la API autocontenida sirve también el dashboard (`Web:Root`) y la base se
   respalda a diario con `pg_dump` (`deploy/`, `docs/despliegue.md`, ADR 0015). Probado en un contenedor, no en el
-  servidor de planta.
+  servidor de planta. Restaurar un respaldo todavía no es seguro con `Sizer:SubscribeOnStartup` encendida: los
+  `PackComplete` recuperados se ligan con bins equivocados (`docs/despliegue.md`, «Respaldos»).
 - Antes de salir a producción hay que quitar el panel «Simulador de la línea». En planta lo que manda se liga con los
   packs, bins y pesos reales, así que no se usa en cuanto pase fruta. Antes de quitarlo hace falta otra forma de
   registrar lotes (E1, E8). Detalle en `docs/despliegue.md`, «Pendiente».

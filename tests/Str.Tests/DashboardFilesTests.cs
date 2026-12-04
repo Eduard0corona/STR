@@ -79,8 +79,10 @@ public sealed class DashboardFilesTests : IDisposable
         DashboardFiles.Use(app);
         await app.StartAsync();
 
-        var response = await app.GetTestClient().GetAsync("/");
+        var client = app.GetTestClient();
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        // Se piden los dos: sin UseDefaultFiles, / sale 404 aunque se sirva wwwroot.
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/index.html")).StatusCode);
     }
 }

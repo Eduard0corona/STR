@@ -30,6 +30,8 @@ En una máquina con el repositorio, .NET 10 SDK y Node 24, en el commit que se v
 
 ```bash
 deploy/publish.sh            # deja todo en out/str
+# Si /tmp/str-nueva ya existe, scp copia la versión nueva dentro (/tmp/str-nueva/str) y se instalaría la anterior.
+ssh usuario@servidor rm -rf /tmp/str-nueva
 scp -r out/str usuario@servidor:/tmp/str-nueva
 ```
 
@@ -83,7 +85,7 @@ Para comprobar, aquí y después de cada actualización:
 ```bash
 systemctl status str-api
 curl http://localhost:5080/health      # {"status":"ok"}
-cat /opt/str/VERSION                   # el commit instalado
+cat /opt/str/VERSION                   # el commit instalado: el mismo que out/str/VERSION donde se armó
 ```
 
 y abre `http://<servidor>:5080` en un navegador: el encabezado debe decir «Tiempo real: conectado».
@@ -147,6 +149,20 @@ sudo systemctl start str-backup.service      # uno a mano
   la planta (E12).
 - Para otra base o servidor: `PGHOST`, `PGUSER` y `PGPASSWORD` en `/etc/str/backup.env`.
 
+Restaurar regresa la base a la hora del respaldo. Es para un desastre (disco dañado, base corrupta), no para deshacer
+un error, porque lo que pasó después no vuelve igual:
+
+- Lo que mandó el PLC después del respaldo (lecturas, pesos y bins de salida) se pierde: el PLC no lo reenvía.
+- Con `Sizer__SubscribeOnStartup` encendida, al arrancar STR le pide al Sizer los eventos posteriores al respaldo
+  (`SizerEventRecovery`). Los `PackComplete` de ese periodo vuelven sin bin, porque sus bins se perdieron, y el
+  siguiente bin real de cada salida se liga con el pack más antiguo sin bin: trazabilidad equivocada, también en lo
+  que va al ERP.
+- El ERP ya recibió bins que STR deja de conocer.
+
+Todavía no hay una forma segura de conciliarlo («Pendiente»). Si hay que restaurar antes, arranca con
+`Sizer__SubscribeOnStartup=false` y no la enciendas sin decidir qué hacer con esos packs: al encenderla, la
+recuperación los trae igual.
+
 Para restaurar uno:
 
 ```bash
@@ -158,6 +174,8 @@ sudo systemctl start str-api
 ## 7. Pendiente
 
 - Si hace falta un servidor de respaldo y a dónde se copian los respaldos (E12).
+- Cómo restaurar un respaldo sin ligar packs con bins equivocados: qué hacer con los `PackComplete` que STR recupera
+  del Sizer, con lo que el PLC mandó después del respaldo y con lo que el ERP ya recibió (sección 6; E12).
 - Usuarios y roles para el dashboard (E3), y cifrado si alguna vez sale de la red de planta.
 - La distribución y la arquitectura del servidor (`deploy/publish.sh` arma `linux-x64` por defecto; `STR_RUNTIME`
   lo cambia).
