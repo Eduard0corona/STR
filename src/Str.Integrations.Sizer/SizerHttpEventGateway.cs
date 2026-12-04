@@ -4,8 +4,11 @@ using Str.Application.Abstractions;
 
 namespace Str.Integrations.Sizer;
 
-/// <summary>Cliente de SizerEventService (Web API JSON). La BaseAddress se configura en Program.cs.</summary>
-public sealed class SizerHttpEventGateway(HttpClient http) : ISizerEventGateway
+/// <summary>
+/// Cliente de SizerEventService (Web API JSON). La BaseAddress se configura en Program.cs. Cada llamada pasa por
+/// <see cref="SizerCallGate"/>.
+/// </summary>
+public sealed class SizerHttpEventGateway(HttpClient http, SizerCallGate gate) : ISizerEventGateway
 {
     private const string Root = "SizerEventService/api/";
 
@@ -28,24 +31,24 @@ public sealed class SizerHttpEventGateway(HttpClient http) : ISizerEventGateway
     public Task<string> GetEventsJsonAsync(string eventName, long from, long to, CancellationToken ct) =>
         GetAsync($"GetEvents?event={Uri.EscapeDataString(eventName)}&from={from}&to={to}", ct);
 
-    private async Task<string> GetAsync(string relative, CancellationToken ct)
+    private Task<string> GetAsync(string relative, CancellationToken ct) => gate.RunAsync(async c =>
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, Root + relative);
         request.Headers.Accept.ParseAdd("application/json");
-        using var response = await http.SendAsync(request, ct);
+        using var response = await http.SendAsync(request, c);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync(ct);
-    }
+        return await response.Content.ReadAsStringAsync(c);
+    }, ct);
 
-    private async Task<string> PostAsync(string method, object payload, CancellationToken ct)
+    private Task<string> PostAsync(string method, object payload, CancellationToken ct) => gate.RunAsync(async c =>
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, Root + method);
         request.Headers.Accept.ParseAdd("application/json");
         request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-        using var response = await http.SendAsync(request, ct);
+        using var response = await http.SendAsync(request, c);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync(ct);
-    }
+        return await response.Content.ReadAsStringAsync(c);
+    }, ct);
 
     private static bool AsBool(string body)
     {

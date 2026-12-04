@@ -29,7 +29,10 @@ mismo mensaje se reintentaba para siempre delante de todos los demás.
   reintento lo vuelve a llamar a los 2 s: hasta 10 escrituras y 10 lecturas en unos 20 s, y cada una bloquea la
   pantalla del operador. Eso rompe la regla de su API, nada en ciclo ni por debajo de 5 s. Mientras la bandera siga
   apagada no ocurre; antes de encenderla hay que resolver el pendiente de diseño, con una espera mínima o creciente
-  para los eventos que llaman al Sizer, o sacando `ChangeBatch` de la transacción del evento.
+  para los eventos que llaman al Sizer, o sacando `ChangeBatch` de la transacción del evento. Actualización: desde el
+  [ADR 0014](0014-llamadas-y-claves-del-sizer.md) toda llamada al Sizer espera al menos 5 s desde la anterior. Eso
+  resuelve la mitad de la regla: los reintentos siguen siendo llamadas en ciclo, hasta 10 intentos con
+  `GetCurrentBatches` y quizá `ChangeBatch` cada uno, y luego el abandono. Esa parte sigue pendiente.
 - Mientras ningún destino deduplique, un envío que el ERP aplicó pero cuya respuesta venció por timeout se reenvía y
   puede quedar dos veces en el ERP. Hoy el único adaptador escribe al log; los de SAP y Oracle tendrán que cumplir el
   requisito de arriba.

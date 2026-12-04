@@ -17,6 +17,12 @@ public sealed class SizerOptions
     public int ResubscribeMinutes { get; set; } = 10;
 
     /// <summary>
+    /// Pausa mínima entre el fin de una llamada al Sizer y el inicio de la siguiente. La API del Sizer pide no bajar de
+    /// 5 s; STR no arranca con menos (ver <see cref="SizerCallGate"/>).
+    /// </summary>
+    public int MinSecondsBetweenCalls { get; set; } = 5;
+
+    /// <summary>
     /// Nombres exactos, sin comodines: con comodines el Sizer usa otra numeración de ids
     /// y la clave de idempotencia dejaría de ser estable.
     /// </summary>

@@ -39,15 +39,13 @@ builder.Services.AddScoped<IInboxHandler, SizerInboxHandler>();
 builder.Services.AddScoped<SizerEventsQuery>();
 builder.Services.AddScoped<SizerEventIngestor>();
 builder.Services.AddScoped<SizerEventRecovery>();
-builder.Services.AddHttpClient<ISizerGateway, SizerHttpGateway>(c =>
+var sizerOptions = sizerSection.Get<SizerOptions>() ?? new SizerOptions();
+builder.Services.AddSizerClients(sizerOptions, sizerBaseAddress, TimeProvider.System);
+// Al apagar, los UnSubscribe van espaciados por la compuerta: el host tiene que esperarlos.
+builder.Services.Configure<HostOptions>(o =>
 {
-    c.BaseAddress = sizerBaseAddress;
-    c.Timeout = TimeSpan.FromSeconds(15);
-});
-builder.Services.AddHttpClient<ISizerEventGateway, SizerHttpEventGateway>(c =>
-{
-    c.BaseAddress = sizerBaseAddress;
-    c.Timeout = TimeSpan.FromSeconds(15);
+    var needed = SizerSubscriptionWorker.UnsubscribeBudget(sizerOptions) + TimeSpan.FromSeconds(5);
+    if (o.ShutdownTimeout < needed) o.ShutdownTimeout = needed;
 });
 builder.Services.AddHostedService<SizerSubscriptionWorker>();
 

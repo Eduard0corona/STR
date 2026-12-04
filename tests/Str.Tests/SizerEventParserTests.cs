@@ -124,4 +124,72 @@ public class SizerEventKeysTests
 
         Assert.NotEqual(SizerEventKeys.For(before), SizerEventKeys.For(afterRestart));
     }
+
+    // Formas vistas en la prueba del simulador (3 de diciembre de 2026): el callback trae 7 decimales y GetEvents
+    // ninguno. No se sabe si GetEvents trunca o redondea, así que se prueban las dos.
+    [Theory]
+    [InlineData("2026-12-03T12:55:45-08:00")]
+    [InlineData("2026-12-03T12:55:46-08:00")]
+    public void Batch_event_has_the_same_key_by_callback_and_by_GetEvents(string getEventsTime)
+    {
+        var guid = ("BatchGuid", "52a143c4-1baa-46b8-b77a-b51500d47802");
+        var stage = ("Stage", "Weigh bridge");
+        var callback = Event("BatchChange", 2688, "2026-12-03T12:55:45.7073429-08:00", ("BatchId", "2693"), guid, stage);
+        var recovered = Event("BatchChange", 2688, getEventsTime, ("BatchId", "2693"), guid, stage);
+
+        Assert.Equal(SizerEventKeys.For(callback), SizerEventKeys.For(recovered));
+    }
+
+    [Fact]
+    public void Batch_event_with_a_repeated_id_after_a_reset_is_another_event()
+    {
+        var before = Event("BatchStageChanged", 1, "2026-12-03T12:53:44.8989596-08:00", ("BatchGuid", "lote-a"));
+        var afterReset = Event("BatchStageChanged", 1, "2026-12-04T07:10:02.1234567-08:00", ("BatchGuid", "lote-b"));
+
+        Assert.NotEqual(SizerEventKeys.For(before), SizerEventKeys.For(afterReset));
+    }
+
+    [Fact]
+    public void Two_stages_of_the_same_batch_with_a_repeated_id_after_a_reset_are_two_events()
+    {
+        // El Sizer reinicia su numeración a mitad del lote: la etapa siguiente vuelve a salir con id 1.
+        var infeed = Event("BatchStageChanged", 1, "2026-12-03T12:53:44.8989596-08:00",
+            ("BatchGuid", "lote-a"), ("Stage", "Infeed"));
+        var weighBridge = Event("BatchStageChanged", 1, "2026-12-03T12:55:44.9135978-08:00",
+            ("BatchGuid", "lote-a"), ("Stage", "Weigh bridge"));
+
+        Assert.NotEqual(SizerEventKeys.For(infeed), SizerEventKeys.For(weighBridge));
+    }
+
+    [Fact]
+    public void The_batch_change_key_does_not_depend_on_how_the_stage_arrives()
+    {
+        // No se ha visto cómo llega Stage por GetEvents: si llegara distinto, el BatchChange no debe tener dos claves.
+        var guid = ("BatchGuid", "52a143c4-1baa-46b8-b77a-b51500d47802");
+        var callback = Event("BatchChange", 2688, "2026-12-03T12:55:45.7073429-08:00", guid, ("Stage", "Weigh bridge"));
+        var recovered = Event("BatchChange", 2688, "2026-12-03T12:55:45-08:00", guid, ("Stage", "1"));
+        var withoutStage = Event("BatchChange", 2688, "2026-12-03T12:55:45-08:00", guid);
+
+        Assert.Equal(SizerEventKeys.For(callback), SizerEventKeys.For(recovered));
+        Assert.Equal(SizerEventKeys.For(callback), SizerEventKeys.For(withoutStage));
+    }
+
+    [Fact]
+    public void A_guid_of_zeros_means_nothing_and_the_key_falls_back_to_the_time()
+    {
+        var zeros = ("BatchGuid", "00000000-0000-0000-0000-000000000000");
+        var before = Event("BatchChange", 3, "2026-11-25T10:00:00", zeros);
+        var afterRestart = Event("BatchChange", 3, "2026-11-26T08:00:00", zeros);
+
+        Assert.NotEqual(SizerEventKeys.For(before), SizerEventKeys.For(afterRestart));
+    }
+
+    [Fact]
+    public void Event_without_batch_guid_matches_when_GetEvents_truncates_the_time()
+    {
+        var callback = Event("OtroEvento", 9, "2026-12-03T13:01:57.4400000-08:00");
+        var recovered = Event("OtroEvento", 9, "2026-12-03T13:01:57-08:00");
+
+        Assert.Equal(SizerEventKeys.For(callback), SizerEventKeys.For(recovered));
+    }
 }

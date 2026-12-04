@@ -17,6 +17,13 @@ public sealed class SizerSubscriptionWorker(
 
     private bool Enabled => _options.SubscribeOnStartup && !string.IsNullOrWhiteSpace(_options.CallbackUrl);
 
+    /// <summary>
+    /// Tiempo para darse de baja de todos los eventos al apagar. Los UnSubscribe pasan por SizerCallGate, así que van
+    /// separados por la pausa mínima; se suma un margen para la petición más lenta (el cliente corta a los 15 s).
+    /// </summary>
+    public static TimeSpan UnsubscribeBudget(SizerOptions options) =>
+        TimeSpan.FromSeconds(options.MinSecondsBetweenCalls * options.Events.Distinct().Count() + 15);
+
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         if (!Enabled)
@@ -54,7 +61,8 @@ public sealed class SizerSubscriptionWorker(
 
         foreach (var name in _options.Events.Distinct())
         {
-            // Primero suscribir y luego recuperar: así no queda hueco entre ambos pasos.
+            // Primero suscribir y luego recuperar: así no queda hueco entre ambos pasos. Cada llamada espera su turno
+            // en SizerCallGate, así que con 4 eventos una sincronización tarda de 40 a 60 s.
             var subscribed = await gateway.SubscribeAsync(name, _options.CallbackUrl, ct);
             if (!subscribed) log.LogWarning("El Sizer rechazó la suscripción a {Event}", name);
 
@@ -70,7 +78,8 @@ public sealed class SizerSubscriptionWorker(
 
         try
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(UnsubscribeBudget(_options));
             await using var scope = scopes.CreateAsyncScope();
             var gateway = scope.ServiceProvider.GetRequiredService<ISizerEventGateway>();
             foreach (var name in _options.Events.Distinct())

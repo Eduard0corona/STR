@@ -6,9 +6,9 @@ namespace Str.Integrations.Sizer;
 
 /// <summary>
 /// Cliente de SizerService (Web API JSON, Sizer 14). La BaseAddress se configura en Program.cs.
-/// La API del Sizer es de un solo hilo: no llamar en ciclos.
+/// La API del Sizer es de un solo hilo: no llamar en ciclos. Cada llamada pasa por <see cref="SizerCallGate"/>.
 /// </summary>
-public sealed class SizerHttpGateway(HttpClient http) : ISizerGateway
+public sealed class SizerHttpGateway(HttpClient http, SizerCallGate gate) : ISizerGateway
 {
     private const string Root = "SizerService/api/";
 
@@ -43,13 +43,17 @@ public sealed class SizerHttpGateway(HttpClient http) : ISizerGateway
         // (variedad, productor, layout). PENDIENTE de confirmar contra la planta.
         var payload = JsonSerializer.Serialize(new { Name = batchName, AvoidLayoutChange = true });
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, Root + "ChangeBatch");
-        request.Headers.Accept.ParseAdd("application/json");
-        request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
-        using var response = await http.SendAsync(request, ct);
-        var body = await response.Content.ReadAsStringAsync(ct);
-        if (!response.IsSuccessStatusCode)
-            throw new InvalidOperationException($"ChangeBatch respondió {(int)response.StatusCode}: {body}");
+        var body = await gate.RunAsync(async c =>
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, Root + "ChangeBatch");
+            request.Headers.Accept.ParseAdd("application/json");
+            request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+            using var response = await http.SendAsync(request, c);
+            var text = await response.Content.ReadAsStringAsync(c);
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException($"ChangeBatch respondió {(int)response.StatusCode}: {text}");
+            return text;
+        }, ct);
 
         using var doc = JsonDocument.Parse(body);
         var el = doc.RootElement;
@@ -57,12 +61,12 @@ public sealed class SizerHttpGateway(HttpClient http) : ISizerGateway
         throw new InvalidOperationException($"Respuesta inesperada de ChangeBatch: {body}");
     }
 
-    private async Task<string> GetAsync(string method, CancellationToken ct)
+    private Task<string> GetAsync(string method, CancellationToken ct) => gate.RunAsync(async c =>
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, Root + method);
         request.Headers.Accept.ParseAdd("application/json");
-        using var response = await http.SendAsync(request, ct);
+        using var response = await http.SendAsync(request, c);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync(ct);
-    }
+        return await response.Content.ReadAsStringAsync(c);
+    }, ct);
 }
