@@ -52,12 +52,51 @@ sudo -u postgres createdb -O str str
 Abre el puerto 5080/tcp desde la red de planta: por ahí llegan los eventos del Sizer y entra el dashboard. Con `ufw`:
 `sudo ufw allow from <red de planta> to any port 5080 proto tcp`.
 
-## 3. Instalar o actualizar una versión
+## 3. Primera instalación
 
 ```bash
 cd /tmp/str-nueva
 
-# Respaldo antes de tocar nada (la primera vez todavía no hay nada que respaldar).
+# Crea el esquema en la base vacía. Detalle en el README, «Migraciones».
+psql -h localhost -U str -d str -v ON_ERROR_STOP=1 -f migraciones.sql
+
+sudo cp -r api web deploy VERSION /opt/str/
+sudo cp deploy/systemd/str-api.service deploy/systemd/str-backup.service deploy/systemd/str-backup.timer \
+  /etc/systemd/system/
+sudo systemctl daemon-reload
+
+# La configuración va antes de arrancar: sin /etc/str/str.env la unidad no arranca.
+sudo install -o root -g str -m 640 deploy/str.env.example /etc/str/str.env
+sudoedit /etc/str/str.env    # contraseña de la base, IP del Sizer y de STR, salidas con bin filler
+
+sudo systemctl enable --now str-api str-backup.timer
+```
+
+La lista de salidas con bin filler queda exactamente con las líneas `Traceability__BinOutletIds__N` del archivo, desde
+el 0 y sin saltar números; sin ninguna, todas las salidas cuentan como bin filler (pregunta E13).
+
+Las banderas que escriben en el Sizer vienen apagadas en la plantilla. Mientras `Sizer__SubscribeOnStartup` siga
+en `false`, STR no recibe eventos del Sizer; encenderla es una decisión aparte (CLAUDE.md, «API del Sizer»).
+
+Para comprobar, aquí y después de cada actualización:
+
+```bash
+systemctl status str-api
+curl http://localhost:5080/health      # {"status":"ok"}
+cat /opt/str/VERSION                   # el commit instalado
+```
+
+y abre `http://<servidor>:5080` en un navegador: el encabezado debe decir «Tiempo real: conectado».
+
+## 4. Actualizar una versión
+
+`/etc/str/str.env` no se toca: se queda con la configuración de la planta. Si la versión nueva agrega opciones, las
+trae `deploy/str.env.example`.
+
+```bash
+cd /tmp/str-nueva
+
+# Respaldo antes de tocar nada.
 sudo systemctl start str-backup.service
 
 # STR se detiene mientras se actualiza. El Sizer guarda los eventos que no pudo entregar y STR recupera lo que falte
@@ -75,31 +114,9 @@ sudo systemctl daemon-reload
 sudo systemctl start str-api
 ```
 
-La primera vez, antes de arrancar, crea la configuración y habilita los servicios:
+Luego comprueba como en la primera instalación.
 
-```bash
-sudo install -o root -g str -m 640 deploy/str.env.example /etc/str/str.env
-sudoedit /etc/str/str.env    # contraseña de la base, IP del Sizer y de STR, salidas con bin filler
-sudo systemctl enable --now str-api str-backup.timer
-```
-
-La lista de salidas con bin filler queda exactamente con las líneas `Traceability__BinOutletIds__N` del archivo, desde
-el 0 y sin saltar números; sin ninguna, todas las salidas cuentan como bin filler (pregunta E13).
-
-Las banderas que escriben en el Sizer vienen apagadas en la plantilla. Mientras `Sizer__SubscribeOnStartup` siga
-en `false`, STR no recibe eventos del Sizer; encenderla es una decisión aparte (CLAUDE.md, «API del Sizer»).
-
-Para comprobar:
-
-```bash
-systemctl status str-api
-curl http://localhost:5080/health      # {"status":"ok"}
-cat /opt/str/VERSION                   # el commit instalado
-```
-
-y abre `http://<servidor>:5080` en un navegador: el encabezado debe decir «Tiempo real: conectado».
-
-## 4. Operación
+## 5. Operación
 
 - **Logs:** van a journald, cada línea con su nivel. `journalctl -u str-api -f` para seguirlos,
   `journalctl -u str-api -p warning --since today` para ver solo avisos y errores. Cuánto se guarda lo define
@@ -112,7 +129,7 @@ y abre `http://<servidor>:5080` en un navegador: el encabezado debe decir «Tiem
   pausa × eventos + 20 s: pasando de 25 s con 4 eventos, sube `TimeoutStopSec` en la unidad, o systemd la detiene a
   mitad de la baja y STR queda suscrito en el Sizer.
 
-## 5. Respaldos
+## 6. Respaldos
 
 `str-backup.timer` respalda la base todos los días a las 02:30 (o al encender, si el servidor estaba apagado) en
 `/var/backups/str`, con `pg_dump` en formato custom, y borra los respaldos de más de 30 días.
@@ -138,7 +155,7 @@ sudo -u postgres pg_restore --clean --if-exists -d str /var/backups/str/str-AAAA
 sudo systemctl start str-api
 ```
 
-## 6. Pendiente
+## 7. Pendiente
 
 - Si hace falta un servidor de respaldo y a dónde se copian los respaldos (E12).
 - Usuarios y roles para el dashboard (E3), y cifrado si alguna vez sale de la red de planta.
