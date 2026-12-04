@@ -147,8 +147,9 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
 - En planta corre como servicio de systemd; la API autocontenida sirve también el dashboard (`Web:Root`) y la base se
   respalda a diario con `pg_dump` (`deploy/`, `docs/despliegue.md`, ADR 0015). Probado en un contenedor, no en el
   servidor de planta.
-- Antes de salir a producción hay que quitar el panel «Simulador de la línea»: en planta lo que manda entra a la base
-  real. Antes hace falta otra forma de registrar lotes (E1, E8). Detalle en `docs/despliegue.md`, «Pendiente».
+- Antes de salir a producción hay que quitar el panel «Simulador de la línea». En planta lo que manda se liga con los
+  packs, bins y pesos reales, así que no se usa en cuanto pase fruta. Antes de quitarlo hace falta otra forma de
+  registrar lotes (E1, E8). Detalle en `docs/despliegue.md`, «Pendiente».
 - Defecto conocido, sin corregir: el peso de entrada no se liga a su propia lectura. Va a la lectura validada o
   liberada más antigua sin peso de la estación, y se salta las que están en revisión. Con el bin A en revisión:
   si ya se leyó un bin válido B, el peso de A cae en B, y el de B cae en A si ya se liberó o se descarta. Si no,

@@ -162,7 +162,14 @@ sudo systemctl start str-api
 - La distribución y la arquitectura del servidor (`deploy/publish.sh` arma `linux-x64` por defecto; `STR_RUNTIME`
   lo cambia).
 - **Quitar el panel «Simulador de la línea» antes de salir a producción.** Se deja mientras se configura la planta
-  (decisión del 4 de diciembre de 2026), pero en planta lo que manda entra a la base real. Su paso 3 no funciona
-  fuera de desarrollo, porque `/api/sim/pack-complete` solo existe en `Development`. Antes de quitarlo hace falta
-  otra forma de registrar lotes: hoy es la única desde el dashboard, y cuál depende de E1 y E8. Está en
-  `web/src/Simulator.tsx`, se usa en `App.tsx` y lo describe el README («Simular el flujo»).
+  (decisión del 4 de diciembre de 2026), pero **no se usa en cuanto pase fruta real por la línea**. Lo que manda
+  entra a la base real y se liga con los datos reales, y sin usuarios (E3) cualquiera en la red de planta puede
+  usarlo:
+  - El paso 4 se lleva el pack real más antiguo sin bin de esa salida. Desde ahí, cada bin real de la salida queda
+    con el pack del anterior, también en lo que va al ERP.
+  - Si la estación real de recepción se llama igual (`recepcion`), los pasos 1 y 2 se cruzan con las lecturas y los
+    pesos reales: un peso real cae en la lectura simulada, o el simulado en una real.
+  - El paso 3 no funciona fuera de desarrollo, porque `/api/sim/pack-complete` solo existe en `Development`.
+
+  Antes de quitarlo hace falta otra forma de registrar lotes: hoy es la única desde el dashboard, y cuál depende de
+  E1 y E8. Está en `web/src/Simulator.tsx`, se usa en `App.tsx` y lo describe el README («Simular el flujo»).

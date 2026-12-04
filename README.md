@@ -204,5 +204,6 @@ Está en [`docs/`](docs/README.md): arquitectura, flujo, glosario, decisiones y 
 6. Liberar un bin de un lote cerrado lo reabre y, con `Traceability:ActivateBatchesInSizer` encendida, lo vuelve a
    activar en el Sizer con `ChangeBatch`, que cambia de lote en toda la máquina: el lote que corría queda cerrado y su
    fruta se atribuye al viejo. Hay que decidir qué debe pasar antes de encender la bandera (preguntas E2 y E8).
-7. Quitar el panel «Simulador de la línea» antes de salir a producción: en planta lo que manda entra a la base real.
-   Antes hace falta otra forma de registrar lotes (E1 y E8). Detalle en `docs/despliegue.md`, «Pendiente».
+7. Quitar el panel «Simulador de la línea» antes de salir a producción. En planta lo que manda se liga con los packs,
+   bins y pesos reales, así que no se usa en cuanto pase fruta. Antes de quitarlo hace falta otra forma de registrar
+   lotes (E1 y E8). Detalle en `docs/despliegue.md`, «Pendiente».

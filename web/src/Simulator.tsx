@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { registerLot, sendPlcEvent, simulatePack, type PlcEventBody } from "./api";
 
-// PENDIENTE: quitar este panel antes de salir a producción. En planta lo que manda entra a la base real, y hoy es la
-// única forma de registrar lotes desde el dashboard (docs/despliegue.md, «Pendiente»).
+// PENDIENTE: quitar este panel antes de salir a producción. En planta lo que manda se liga con los packs, bins y pesos
+// reales, así que no se usa en cuanto pase fruta. Hoy es además la única forma de registrar lotes desde el dashboard
+// (docs/despliegue.md, «Pendiente»).
 
 type Props = { onDone: () => void };
 
