@@ -153,12 +153,25 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
   los lotes en el Sizer y de qué pasa con la línea si STR cae, preguntas abiertas con el encargado.
 - Límite conocido: si el Sizer reinicia su numeración mientras STR está caído y la numeración nueva alcanza o rebasa
   el último id que STR recibió, la recuperación no ve los eventos de la numeración nueva hasta ese id. Detectarlo
-  depende de T2 (`docs/integraciones/sizer.md`).
+  depende de T2 (`docs/integraciones/sizer.md`): la prueba del simulador indica que `GetEvents` incluye sus extremos,
+  pero falta confirmarlo con una llamada directa.
+- Defecto conocido, sin corregir: `GetEvents` devuelve `EventTime` sin fracción de segundo y el callback con 7
+  decimales, así que la clave `{EventName}:{Id}:{EventTime}` cambia según la vía. Al volver de una caída, el Sizer
+  reenvía los callbacks pendientes (se vio con `PackComplete`) y la recuperación los vuelve a pedir: cada
+  `BatchChange` de la caída se procesaría dos veces. Con `ActivateBatchesInSizer` apagada no tiene efecto; encendida, el repetido cierra los demás lotes
+  activos. `PackComplete` no se afecta (su clave es `BatchGuid:PackId`).
+- Defecto conocido, sin corregir: `SizerSubscriptionWorker` llama al Sizer sin espera entre llamadas. Al arrancar y
+  cada 10 minutos manda `Subscribe`, `GetLastEventId` y, si hace falta, `GetEvents` por cada evento, todo en menos de
+  un segundo, y al apagar 4 `UnSubscribe` seguidos. Rompe la regla de 5 segundos de la API del Sizer.
 - Pendiente, sin corregir: liberar un bin de un lote cerrado lo reabre y, con `ActivateBatchesInSizer` encendida, lo
   vuelve a activar en el Sizer, que cambia de lote en toda la máquina y desplaza al lote que corría. Hay que decidirlo
   antes de encender la bandera (E2, E8).
 - La documentación vive en `docs/`; empieza por `docs/README.md`.
-- No se ha confirmado el cuerpo real del callback del Sizer ni que `ChangeBatch` acepte solo el nombre.
+- Probado con el simulador del Sizer el 3 de diciembre de 2026 (`docs/pruebas/2026-12-03-simulador-sizer/`): el
+  callback llega en el formato que espera el parser, y `ChangeBatch` acepta solo el nombre. En la recuperación y en la
+  re-suscripción no se perdió ni se repitió ningún `PackComplete`; no hubo eventos de lote en esas ventanas, y para
+  ellos aplica el defecto de la clave con `EventTime`. Falta probar con fruta en los bin fillers, la activación desde
+  STR con la bandera encendida y el Sizer real.
 
 ## Cómo trabajar aquí
 

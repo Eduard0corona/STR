@@ -47,10 +47,9 @@ Las respuestas se copian textuales, con fecha y quién respondió. No resolver p
 
 | # | Pregunta |
 |---|---|
-| T1 | Cuerpo exacto del POST que el Sizer manda a `callbackUri`. |
-| T2 | Si `from` y `to` de `GetEvents` son inclusivos. |
-| T3 | Si repetir `Subscribe` con la misma URL duplica las entregas. |
-| T4 | Si `ChangeBatch` acepta un lote con solo el nombre. |
+| T2 | Si `from` y `to` de `GetEvents` son inclusivos. La prueba del 3 de diciembre indica que sí, pero por inferencia: falta una llamada directa. |
+
+T1, T3 y T4 se respondieron con el simulador (abajo, «3 de diciembre de 2026»).
 
 ## Respondidas
 
@@ -85,6 +84,17 @@ Es una aplicación que se va a utilizar en la segunda etapa del proyecto. Sirve 
 - STR es backend con integraciones, dashboard de monitoreo y consultas de trazabilidad.
   .NET con PostgreSQL sobre Linux en planta. Una planta, varias configuraciones. Entrega el 15 de marzo.
 - El frontend es React con SignalR.
+
+### 3 de diciembre de 2026 — Prueba con el simulador del Sizer
+
+Resumen propio de lo que se vio; detalle y payloads en
+[pruebas/2026-12-03-simulador-sizer](pruebas/2026-12-03-simulador-sizer/README.md).
+
+- **T1.** Cada evento llega como `{Id, EventName, EventTime, EventArgs}`, con `EventArgs` como mapa de textos. A veces
+  vienen varios eventos en un solo POST. El parser de STR los reconoció todos: ninguna fila `unparsed`.
+- **T3.** Volver a suscribirse con el mismo `callbackUri` no duplicó las entregas. Solo se vio con `PackComplete`.
+- **T4.** `ChangeBatch` con solo `Name` y `AvoidLayoutChange = true` fue aceptado y respondió el id del lote nuevo.
+  El `BatchChange` siguiente trajo ese mismo id.
 
 ## Lo que la API del Sizer sí respondió
 

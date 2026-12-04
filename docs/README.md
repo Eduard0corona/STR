@@ -9,6 +9,7 @@
 | [integraciones/sizer.md](integraciones/sizer.md) | Endpoints de la API del Sizer y cuáles usa STR. |
 | [integraciones/plc.md](integraciones/plc.md) | Contrato provisional del PLC. |
 | [decisiones/](decisiones/) | Una decisión de diseño por archivo (ADR). |
+| [pruebas/](pruebas/) | Resultados de las pruebas en planta, con sus capturas. |
 | [prompts-claude-code.md](prompts-claude-code.md) | Prompts para continuar el trabajo con Claude Code. |
 | [revision-automatica.md](revision-automatica.md) | Revisión automática de los pull requests con Claude. |
 
