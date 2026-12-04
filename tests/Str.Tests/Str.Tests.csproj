@@ -9,6 +9,7 @@
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Testcontainers.PostgreSql" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
@@ -19,5 +20,6 @@
     <ProjectReference Include="..\..\src\Str.Infrastructure\Str.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Str.Integrations.Sizer\Str.Integrations.Sizer.csproj" />
     <ProjectReference Include="..\..\src\Str.Integrations.Plc\Str.Integrations.Plc.csproj" />
+    <ProjectReference Include="..\..\src\Str.Api\Str.Api.csproj" />
   </ItemGroup>
 </Project>

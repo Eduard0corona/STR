@@ -76,4 +76,7 @@ Detalle en [ADR 0010](decisiones/0010-reintentos-y-fallas.md).
 - Las migraciones de la base se aplican antes de desplegar cada versión, y si falta alguna, la API no arranca
   ([README, «Migraciones»](../README.md#migraciones), [ADR 0009](decisiones/0009-migraciones-antes-de-desplegar.md)).
 
-Pendiente de definir: usuarios y roles, respaldo si STR cae, y si el dashboard lo sirve la misma API.
+- En planta, STR corre como servicio de systemd y la misma API sirve el dashboard compilado; la base se respalda a
+  diario ([despliegue.md](despliegue.md), [ADR 0015](decisiones/0015-despliegue-en-planta.md)).
+
+Pendiente de definir: usuarios y roles, y qué pasa si STR cae (si hace falta un servidor de respaldo).

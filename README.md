@@ -68,7 +68,7 @@ o rechaza las credenciales), arranca igual y deja la causa en el log.
    ```
 4. Comprueba la última migración aplicada:
    `SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY 1 DESC LIMIT 1;`
-5. Despliega la API.
+5. Despliega la API ([docs/despliegue.md](docs/despliegue.md)).
 
 Si en el equipo de planta no hay `psql`, usa un bundle: un ejecutable autocontenido que no necesita .NET instalado.
 
@@ -116,7 +116,7 @@ En `src/Str.Api/appsettings.json`:
 | `Sizer:CallbackUrl` | URL de STR vista desde esa PC | A dónde manda los eventos el Sizer. |
 | `Sizer:SubscribeOnStartup` | `true` | STR se suscribe a los eventos al arrancar. |
 | `Traceability:ActivateBatchesInSizer` | `true` | Al validar el primer bin, STR hace `ChangeBatch` en el Sizer. |
-| `Traceability:BinOutletIds` | `[1, 2, 3]` | Salidas que llenan bins. Vacío = todas. |
+| `Traceability:BinOutletIds` | `[1, 2, 3]` | Salidas que llenan bins. Viene vacía, y vacía cuentan todas. |
 | `Sizer:MinSecondsBetweenCalls` | `5` | Pausa mínima entre llamadas al Sizer. Se puede alargar; con menos de 5, STR no arranca. |
 
 `Sizer:SubscribeOnStartup` y `Traceability:ActivateBatchesInSizer` escriben en el Sizer. Vienen apagadas: enciéndelas
@@ -204,3 +204,6 @@ Está en [`docs/`](docs/README.md): arquitectura, flujo, glosario, decisiones y 
 6. Liberar un bin de un lote cerrado lo reabre y, con `Traceability:ActivateBatchesInSizer` encendida, lo vuelve a
    activar en el Sizer con `ChangeBatch`, que cambia de lote en toda la máquina: el lote que corría queda cerrado y su
    fruta se atribuye al viejo. Hay que decidir qué debe pasar antes de encender la bandera (preguntas E2 y E8).
+7. Quitar el panel «Simulador de la línea» antes de salir a producción. En planta lo que manda se liga con los packs,
+   bins y pesos reales, así que no se usa en cuanto pase fruta. Antes de quitarlo hace falta otra forma de registrar
+   lotes (E1 y E8). Detalle en `docs/despliegue.md`, «Pendiente».
