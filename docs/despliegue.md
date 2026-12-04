@@ -85,6 +85,7 @@ Para comprobar, aquí y después de cada actualización:
 ```bash
 systemctl status str-api
 curl http://localhost:5080/health      # {"status":"ok"}
+curl -f -o /dev/null http://localhost:5080/api/overview && echo "base: ok"   # /health no consulta la base
 cat /opt/str/VERSION                   # el commit instalado: el mismo que out/str/VERSION donde se armó
 ```
 
@@ -124,8 +125,11 @@ Luego comprueba como en la primera instalación.
   `journalctl -u str-api -p warning --since today` para ver solo avisos y errores. Cuánto se guarda lo define
   journald (`SystemMaxUse` en `/etc/systemd/journald.conf`).
 - **Si no arranca:** `journalctl -u str-api -n 50`. Las causas más probables son una migración que falta (la API
-  dice cuál), `Web__Root` sin el dashboard (lo dice) o la contraseña de la base. Tras 5 fallos en 5 minutos systemd
-  deja de intentarlo: corrige la causa y corre `sudo systemctl reset-failed str-api && sudo systemctl start str-api`.
+  dice cuál) o `Web__Root` sin el dashboard (lo dice). Tras 5 fallos en 5 minutos systemd deja de intentarlo:
+  corrige la causa y corre `sudo systemctl reset-failed str-api && sudo systemctl start str-api`.
+- **Si arranca pero no guarda nada:** una contraseña equivocada o la base caída no impiden arrancar. La API deja el
+  aviso «No se pudo consultar la base» en el log y lo que llegue no se puede guardar. `/health` no lo nota, porque
+  no consulta la base; `/api/overview` responde 500.
 - **Detener:** `sudo systemctl stop str-api`. Si está suscrito al Sizer, tarda hasta unos 40 s porque se da de baja
   con 5 s entre llamadas (ADR 0014); systemd le da 120. Si alargas `Sizer__MinSecondsBetweenCalls`, la API se da
   pausa × eventos + 20 s: pasando de 25 s con 4 eventos, sube `TimeoutStopSec` en la unidad, o systemd la detiene a
