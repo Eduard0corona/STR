@@ -3,6 +3,14 @@ namespace Str.Application.Abstractions;
 public sealed record InboxItem(
     long Id, string Source, string MessageKey, string EventType, string Payload, DateTimeOffset ReceivedAt);
 
+/// <summary>En qué va un mensaje del inbox. Abandoned: agotó sus intentos y quedó fuera de la cola.</summary>
+public enum InboxState { Pending, Retrying, Abandoned, Processed }
+
+/// <summary>Un mensaje del inbox tal como se guardó, para mostrarlo. Sequence es el consecutivo del origen.</summary>
+public sealed record InboxEntry(
+    long Id, string EventType, long? Sequence, DateTimeOffset ReceivedAt, DateTimeOffset? ProcessedAt, int Attempts,
+    string? LastError, InboxState State, string Payload);
+
 public interface IInbox
 {
     /// <summary>
@@ -17,6 +25,9 @@ public interface IInbox
     /// Es el último recibido y no el mayor: si el origen reinicia su numeración, el mayor se queda en el id viejo.
     /// </summary>
     Task<long?> GetLastSequenceAsync(string source, string eventType, CancellationToken ct);
+
+    /// <summary>Los últimos mensajes de un origen, del más reciente al más viejo. Solo lectura.</summary>
+    Task<IReadOnlyList<InboxEntry>> LatestAsync(string source, string? eventType, int limit, CancellationToken ct);
 }
 
 /// <summary>Procesa los mensajes de un origen. Corre dentro de la misma transacción que marca el mensaje como procesado.</summary>

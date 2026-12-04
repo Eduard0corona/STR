@@ -38,6 +38,7 @@ builder.Services.AddScoped<TraceabilityService>();
 builder.Services.AddScoped<IInboxHandler, SizerInboxHandler>();
 builder.Services.AddScoped<SizerEventIngestor>();
 builder.Services.AddScoped<SizerEventRecovery>();
+builder.Services.AddScoped<SizerEventsQuery>();
 builder.Services.AddHttpClient<ISizerGateway, SizerHttpGateway>(c =>
 {
     c.BaseAddress = sizerBaseAddress;

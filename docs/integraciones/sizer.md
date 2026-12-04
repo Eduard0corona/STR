@@ -143,6 +143,9 @@ revisarlo sin perderlo.
 | Activar un lote | `GetCurrentBatches`, `ChangeBatch` | Al validar o liberar el primer bin de un lote pendiente, y al liberar un bin de un lote cerrado, que lo reabre | `Traceability:ActivateBatchesInSizer` |
 | Diagnóstico manual | `GetStagedBatches`, `GetOutlets` | Solo cuando alguien llama a `/api/sizer/...` | — |
 
+El panel «Eventos del Sizer» del dashboard (`GET /api/sizer-events`) no está en la tabla porque no llama al Sizer: lee
+los eventos que ya están en el inbox y, para cada `PackComplete`, busca en la base si quedó como pack.
+
 Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salvo por el diagnóstico manual.
 
 - **Suscripción** (`SizerSubscriptionWorker`, con la recuperación en `SizerEventRecovery`): se suscribe a cada evento
