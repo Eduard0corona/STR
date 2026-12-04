@@ -66,10 +66,14 @@ public sealed class SizerEventsQuery(IInbox inbox, IStrDbContext db, Traceabilit
 
     private async Task<HashSet<(string, long)>> RegisteredAsync(IEnumerable<PackCompleted> packs, CancellationToken ct)
     {
-        var ids = packs.Select(p => p.PackId).Distinct().ToList();
-        if (ids.Count == 0) return [];
+        var list = packs.ToList();
+        if (list.Count == 0) return [];
+        var guids = list.Select(p => p.BatchGuid).Distinct().ToList();
+        var ids = list.Select(p => p.PackId).Distinct().ToList();
+        // Por GUID y PackId, para que use el índice único (sizer_batch_guid, sizer_pack_id). El par exacto se compara
+        // después: un PackId reiniciado en otro lote no es el mismo pack.
         var found = await db.Packs.AsNoTracking()
-            .Where(p => ids.Contains(p.SizerPackId))
+            .Where(p => guids.Contains(p.SizerBatchGuid) && ids.Contains(p.SizerPackId))
             .Select(p => new { p.SizerBatchGuid, p.SizerPackId })
             .ToListAsync(ct);
         return found.Select(p => (p.SizerBatchGuid, p.SizerPackId)).ToHashSet();

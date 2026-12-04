@@ -147,7 +147,7 @@ export default function App() {
         </section>
       </div>
 
-      {/* Cada refresco del resumen (por SignalR) vuelve a pedir los eventos. */}
+      {/* Se refresca con cada aviso de SignalR y, por su cuenta, cada 5 s (ver SizerEvents). */}
       <SizerEvents refreshKey={data} />
 
       <section className="panel">

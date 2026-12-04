@@ -32,6 +32,10 @@ public sealed class SizerEventsQueryTests(PostgresFixture pg) : IAsyncLifetime
 
     private const string Garbage = "esto no es un evento del Sizer";
 
+    // Mismo PackId que PackTwoLots, de otro lote: el Sizer reinició su numeración de packs.
+    private const string PackSameIdOtherBatch =
+        """{"Id":900,"EventName":"PackComplete","EventTime":"2026-12-04T08:00:00.1000000-08:00","EventArgs":{"PackId":"2656436","BatchId":"2700","OutletId":"4","PackCount":"50","PackWeightDecigrams":"70000","OutletName":"PTL1","BatchGuid":"11111111-2222-3333-4444-555555555555","BatchName":"L-OTRO","ProductName":"Desecho","BatchIds":"2700","BatchNames":"L-OTRO","FruitCounts":"50","FruitWeightsDecigrams":"70000"}}""";
+
     public Task InitializeAsync() => pg.ResetAsync();
 
     public Task DisposeAsync() => Task.CompletedTask;
@@ -58,10 +62,10 @@ public sealed class SizerEventsQueryTests(PostgresFixture pg) : IAsyncLifetime
         await db.SaveChangesAsync(Ct);
     }
 
-    private async Task<IReadOnlyList<SizerEventView>> Latest(string? type = null, int limit = 50)
+    private async Task<IReadOnlyList<SizerEventView>> Latest(string? type = null, int limit = 50, TraceabilityOptions? options = null)
     {
         await using var db = pg.CreateContext();
-        return await new SizerEventsQuery(new EfInbox(db), db, Options).LatestAsync(type, limit, Ct);
+        return await new SizerEventsQuery(new EfInbox(db), db, options ?? Options).LatestAsync(type, limit, Ct);
     }
 
     [Fact]
@@ -116,6 +120,34 @@ public sealed class SizerEventsQueryTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(InboxState.Processed, states[2689]);
         Assert.Equal(InboxState.Retrying, states[2]);
         Assert.Equal(InboxState.Pending, states[1]);
+    }
+
+    [Fact]
+    public async Task A_processed_pack_of_a_bin_outlet_that_did_not_become_a_pack_is_flagged()
+    {
+        // Trazabilidad perdida: se procesó, su salida llena bins y no quedó en packs. No debe verse como ignorado.
+        await Ingest(PackPending, PackSpill);
+        await Sql("UPDATE inbox_messages SET processed_at = now()");
+
+        var events = await Latest();
+        var allOutlets = await Latest(options: new TraceabilityOptions());
+
+        Assert.Equal(PackOutcome.NotRegistered, events.Single(e => e.SizerEventId == 2).Pack!.Outcome);
+        Assert.Equal(PackOutcome.OutletWithoutBin, events.Single(e => e.SizerEventId == 1).Pack!.Outcome);
+        // Sin BinOutletIds cuentan todas las salidas, así que SPIL tampoco se ignora.
+        Assert.Equal(PackOutcome.NotRegistered, allOutlets.Single(e => e.SizerEventId == 1).Pack!.Outcome);
+    }
+
+    [Fact]
+    public async Task A_repeated_pack_id_from_another_batch_is_not_taken_as_registered()
+    {
+        await Ingest(PackTwoLots, PackSameIdOtherBatch);
+        await Process(PackTwoLots);
+
+        var events = await Latest();
+
+        Assert.Equal(PackOutcome.Registered, events.Single(e => e.SizerEventId == 776).Pack!.Outcome);
+        Assert.Equal(PackOutcome.NotProcessedYet, events.Single(e => e.SizerEventId == 900).Pack!.Outcome);
     }
 
     [Fact]

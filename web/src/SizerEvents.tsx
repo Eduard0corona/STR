@@ -25,6 +25,11 @@ const OUTCOME: Record<PackOutcome, { label: string; cls: string }> = {
 };
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString();
+
+// Los avisos de SignalR solo salen cuando un evento se procesa bien: un evento que entra a la cola, falla o se
+// abandona no avisa. Por eso el panel también se refresca solo, mientras la pestaña está a la vista. Lee STR, no el
+// Sizer.
+const POLL_MS = 5000;
 const kg = (n: number) => `${n.toFixed(3)} kg`;
 
 function pretty(payload: string) {
@@ -71,8 +76,16 @@ export default function SizerEvents({ refreshKey }: { refreshKey: unknown }) {
   const [type, setType] = useState("");
   const [events, setEvents] = useState<SizerEventView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
   // Solo cuenta la respuesta de la consulta más reciente.
   const latest = useRef(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") setTick((t) => t + 1);
+    }, POLL_MS);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const id = ++latest.current;
@@ -85,7 +98,7 @@ export default function SizerEvents({ refreshKey }: { refreshKey: unknown }) {
       .catch((e: unknown) => {
         if (id === latest.current) setError(e instanceof Error ? e.message : "No se pudo consultar STR");
       });
-  }, [type, refreshKey]);
+  }, [type, refreshKey, tick]);
 
   return (
     <section className="panel sizer-events">
@@ -96,7 +109,7 @@ export default function SizerEvents({ refreshKey }: { refreshKey: unknown }) {
             <option key={t.value} value={t.value}>{t.label}</option>
           ))}
         </select>
-        <small>Los últimos 50, tal como llegaron. Se leen de STR, no del Sizer.</small>
+        <small>Los últimos 50, tal como llegaron. Se actualiza cada 5 s; se lee de STR, no del Sizer.</small>
       </div>
 
       {error && <p className="msg bad">{error}</p>}
