@@ -46,6 +46,9 @@ function ReviewCard({ bin, onDone }: { bin: PendingBin; onDone: () => void }) {
     } catch (e) {
       // Antes el error solo iba a la consola y el operador no sabía que el bin seguía en revisión.
       setError(e instanceof Error ? e.message : "No se pudo guardar. Intenta de nuevo.");
+      // El error puede ser que otra pantalla ya lo atendió: con el overview nuevo, si el bin sigue en revisión la
+      // tarjeta se queda con su mensaje, y si no, desaparece.
+      onDone();
     } finally {
       setBusy(null);
     }
