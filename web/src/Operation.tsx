@@ -21,15 +21,27 @@ function TraceLink({ kind, code, openTrace }: { kind: TraceKind; code: string; o
   );
 }
 
-function ReviewCard({ bin, onDone }: { bin: PendingBin; onDone: () => void }) {
-  const [busy, setBusy] = useState<"release" | "reject" | null>(null);
-  const [error, setError] = useState<string | null>(null);
+type Action = "release" | "reject";
 
-  async function act(kind: "release" | "reject", action: (id: number) => Promise<string>) {
+const DONE: Record<Action, { label: string; cls: string }> = {
+  release: { label: "Liberado", cls: "ok" },
+  reject: { label: "Rechazado", cls: "bad" },
+};
+
+function ReviewCard({ bin, onDone }: { bin: PendingBin; onDone: () => void }) {
+  const [busy, setBusy] = useState<Action | null>(null);
+  const [done, setDone] = useState<Action | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const locked = busy !== null || done !== null;
+
+  async function act(kind: Action, action: (id: number) => Promise<string>) {
     setBusy(kind);
     setError(null);
     try {
       await action(bin.id);
+      // La tarjeta sigue en pantalla hasta que llega el overview nuevo, que puede tardar o fallar. Queda bloqueada y
+      // dice qué se guardó: un segundo toque mostraría en rojo un error de algo que sí quedó.
+      setDone(kind);
       onDone();
     } catch (e) {
       // Antes el error solo iba a la consola y el operador no sabía que el bin seguía en revisión.
@@ -42,7 +54,7 @@ function ReviewCard({ bin, onDone }: { bin: PendingBin; onDone: () => void }) {
   return (
     <article className="review-card" aria-label={`Bin en revisión ${bin.lotCode}`}>
       <div className="review-head">
-        <span className="pill warn">{BIN_LABEL[bin.status]}</span>
+        {done ? <span className={`pill ${DONE[done].cls}`}>{DONE[done].label}</span> : <span className="pill warn">{BIN_LABEL[bin.status]}</span>}
         <small>
           {bin.station} · {when(bin.readAt)}
         </small>
@@ -52,13 +64,18 @@ function ReviewCard({ bin, onDone }: { bin: PendingBin; onDone: () => void }) {
         {bin.reviewReason ?? "Sin motivo registrado"} · {kg(bin.netWeightKg)}
       </p>
       <div className="review-actions">
-        <button disabled={busy !== null} onClick={() => void act("release", releaseBin)}>
+        <button disabled={locked} onClick={() => void act("release", releaseBin)}>
           {busy === "release" ? "Liberando…" : "Liberar"}
         </button>
-        <button className="secondary" disabled={busy !== null} onClick={() => void act("reject", rejectBin)}>
+        <button className="secondary" disabled={locked} onClick={() => void act("reject", rejectBin)}>
           {busy === "reject" ? "Rechazando…" : "Rechazar"}
         </button>
       </div>
+      {done && (
+        <p className="msg ok" role="status">
+          Guardado. Se quita de la lista en cuanto se actualice.
+        </p>
+      )}
       {error && (
         <p className="msg bad" role="alert">
           {error}
