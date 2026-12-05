@@ -172,8 +172,8 @@ Respuesta: `{ "accepted": true, "duplicate": false }`.
 
 - `POST /integrations/plc/events`, `POST /integrations/sizer/events` — entradas de equipos; guardan en inbox.
 - `POST /api/lots`, `POST /api/inbound-bins/{id}/release`, `POST /api/inbound-bins/{id}/reject` — operador.
-- `GET /api/overview` — estado para el dashboard: lo reciente, todos los bins en revisión y el estado del envío al ERP de
-  cada bin de salida.
+- `GET /api/overview` — estado para el dashboard: lo reciente, los lotes activos, los bins en revisión (del más viejo
+  al más nuevo, hasta 100, con el total) y el estado del envío al ERP de cada bin de salida.
 - `GET /api/trace/outbound-bin?code=`, `GET /api/trace/lot?code=` — trazabilidad de un bin de salida o de un lote.
 - `GET /api/sizer-events?type=&limit=` — los últimos eventos del Sizer tal como llegaron, con lo que STR hizo con cada
   uno. Lee el inbox; no llama al Sizer.

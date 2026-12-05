@@ -143,8 +143,9 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
 - El dashboard consulta la trazabilidad por bin de salida o por lote (ADR 0013). Es por lote, no por bin de entrada:
   la fruta se mezcla en la línea.
 - El dashboard tiene cuatro vistas, con la vista en el hash (`#/operacion`, `#/trazabilidad`, `#/tecnico`,
-  `#/simulador`); funciona en monitor, pantalla táctil y teléfono. Operación muestra todos los bins en revisión, no
-  solo los recientes, con Liberar y Rechazar; si esa pantalla queda en STR o en el panel de Rochin sigue abierto (E2).
+  `#/simulador`); funciona en monitor, pantalla táctil y teléfono. Operación muestra los bins en revisión del más viejo
+  al más nuevo, hasta 100 y con el total, no solo los de las lecturas recientes, con Liberar y Rechazar; si esa
+  pantalla queda en STR o en el panel de Rochin sigue abierto (E2).
 - El panel «Eventos del Sizer», en la vista Técnico, muestra lo que mandó el Sizer, tal como llegó, y qué hizo STR con
   cada evento. Lee el inbox (`GET /api/sizer-events`), no llama al Sizer, y solo consulta mientras su vista está abierta.
 - En planta corre como servicio de systemd; la API autocontenida sirve también el dashboard (`Web:Root`) y la base se
