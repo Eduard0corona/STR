@@ -92,7 +92,7 @@ public static class Endpoints
 
     private static void MapQueries(WebApplication app)
     {
-        app.MapGet("/api/overview", async (StrDbContext db, CancellationToken ct) =>
+        app.MapGet("/api/overview", async (StrDbContext db, TraceabilityQueries queries, CancellationToken ct) =>
         {
             var lots = await db.Lots.AsNoTracking()
                 .OrderByDescending(l => l.Id).Take(20)
@@ -114,10 +114,9 @@ public static class Endpoints
                 })
                 .ToListAsync(ct);
 
-            var outboundBins = await db.OutboundBins.AsNoTracking()
-                .OrderByDescending(b => b.Id).Take(30)
-                .Select(b => new { b.Id, b.BinCode, b.OutletId, b.NetWeightKg, b.ReadAt, b.PackId, b.ErpQueuedAt })
-                .ToListAsync(ct);
+            var outboundBins = await queries.RecentOutboundBinsAsync(30, ct);
+            var pendingReview = await queries.PendingReviewAsync(100, ct);
+            var activeLots = await queries.ActiveLotsAsync(ct);
 
             var outbox = await db.Outbox.AsNoTracking()
                 .OrderByDescending(m => m.Id).Take(20)
@@ -131,7 +130,7 @@ public static class Endpoints
                 .Select(m => new { m.Id, m.Source, m.EventType, m.Attempts, m.LastError })
                 .ToListAsync(ct);
 
-            return Results.Ok(new { lots, inboundBins, packs, outboundBins, outbox, inboxPending, inboxFailed });
+            return Results.Ok(new { lots, activeLots, inboundBins, pendingReview, packs, outboundBins, outbox, inboxPending, inboxFailed });
         });
 
         // Trazabilidad. El código va en la query string y no en la ruta: un código de lote podría traer «/».

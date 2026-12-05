@@ -220,6 +220,100 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
         Assert.Equal((150, 30m), (Assert.Single(trace!.Packs).FruitCountFromLot, trace.Packs[0].WeightKgFromLot));
     }
 
+    // ---------- Para el dashboard ----------
+
+    [Fact]
+    public async Task Recent_outbound_bins_come_newest_first_with_the_same_erp_state_as_the_bin_query()
+    {
+        await Pack(900, 1, (7, "L-001", 10, 2m));
+        await OutboundBin("CON-PACK", 1, 100m, 30);
+        await OutboundBin("SIN-PACK", 2, 100m, 31);
+        await Pack(901, 3, (7, "L-001", 10, 2m));
+        await OutboundBin("SIN-PESO", 3, null, 32);
+
+        var bins = await Query(q => q.RecentOutboundBinsAsync(10, Ct));
+
+        Assert.Equal(new[] { "SIN-PESO", "SIN-PACK", "CON-PACK" }, bins.Select(b => b.BinCode));
+        Assert.Equal(new[] { ErpState.NoWeight, ErpState.NoPack, ErpState.Queued }, bins.Select(b => b.Erp.State));
+        Assert.Null(bins[1].PackId);
+
+        await MarkAllSent();
+        var sent = (await Query(q => q.RecentOutboundBinsAsync(10, Ct)))[2];
+        Assert.Equal(ErpState.Sent, sent.Erp.State);
+        Assert.NotNull(sent.Erp.SentAt);
+
+        Assert.Equal(new[] { "SIN-PESO", "SIN-PACK" }, (await Query(q => q.RecentOutboundBinsAsync(2, Ct))).Select(b => b.BinCode));
+    }
+
+    [Fact]
+    public async Task Pending_review_lists_every_read_in_review_oldest_first_however_many_reads_came_after()
+    {
+        await Lot("L-001");
+        await InboundBin("EXTERNO-1", null, 0);
+        await InboundBin("EXTERNO-2", null, 1);
+        await InboundBin("EXTERNO-3", null, 2);
+        for (var i = 0; i < 35; i++) await InboundBin("L-001", null, 10 + i);
+        long released, rejected;
+        await using (var db = pg.CreateContext())
+        {
+            released = (await db.InboundBins.SingleAsync(b => b.LotCode == "EXTERNO-2", Ct)).Id;
+            rejected = (await db.InboundBins.SingleAsync(b => b.LotCode == "EXTERNO-3", Ct)).Id;
+        }
+        await Act(s => s.ReleaseInboundBinAsync(released, "operador", T0, Ct));
+        await Act(s => s.RejectInboundBinAsync(rejected, "operador", T0, Ct));
+        await InboundBin("EXTERNO-4", null, 60);
+        await InboundBin("EXTERNO-5", null, 61);
+
+        var all = await Query(q => q.PendingReviewAsync(10, Ct));
+        var first = await Query(q => q.PendingReviewAsync(2, Ct));
+
+        Assert.Equal(3, all.Total);
+        Assert.Equal(new[] { "EXTERNO-1", "EXTERNO-4", "EXTERNO-5" }, all.Bins.Select(b => b.LotCode));
+        Assert.All(all.Bins, b => Assert.Equal(InboundBinStatus.PendingReview, b.Status));
+        Assert.Equal(3, first.Total);
+        Assert.Equal(new[] { "EXTERNO-1", "EXTERNO-4" }, first.Bins.Select(b => b.LotCode));
+    }
+
+    [Fact]
+    public async Task Active_lots_include_a_running_lot_older_than_the_recent_ones()
+    {
+        await Lot("L-001");
+        await InboundBin("L-001", null, 0);
+        for (var i = 2; i <= 25; i++) await Lot($"L-{i:000}");
+        await InboundBin("L-025", null, 5);
+
+        var active = await Query(q => q.ActiveLotsAsync(Ct));
+
+        Assert.Equal(new[] { "L-001", "L-025" }, active.Select(l => l.Code));
+        Assert.All(active, l => Assert.Equal(LotStatus.Active, l.Status));
+    }
+
+    [Fact]
+    public async Task Active_lots_leave_out_a_lot_closed_by_a_batch_change_and_pending_lots()
+    {
+        // Con la bandera encendida cada lote queda con su id en el Sizer, y el BatchChange de uno cierra a los demás
+        // activos, como en la línea.
+        _options = new TraceabilityOptions { ActivateBatchesInSizer = true };
+        await Lot("L-001");
+        await Lot("L-002");
+        await Lot("L-003");
+        await InboundBin("L-001", null, 0);
+        await InboundBin("L-002", null, 1);
+        int second;
+        await using (var db = pg.CreateContext())
+            second = (await db.Lots.SingleAsync(l => l.Code == "L-002", Ct)).SizerBatchId!.Value;
+        await Act(s => s.OnBatchChangedAsync(second, null, T0.AddMinutes(2), Ct));
+
+        var active = await Query(q => q.ActiveLotsAsync(Ct));
+
+        Assert.Equal("L-002", Assert.Single(active).Code);
+        await using (var db = pg.CreateContext())
+        {
+            var statuses = await db.Lots.OrderBy(l => l.Code).Select(l => l.Status).ToListAsync(Ct);
+            Assert.Equal(new[] { LotStatus.Closed, LotStatus.Active, LotStatus.Pending }, statuses);
+        }
+    }
+
     [Fact]
     public async Task A_lot_unknown_to_str_still_shows_its_reads_in_review_and_its_packs()
     {

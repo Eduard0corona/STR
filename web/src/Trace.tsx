@@ -1,40 +1,19 @@
-import { useRef, useState, type FormEvent } from "react";
-import {
-  traceLot,
-  traceOutboundBin,
-  type BinTrace,
-  type ErpStatus,
-  type InboundBin,
-  type InboundSummary,
-  type Lot,
-  type LotTrace,
-} from "./api";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { traceLot, traceOutboundBin, type BinTrace, type ErpStatus, type InboundSummary, type LotTrace } from "./api";
+import { BIN_LABEL, ERP_LABEL, LOT_LABEL, count, fullDate as time, kg } from "./format";
 
-type Kind = "bin" | "lot";
+export type TraceKind = "bin" | "lot";
+type Kind = TraceKind;
 
-const kg = (n: number | null) => (n === null ? "sin peso" : `${n.toFixed(1)} kg`);
-const time = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "");
-const LOT_LABEL: Record<Lot["status"], string> = { Pending: "Pendiente", Active: "Activo", Closed: "Cerrado" };
-const BIN_LABEL: Record<InboundBin["status"], string> = {
-  Validated: "Validado",
-  PendingReview: "En revisión",
-  Released: "Liberado",
-  Rejected: "Rechazado",
-};
-const ERP: Record<ErpStatus["state"], { label: string; cls: string }> = {
-  NoPack: { label: "esperando pack", cls: "warn" },
-  NoWeight: { label: "sin peso: no se envía", cls: "warn" },
-  NotQueued: { label: "no encolado", cls: "bad" },
-  Queued: { label: "en cola", cls: "warn" },
-  Sent: { label: "enviado", cls: "ok" },
-};
+/** Una búsqueda pedida desde otra vista; `seq` cambia en cada pedido, aunque sea el mismo código. */
+export type TraceRequest = { kind: TraceKind; code: string; seq: number };
 
 function Erp({ erp }: { erp: ErpStatus }) {
-  const e = ERP[erp.state];
+  const e = ERP_LABEL[erp.state];
   return (
     <>
       <span className={`pill ${e.cls}`}>{e.label}{erp.state === "Sent" && erp.sentAt ? ` ${time(erp.sentAt)}` : ""}</span>
-      {erp.state === "Queued" && erp.attempts > 0 && <small> {erp.attempts} intentos{erp.lastError ? `: ${erp.lastError}` : ""}</small>}
+      {erp.state === "Queued" && erp.attempts > 0 && <small className="wrap"> {erp.attempts} intentos{erp.lastError ? `: ${erp.lastError}` : ""}</small>}
     </>
   );
 }
@@ -44,6 +23,7 @@ function InboundBins({ inbound }: { inbound: InboundSummary }) {
   return (
     <details>
       <summary>Bins de entrada ({inbound.count}) · {kg(inbound.netWeightKg)}</summary>
+      <div className="table-wrap">
       <table>
         <thead><tr><th>Hora</th><th>Estación</th><th>Estado</th><th>Peso neto</th></tr></thead>
         <tbody>
@@ -57,11 +37,12 @@ function InboundBins({ inbound }: { inbound: InboundSummary }) {
           ))}
         </tbody>
       </table>
+      </div>
     </details>
   );
 }
 
-export default function Trace() {
+export default function Trace({ request }: { request: TraceRequest | null }) {
   const [kind, setKind] = useState<Kind>("bin");
   const [code, setCode] = useState("");
   const [bin, setBin] = useState<BinTrace | null>(null);
@@ -100,6 +81,11 @@ export default function Trace() {
       if (id === latest.current) setBusy(false);
     }
   }
+
+  useEffect(() => {
+    if (request) void search(request.kind, request.code);
+    // Solo un pedido nuevo dispara la búsqueda: search se crea en cada render.
+  }, [request?.seq]);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -146,6 +132,7 @@ export default function Trace() {
             <p className="hint">Todavía sin pack: se liga cuando llegue el PackComplete de su salida.</p>
           )}
           {m.lots.length > 0 && (
+            <div className="table-wrap">
             <table>
               <thead><tr><th>Lote</th><th>Estado</th><th>Frutas</th><th>Peso en el pack</th><th>Parte</th><th>Entrada</th></tr></thead>
               <tbody>
@@ -155,7 +142,7 @@ export default function Trace() {
                     <tr key={l.lotCode}>
                       <td><button className="link" onClick={() => void search("lot", l.lotCode)}>{l.lotCode}</button></td>
                       <td>{l.lotStatus ? <span className={`pill lot-${l.lotStatus}`}>{LOT_LABEL[l.lotStatus]}</span> : <small>no registrado en STR</small>}</td>
-                      <td>{l.fruitCount}</td>
+                      <td>{count(l.fruitCount)}</td>
                       <td>{kg(l.weightKg)}</td>
                       <td>{total > 0 ? `${Math.round((100 * l.weightKg) / total)} %` : ""}</td>
                       <td>{l.inbound.count} bins · {kg(l.inbound.netWeightKg)}</td>
@@ -164,6 +151,7 @@ export default function Trace() {
                 })}
               </tbody>
             </table>
+            </div>
           )}
         </div>
       ))}
@@ -189,6 +177,7 @@ export default function Trace() {
             <div><b>{lot.totals.sentToErp}</b><small>enviados al ERP</small></div>
           </div>
           {lot.packs.length > 0 ? (
+            <div className="table-wrap">
             <table>
               <thead><tr><th>Pack</th><th>Salida</th><th>Producto</th><th>Frutas del lote</th><th>Peso del lote</th><th>Bin de salida</th><th>ERP</th></tr></thead>
               <tbody>
@@ -197,7 +186,7 @@ export default function Trace() {
                     <td>{p.pack.sizerPackId}</td>
                     <td>{p.pack.outletName || p.pack.outletId}</td>
                     <td>{p.pack.productName}</td>
-                    <td>{p.fruitCountFromLot}</td>
+                    <td>{count(p.fruitCountFromLot)}</td>
                     <td>{kg(p.weightKgFromLot)}</td>
                     <td>
                       {p.outboundBin ? (
@@ -211,6 +200,7 @@ export default function Trace() {
                 ))}
               </tbody>
             </table>
+            </div>
           ) : (
             <p className="hint">Este lote todavía no aparece en ningún pack del Sizer.</p>
           )}

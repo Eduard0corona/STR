@@ -60,7 +60,7 @@ Las dependencias apuntan hacia adentro: el dominio y la aplicación no conocen P
 
 | Caso | Qué pasa |
 |---|---|
-| Falla el handler de un mensaje del inbox | Se deshace todo y se cuenta un intento. Se reintenta a los 2 s; tras 10 intentos queda fuera de la cola y aparece en el dashboard («Eventos que no se pudieron procesar»). Todavía no se puede reprocesar desde ahí. |
+| Falla el handler de un mensaje del inbox | Se deshace todo y se cuenta un intento. Se reintenta a los 2 s; tras 10 intentos queda fuera de la cola y aparece en el dashboard (vista «Técnico», «Eventos que no se pudieron procesar»). Todavía no se puede reprocesar desde ahí. |
 | Falla un envío al ERP | Se cuenta un intento y se espera 5 s, 10 s, 20 s… hasta 10 min. Nunca se abandona. |
 | Una llamada vence por timeout (Sizer, ERP) | Cuenta como falla, igual que cualquier otro error. |
 | STR se apaga a mitad de un mensaje | Se deshace sin contar intento y se retoma al arrancar. |
