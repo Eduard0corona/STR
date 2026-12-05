@@ -289,6 +289,32 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task Active_lots_leave_out_a_lot_closed_by_a_batch_change_and_pending_lots()
+    {
+        // Con la bandera encendida cada lote queda con su id en el Sizer, y el BatchChange de uno cierra a los demás
+        // activos, como en la línea.
+        _options = new TraceabilityOptions { ActivateBatchesInSizer = true };
+        await Lot("L-001");
+        await Lot("L-002");
+        await Lot("L-003");
+        await InboundBin("L-001", null, 0);
+        await InboundBin("L-002", null, 1);
+        int second;
+        await using (var db = pg.CreateContext())
+            second = (await db.Lots.SingleAsync(l => l.Code == "L-002", Ct)).SizerBatchId!.Value;
+        await Act(s => s.OnBatchChangedAsync(second, null, T0.AddMinutes(2), Ct));
+
+        var active = await Query(q => q.ActiveLotsAsync(Ct));
+
+        Assert.Equal("L-002", Assert.Single(active).Code);
+        await using (var db = pg.CreateContext())
+        {
+            var statuses = await db.Lots.OrderBy(l => l.Code).Select(l => l.Status).ToListAsync(Ct);
+            Assert.Equal(new[] { LotStatus.Closed, LotStatus.Active, LotStatus.Pending }, statuses);
+        }
+    }
+
+    [Fact]
     public async Task A_lot_unknown_to_str_still_shows_its_reads_in_review_and_its_packs()
     {
         await InboundBin("EXTERNO", null, 0);
