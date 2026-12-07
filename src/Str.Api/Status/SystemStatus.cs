@@ -53,7 +53,8 @@ public sealed class SystemStatus(
 
             components.Add(HealthRules.Database(null));
             components.Add(HealthRules.Sizer(new SizerHealthInput(
-                options.SubscribeOnStartup && !string.IsNullOrWhiteSpace(options.CallbackUrl),
+                options.SubscribeOnStartup,
+                !string.IsNullOrWhiteSpace(options.CallbackUrl),
                 StatusConfig.SafeUrl(options.CallbackUrl),
                 options.Events.Distinct().Count(),
                 options.ResubscribeMinutes,

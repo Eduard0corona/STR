@@ -129,14 +129,18 @@ public sealed class HealthRulesTests
         SizerCallOutcome? lastCall = null,
         DateTimeOffset? lastEvent = null,
         DateTimeOffset? lastCallback = null,
+        DateTimeOffset? lateRecovery = null,
+        bool callbackConfigured = true,
         int retrying = 0,
         int abandoned = 0) => new(
             subscribe,
+            callbackConfigured,
             Callback,
             Events.Length,
             10,
             new SizerStatusSnapshot(
-                lastCall, lastCall is { Ok: false } ? lastCall : null, subs ?? Events.Select(e => Sub(e)).ToList(), lastCallback),
+                lastCall, lastCall is { Ok: false } ? lastCall : null, subs ?? Events.Select(e => Sub(e)).ToList(), lastCallback,
+                lateRecovery),
             new SourceActivity("sizer", lastEvent, retrying + abandoned, retrying, abandoned),
             Start);
 
@@ -147,6 +151,15 @@ public sealed class HealthRulesTests
 
         Assert.Equal(HealthState.Off, h.State);
         Assert.Contains("Sizer:SubscribeOnStartup", h.Message);
+    }
+
+    [Fact]
+    public void A_subscription_turned_on_without_a_callback_address_says_which_setting_is_missing()
+    {
+        var h = HealthRules.Sizer(Sizer(subs: [], callbackConfigured: false));
+
+        Assert.Equal(HealthState.Bad, h.State);
+        Assert.Contains("Sizer:CallbackUrl", h.Message);
     }
 
     [Fact]
@@ -194,17 +207,29 @@ public sealed class HealthRulesTests
     }
 
     [Fact]
-    public void Events_that_only_arrive_by_recovery_do_not_make_the_callback_look_fine()
+    public void Events_that_only_arrive_by_a_late_recovery_do_not_make_the_callback_look_fine()
     {
-        // El callback está bloqueado: la recuperación trae los eventos cada 10 min y el inbox se ve al día.
-        var recoveredOnly = HealthRules.Sizer(Sizer(lastEvent: Start.AddMinutes(10)));
-        var callbackStopped = HealthRules.Sizer(Sizer(lastEvent: Start.AddMinutes(30), lastCallback: Start.AddMinutes(5)));
+        // El callback está bloqueado: una recuperación posterior a la primera trae eventos nuevos y el inbox se ve al día.
+        var recoveredOnly = HealthRules.Sizer(Sizer(lastEvent: Start.AddMinutes(10), lateRecovery: Start.AddMinutes(10)));
+        var callbackStopped = HealthRules.Sizer(Sizer(
+            lastEvent: Start.AddMinutes(30), lastCallback: Start.AddMinutes(5), lateRecovery: Start.AddMinutes(30)));
 
         Assert.Equal(HealthState.Warn, recoveredOnly.State);
-        Assert.Contains("recuperación", recoveredOnly.Message);
+        Assert.Contains("solo llegan por la recuperación", recoveredOnly.Message);
         Assert.Contains(Callback, recoveredOnly.Message);
         Assert.Equal(HealthState.Warn, callbackStopped.State);
         Assert.Equal(Start.AddMinutes(5), callbackStopped.LastActivityAt);
+    }
+
+    [Fact]
+    public void After_a_restart_the_first_recovery_does_not_blame_the_network()
+    {
+        // STR se reinició con la línea parada: la primera recuperación trajo lo de antes y el callback no recibe nada.
+        var h = HealthRules.Sizer(Sizer(lastEvent: Start.AddSeconds(30)));
+
+        Assert.Equal(HealthState.Warn, h.State);
+        Assert.DoesNotContain("solo llegan por la recuperación", h.Message);
+        Assert.Contains("Si la línea está trabajando", h.Message);
     }
 
     [Fact]
@@ -321,5 +346,31 @@ public sealed class StatusConfigTests
         Assert.Equal("todas", items["Traceability:BinOutletIds|Salidas que llenan bins"]);
         Assert.Equal("sí", items["Sizer:SubscribeOnStartup|Suscribirse al arrancar"]);
         Assert.Equal("no", items["Traceability:ActivateBatchesInSizer|Activar lotes en el Sizer"]);
+    }
+}
+
+/// <summary>Lo que el estado sabe del Sizer sin llamarlo: el callback y lo que trajo cada recuperación.</summary>
+public sealed class SizerConnectionStatusTests
+{
+    private static readonly DateTimeOffset T0 = new(2026, 12, 7, 8, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void Only_a_recovery_after_the_first_sync_that_adds_events_counts_as_late()
+    {
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(T0);
+        var status = new SizerConnectionStatus(time);
+
+        status.Recovered(added: 12, initialSync: true);
+        time.Advance(TimeSpan.FromMinutes(10));
+        status.Recovered(added: 0, initialSync: false);
+        Assert.Null(status.Snapshot().LastLateRecoveryAt);
+
+        time.Advance(TimeSpan.FromMinutes(10));
+        status.Recovered(added: 3, initialSync: false);
+        Assert.Equal(T0.AddMinutes(20), status.Snapshot().LastLateRecoveryAt);
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        status.CallbackReceived();
+        Assert.Equal(T0.AddMinutes(21), status.Snapshot().LastCallbackAt);
     }
 }

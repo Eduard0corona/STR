@@ -12,6 +12,7 @@ public sealed record ComponentHealth(string Key, string Name, HealthState State,
 
 public sealed record SizerHealthInput(
     bool SubscribeOnStartup,
+    bool CallbackConfigured,
     string CallbackUrl,
     int ExpectedSubscriptions,
     int ResubscribeMinutes,
@@ -27,12 +28,6 @@ public sealed record SizerHealthInput(
 /// </summary>
 public static class HealthRules
 {
-    /// <summary>
-    /// Si lo último del inbox es más nuevo que el último callback por más que esto, llegó por la recuperación: el
-    /// callback dejó de funcionar. Con el callback bien, cada evento llega por ahí y las dos horas casi coinciden.
-    /// </summary>
-    public static readonly TimeSpan CallbackLag = TimeSpan.FromMinutes(1);
-
     public static ComponentHealth Sizer(SizerHealthInput i)
     {
         const string key = "sizer", name = "Sizer";
@@ -40,6 +35,7 @@ public static class HealthRules
         var subs = i.Status.Subscriptions;
         var lastCall = i.Status.LastCall;
         var callback = i.Status.LastCallbackAt;
+        var lateRecovery = i.Status.LastLateRecoveryAt;
 
         if (lastCall is { Ok: false })
             return new(key, name, HealthState.Bad,
@@ -47,6 +43,10 @@ public static class HealthRules
         if (!i.SubscribeOnStartup)
             return new(key, name, HealthState.Off,
                 "La suscripción está apagada (Sizer:SubscribeOnStartup): STR no recibe eventos del Sizer.", a.LastReceivedAt);
+        if (!i.CallbackConfigured)
+            return new(key, name, HealthState.Bad,
+                "La suscripción está encendida, pero falta Sizer:CallbackUrl: STR no se suscribe ni recibe eventos del Sizer.",
+                a.LastReceivedAt);
 
         var rejected = subs.Where(s => !s.Accepted).Select(s => s.EventName).ToList();
         if (rejected.Count > 0)
@@ -57,20 +57,19 @@ public static class HealthRules
                 $"Suscribiéndose al Sizer: {subs.Count} de {i.ExpectedSubscriptions} eventos. Las llamadas van con una pausa entre una y otra.",
                 subs.Count == 0 ? null : subs.Max(s => s.At));
 
+        // El inbox también recibe lo que trae la recuperación, así que no dice si el callback funciona. Lo dicen el
+        // callback mismo y una recuperación tardía: después de la primera, solo trae algo que el callback no entregó.
         if (callback is null)
-        {
-            // El inbox también recibe lo que trae la recuperación: solo el callback dice si el Sizer alcanza a STR.
-            return a.LastReceivedAt >= i.RunStartedAt
+            return lateRecovery is not null
                 ? new(key, name, HealthState.Warn,
                     $"Los eventos del Sizer solo llegan por la recuperación, cada {i.ResubscribeMinutes} min: el Sizer no " +
                     $"ha podido mandar ninguno a {i.CallbackUrl} desde que STR arrancó. Revisa la red y el firewall.",
-                    a.LastReceivedAt)
+                    lateRecovery)
                 : new(key, name, HealthState.Warn,
                     "Suscrito, pero no ha llegado ningún evento por el callback desde que STR arrancó. Si la línea está " +
                     $"trabajando, revisa que la PC del Sizer alcance {i.CallbackUrl} (red y firewall).",
                     a.LastReceivedAt);
-        }
-        if (a.LastReceivedAt is { } last && last - callback > CallbackLag)
+        if (lateRecovery > callback)
             return new(key, name, HealthState.Warn,
                 "Los últimos eventos del Sizer llegaron por la recuperación y no por el callback: revisa que la PC del " +
                 $"Sizer siga alcanzando {i.CallbackUrl}.",

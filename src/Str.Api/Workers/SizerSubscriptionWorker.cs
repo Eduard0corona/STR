@@ -16,6 +16,9 @@ public sealed class SizerSubscriptionWorker(
 {
     private readonly SizerOptions _options = options.Value;
 
+    // La primera sincronización de la corrida recupera lo que pasó con STR abajo: no dice nada del callback.
+    private bool _synced;
+
     private bool Enabled => _options.SubscribeOnStartup && !string.IsNullOrWhiteSpace(_options.CallbackUrl);
 
     /// <summary>
@@ -69,8 +72,10 @@ public sealed class SizerSubscriptionWorker(
             if (!subscribed) log.LogWarning("El Sizer rechazó la suscripción a {Event}", name);
 
             var added = await recovery.RecoverAsync(name, ct);
+            status.Recovered(added, initialSync: !_synced);
             if (added > 0) log.LogInformation("Recuperados {Count} eventos {Event} del Sizer", added, name);
         }
+        _synced = true;
     }
 
     public override async Task StopAsync(CancellationToken cancellationToken)

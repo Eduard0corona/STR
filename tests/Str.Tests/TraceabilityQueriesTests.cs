@@ -366,6 +366,38 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task A_closed_lot_keeps_showing_gaps_while_its_fruit_is_still_being_packed()
+    {
+        // L-001 se cierra a los 60 min, pero su último pack llega a los 100: un hueco entre los dos sí le toca.
+        _options = new TraceabilityOptions { ActivateBatchesInSizer = true };
+        await Lot("L-001");
+        await Lot("L-002");
+        await InboundBin("L-001", 400m, 0);
+        await InboundBin("L-002", 300m, 1);
+        int first, second;
+        await using (var db = pg.CreateContext())
+        {
+            first = (await db.Lots.SingleAsync(l => l.Code == "L-001", Ct)).SizerBatchId!.Value;
+            second = (await db.Lots.SingleAsync(l => l.Code == "L-002", Ct)).SizerBatchId!.Value;
+        }
+        await Act(s => s.OnBatchChangedAsync(second, null, T0.AddMinutes(60), Ct));
+        await Act(s => s.OnPackCompleteAsync(new PackCompleted("guid-1", 900, 1, "BF1", "Producto", 10, 2m,
+            [new PackLotData(first, "L-001", 10, 2m)]), T0.AddMinutes(100), Ct));
+        await using (var db = pg.CreateContext())
+        {
+            db.ServiceRuns.AddRange(
+                new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddHours(-1), LastSeenAt = T0.AddMinutes(70), StoppedAt = T0.AddMinutes(70) },
+                new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddMinutes(80), LastSeenAt = T0.AddMinutes(150), StoppedAt = T0.AddMinutes(150) },
+                new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddMinutes(170), LastSeenAt = T0.AddMinutes(200) });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var trace = await Query(q => q.LotAsync("L-001", Ct));
+
+        Assert.Equal(new Downtime(T0.AddMinutes(70), T0.AddMinutes(80), Clean: true), Assert.Single(trace!.Downtime));
+    }
+
+    [Fact]
     public async Task A_lot_unknown_to_str_shows_only_the_gaps_until_the_last_time_it_was_seen()
     {
         await InboundBin("EXTERNO", null, 0);

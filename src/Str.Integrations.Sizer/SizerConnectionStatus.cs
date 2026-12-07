@@ -4,12 +4,17 @@ public sealed record SizerCallOutcome(string Operation, DateTimeOffset At, bool 
 
 public sealed record SizerSubscriptionOutcome(string EventName, bool Accepted, DateTimeOffset At);
 
-/// <summary>LastCallbackAt: cuándo llegó lo último que el Sizer mandó por el callback en esta corrida de STR.</summary>
+/// <summary>
+/// LastCallbackAt: cuándo llegó lo último que el Sizer mandó por el callback en esta corrida de STR.
+/// LastLateRecoveryAt: cuándo una recuperación posterior a la primera trajo eventos nuevos. La primera trae lo que pasó
+/// mientras STR estaba abajo; las siguientes solo traen algo si el callback no lo entregó.
+/// </summary>
 public sealed record SizerStatusSnapshot(
     SizerCallOutcome? LastCall,
     SizerCallOutcome? LastFailure,
     IReadOnlyList<SizerSubscriptionOutcome> Subscriptions,
-    DateTimeOffset? LastCallbackAt = null);
+    DateTimeOffset? LastCallbackAt = null,
+    DateTimeOffset? LastLateRecoveryAt = null);
 
 /// <summary>
 /// Lo último que pasó con el Sizer: cómo terminó la última llamada, qué respondió a cada suscripción y cuándo llegó
@@ -24,6 +29,7 @@ public sealed class SizerConnectionStatus(TimeProvider time)
     private SizerCallOutcome? _lastCall;
     private SizerCallOutcome? _lastFailure;
     private DateTimeOffset? _lastCallbackAt;
+    private DateTimeOffset? _lastLateRecoveryAt;
 
     public void CallSucceeded(string operation)
     {
@@ -50,6 +56,16 @@ public sealed class SizerConnectionStatus(TimeProvider time)
         lock (_lock) _lastCallbackAt = time.GetUtcNow();
     }
 
+    /// <summary>
+    /// Lo que agregó una recuperación. La de la primera sincronización trae lo que el Sizer generó con STR abajo y no
+    /// dice nada del callback; una posterior que agrega eventos sí: con el callback bien, ya habrían llegado por ahí.
+    /// </summary>
+    public void Recovered(int added, bool initialSync)
+    {
+        if (added <= 0 || initialSync) return;
+        lock (_lock) _lastLateRecoveryAt = time.GetUtcNow();
+    }
+
     public void Subscribed(string eventName, bool accepted)
     {
         lock (_lock) _subscriptions[eventName] = new SizerSubscriptionOutcome(eventName, accepted, time.GetUtcNow());
@@ -59,6 +75,7 @@ public sealed class SizerConnectionStatus(TimeProvider time)
     {
         lock (_lock)
             return new SizerStatusSnapshot(
-                _lastCall, _lastFailure, _subscriptions.Values.OrderBy(s => s.EventName).ToList(), _lastCallbackAt);
+                _lastCall, _lastFailure, _subscriptions.Values.OrderBy(s => s.EventName).ToList(), _lastCallbackAt,
+                _lastLateRecoveryAt);
     }
 }

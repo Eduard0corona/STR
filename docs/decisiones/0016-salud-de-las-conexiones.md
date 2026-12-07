@@ -18,7 +18,10 @@ PLC puede perderse.
   petición a la vez.
 - **Si el callback funciona se sabe por el callback, no por el inbox.** La recuperación con `GetEvents` también llena el
   inbox, así que con el callback bloqueado los eventos seguirían llegando, con la pausa de la resuscripción, y el inbox
-  diría que todo está bien. Si los eventos solo llegan por la recuperación, el Sizer sale en amarillo y lo dice.
+  diría que todo está bien. La evidencia de un callback que no llega es una recuperación *tardía*, posterior a la
+  primera de la corrida, que agrega eventos nuevos: con el callback bien ya habrían llegado por ahí. La primera
+  recuperación trae lo que pasó con STR abajo y no culpa a la red. Si la suscripción está encendida sin
+  `Sizer:CallbackUrl`, se dice cuál falta.
 - **Los problemas de conexión van primero**, y los eventos abandonados solo cuentan si son del último día: hoy no se
   pueden reprocesar, y uno viejo dejaría el rojo para siempre, tapando lo demás.
 - **Los errores de la base se muestran con un texto propio.** El mensaje de Npgsql puede traer el usuario de la base;

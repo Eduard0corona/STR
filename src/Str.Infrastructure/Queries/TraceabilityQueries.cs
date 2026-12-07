@@ -151,13 +151,21 @@ public sealed class TraceabilityQueries(StrDbContext db)
         var info = lot is null ? null
             : new LotInfo(lot.Id, lot.Code, lot.Status, lot.SizerBatchId, lot.CreatedAt, lot.ActivatedAt, lot.ClosedAt);
 
-        // El lote estuvo en la línea desde que se registró o se leyó por primera vez hasta que se cerró. Si sigue
-        // abierto, hasta ahora; si STR no lo conoce, hasta lo último que se supo de él.
+        // El lote estuvo en la línea desde que se registró o se leyó por primera vez. Si sigue abierto, hasta ahora. Si se
+        // cerró, hasta su cierre o hasta lo último que se vio de él, lo que sea después: su fruta se sigue empacando un
+        // rato después del BatchChange que lo cierra. Si STR no lo conoce, hasta lo último que se vio.
         var activity = new[] { lot?.CreatedAt, inbound.FirstReadAt, mine.Count == 0 ? null : mine.Min(x => x.Pack.ReceivedAt) }
             .Where(d => d is not null).Select(d => d!.Value).ToList();
-        var lastSeen = new[] { inbound.LastReadAt, mine.Count == 0 ? null : mine.Max(x => x.Pack.ReceivedAt) }
+        var lastSeen = new[]
+            {
+                inbound.LastReadAt,
+                mine.Count == 0 ? null : mine.Max(x => x.Pack.ReceivedAt),
+                bins.Count == 0 ? null : bins.Max(b => b.ReadAt),
+            }
             .Where(d => d is not null).Select(d => d!.Value).DefaultIfEmpty(activity.Min()).Max();
-        var to = lot is null ? lastSeen : lot.ClosedAt ?? DateTimeOffset.MaxValue;
+        var to = lot is null ? lastSeen
+            : lot.ClosedAt is { } closed ? (closed > lastSeen ? closed : lastSeen)
+            : DateTimeOffset.MaxValue;
         var downtime = await ServiceRunGaps.OverlappingAsync(db, activity.Min(), to, ct);
 
         return new LotTrace(code, info, inbound, lotPacks, totals, downtime);
