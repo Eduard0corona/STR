@@ -172,8 +172,8 @@ export default function Trace({ request }: { request: TraceRequest | null }) {
           </div>
           {lot.downtime.length > 0 && (
             <div className="msg warn">
-              STR no estuvo corriendo durante parte de este lote: lo que mandó el PLC en esos periodos no llegó, así que
-              pueden faltar lecturas, pesos o bins de salida.
+              STR no estuvo corriendo durante parte de este lote. Si el PLC no reenvía lo que no pudo entregar (pregunta
+              abierta M4), pueden faltar lecturas, pesos o bins de salida de esos periodos.
               <ul>
                 {lot.downtime.map((d) => (
                   <li key={d.from}>

@@ -30,7 +30,7 @@ public sealed class OutboxMessage
 
 /// <summary>
 /// Una corrida de STR, de que arranca a que se detiene. Entre una y la siguiente STR no estuvo corriendo: lo que mandó
-/// el PLC en ese hueco no llegó. El Id lo genera cada proceso al arrancar, así que no se repite.
+/// el PLC en ese hueco pudo no llegar (pregunta M4). El Id lo genera cada proceso al arrancar, así que no se repite.
 /// </summary>
 public sealed class ServiceRun
 {

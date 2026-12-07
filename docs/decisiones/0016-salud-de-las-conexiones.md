@@ -6,24 +6,33 @@
 En las pruebas en planta, STR se suscribió al Sizer sin errores, pero el Sizer no podía alcanzar la dirección del
 callback (un firewall en la laptop). Desde el dashboard no había forma de verlo: los eventos simplemente no llegaban.
 Tampoco se veía con qué dirección del Sizer corría STR, ni cuándo había estado apagado, que es cuando lo que manda el
-PLC se pierde.
+PLC puede perderse.
 
 ## Decisión
 - **`GET /api/status`** arma la salud de cada componente (STR, base de datos, Sizer, PLC y ERP) en verde, amarillo,
   rojo o gris, con un mensaje que dice qué revisar. La vista Técnico la muestra y la pestaña lleva una insignia.
 - **La salud no llama al Sizer.** Sale de la base de STR (último evento de cada origen, lo que sigue sin procesarse, el
-  outbox) y de lo que STR registró de sus propias llamadas: `SizerCallGate`, por donde pasa toda llamada, guarda en
-  `SizerConnectionStatus` cómo terminó la última, y el worker de suscripción guarda qué respondió el Sizer a cada
-  suscripción. Así el dashboard puede refrescarla cada 15 s sin pegarle a un Sizer que atiende una petición a la vez.
+  outbox) y de lo que STR registró en `SizerConnectionStatus`: `SizerCallGate`, por donde pasa toda llamada, guarda cómo
+  terminó la última; el worker de suscripción, qué respondió el Sizer a cada suscripción; y el endpoint del callback,
+  cuándo llegó lo último por ahí. Así el dashboard puede refrescarla cada 15 s sin pegarle a un Sizer que atiende una
+  petición a la vez.
+- **Si el callback funciona se sabe por el callback, no por el inbox.** La recuperación con `GetEvents` también llena el
+  inbox, así que con el callback bloqueado los eventos seguirían llegando, con la pausa de la resuscripción, y el inbox
+  diría que todo está bien. Si los eventos solo llegan por la recuperación, el Sizer sale en amarillo y lo dice.
+- **Los problemas de conexión van primero**, y los eventos abandonados solo cuentan si son del último día: hoy no se
+  pueden reprocesar, y uno viejo dejaría el rojo para siempre, tapando lo demás.
+- **Los errores de la base se muestran con un texto propio.** El mensaje de Npgsql puede traer el usuario de la base;
+  completo va solo al log.
 - **Del PLC solo se sabe el último evento.** Sin un latido (pregunta M1), una línea parada y un PLC sin comunicación se
   ven igual; el dashboard lo dice.
 - **La configuración se ve, pero no se edita.** Sin usuarios ni roles (E3), editarla desde la web sería abrirla a quien
   llegue. Tampoco lleva secretos: de la cadena de conexión solo salen el servidor y la base, y de las URLs se quita
   cualquier usuario o contraseña.
 - **Cada corrida de STR queda en `service_runs`**: una fila al arrancar, un latido cada minuto y la hora de parada.
-  Entre una corrida y la siguiente queda el hueco en que STR no estuvo corriendo. La parada cuenta desde que STR
-  empieza a apagarse, que es cuando deja de recibir eventos, aunque el proceso tarde más en terminar (se da de baja
-  del Sizer). Si se cae sin detenerse, el hueco empieza en su último latido y se marca como aproximado.
+  Entre una corrida y la siguiente queda el hueco en que STR no estuvo corriendo. Lo que mandó el PLC en ese hueco
+  pudo no llegar: PENDIENTE de saber si el PLC guarda y reenvía lo que no pudo entregar (pregunta M4). La parada cuenta
+  desde que STR empieza a apagarse, que es cuando deja de recibir eventos, aunque el proceso tarde más en terminar (se
+  da de baja del Sizer). Si se cae sin detenerse, el hueco empieza en su último latido y se marca como aproximado.
 - Los huecos se muestran en la vista Técnico (últimos 30 días) y en la trazabilidad de cada lote que estuvo en la línea
   mientras STR no corría: ahí pueden faltar lecturas, pesos o bins de salida.
 

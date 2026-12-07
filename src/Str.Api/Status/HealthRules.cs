@@ -1,3 +1,5 @@
+using System.Net.Sockets;
+using Npgsql;
 using Str.Infrastructure.Queries;
 using Str.Integrations.Sizer;
 
@@ -12,28 +14,33 @@ public sealed record SizerHealthInput(
     bool SubscribeOnStartup,
     string CallbackUrl,
     int ExpectedSubscriptions,
+    int ResubscribeMinutes,
     SizerStatusSnapshot Status,
     SourceActivity Activity,
     DateTimeOffset RunStartedAt);
 
 /// <summary>
 /// Cómo se ve cada componente en el dashboard. Solo usa lo que STR ya sabe (su base y lo que registró de sus llamadas
-/// al Sizer): calcular la salud nunca llama al Sizer, que atiende una petición a la vez. Del PLC solo se sabe cuándo
-/// llegó su último evento: sin un latido (pregunta M1), una línea parada y un PLC sin comunicación se ven igual.
+/// al Sizer y del callback): calcular la salud nunca llama al Sizer, que atiende una petición a la vez. Del PLC solo se
+/// sabe cuándo llegó su último evento: sin un latido (pregunta M1), una línea parada y un PLC sin comunicación se ven
+/// igual. Los problemas de conexión van antes que los eventos abandonados, para que uno viejo no los tape.
 /// </summary>
 public static class HealthRules
 {
+    /// <summary>
+    /// Si lo último del inbox es más nuevo que el último callback por más que esto, llegó por la recuperación: el
+    /// callback dejó de funcionar. Con el callback bien, cada evento llega por ahí y las dos horas casi coinciden.
+    /// </summary>
+    public static readonly TimeSpan CallbackLag = TimeSpan.FromMinutes(1);
+
     public static ComponentHealth Sizer(SizerHealthInput i)
     {
         const string key = "sizer", name = "Sizer";
         var a = i.Activity;
         var subs = i.Status.Subscriptions;
         var lastCall = i.Status.LastCall;
+        var callback = i.Status.LastCallbackAt;
 
-        if (a.Abandoned > 0)
-            return new(key, name, HealthState.Bad,
-                $"{a.Abandoned} eventos del Sizer se abandonaron sin procesarse. Están en «Eventos que no se pudieron procesar».",
-                a.LastReceivedAt);
         if (lastCall is { Ok: false })
             return new(key, name, HealthState.Bad,
                 $"La última llamada al Sizer ({lastCall.Operation}) falló: {lastCall.Error}", lastCall.At);
@@ -49,15 +56,35 @@ public static class HealthRules
             return new(key, name, HealthState.Warn,
                 $"Suscribiéndose al Sizer: {subs.Count} de {i.ExpectedSubscriptions} eventos. Las llamadas van con una pausa entre una y otra.",
                 subs.Count == 0 ? null : subs.Max(s => s.At));
+
+        if (callback is null)
+        {
+            // El inbox también recibe lo que trae la recuperación: solo el callback dice si el Sizer alcanza a STR.
+            return a.LastReceivedAt >= i.RunStartedAt
+                ? new(key, name, HealthState.Warn,
+                    $"Los eventos del Sizer solo llegan por la recuperación, cada {i.ResubscribeMinutes} min: el Sizer no " +
+                    $"ha podido mandar ninguno a {i.CallbackUrl} desde que STR arrancó. Revisa la red y el firewall.",
+                    a.LastReceivedAt)
+                : new(key, name, HealthState.Warn,
+                    "Suscrito, pero no ha llegado ningún evento por el callback desde que STR arrancó. Si la línea está " +
+                    $"trabajando, revisa que la PC del Sizer alcance {i.CallbackUrl} (red y firewall).",
+                    a.LastReceivedAt);
+        }
+        if (a.LastReceivedAt is { } last && last - callback > CallbackLag)
+            return new(key, name, HealthState.Warn,
+                "Los últimos eventos del Sizer llegaron por la recuperación y no por el callback: revisa que la PC del " +
+                $"Sizer siga alcanzando {i.CallbackUrl}.",
+                callback);
+
+        if (a.Abandoned > 0)
+            return new(key, name, HealthState.Bad,
+                $"{a.Abandoned} eventos del Sizer se abandonaron sin procesarse en el último día. Están en «Eventos que no se pudieron procesar».",
+                a.LastReceivedAt);
         if (a.Retrying > 0)
             return new(key, name, HealthState.Warn, $"{a.Retrying} eventos del Sizer están reintentando.", a.LastReceivedAt);
-        if (a.LastReceivedAt is null || a.LastReceivedAt < i.RunStartedAt)
-            return new(key, name, HealthState.Warn,
-                "Suscrito, pero no ha llegado ningún evento desde que STR arrancó. Si la línea está trabajando, revisa que " +
-                $"la PC del Sizer alcance {i.CallbackUrl} (red y firewall).",
-                a.LastReceivedAt);
 
-        return new(key, name, HealthState.Ok, $"Suscrito a {subs.Count} eventos y recibiendo.", a.LastReceivedAt);
+        var latest = a.LastReceivedAt is { } l && l > callback ? l : callback;
+        return new(key, name, HealthState.Ok, $"Suscrito a {subs.Count} eventos y recibiendo por el callback.", latest);
     }
 
     public static ComponentHealth Plc(SourceActivity a)
@@ -65,7 +92,7 @@ public static class HealthRules
         const string key = "plc", name = "PLC";
         if (a.Abandoned > 0)
             return new(key, name, HealthState.Bad,
-                $"{a.Abandoned} eventos del PLC se abandonaron sin procesarse. Están en «Eventos que no se pudieron procesar».",
+                $"{a.Abandoned} eventos del PLC se abandonaron sin procesarse en el último día. Están en «Eventos que no se pudieron procesar».",
                 a.LastReceivedAt);
         if (a.Retrying > 0)
             return new(key, name, HealthState.Warn, $"{a.Retrying} eventos del PLC están reintentando.", a.LastReceivedAt);
@@ -89,9 +116,37 @@ public static class HealthRules
         return new(key, name, HealthState.Ok, $"Al día con «{destination}».", o.LastSentAt);
     }
 
-    public static ComponentHealth Database(string? error) => error is null
+    public static ComponentHealth Database(Exception? error) => error is null
         ? new("database", "Base de datos", HealthState.Ok, "Responde.", null)
-        : new("database", "Base de datos", HealthState.Bad, $"No responde: {error}", null);
+        : new("database", "Base de datos", HealthState.Bad, $"No responde: {DatabaseError(error)}", null);
+
+    /// <summary>
+    /// Un texto propio por tipo de falla. El mensaje de Npgsql puede traer el usuario de la base (por ejemplo, al
+    /// rechazar la contraseña), y el estado se ve sin iniciar sesión (E3): el mensaje completo va solo al log. Se
+    /// recorre la cadena de excepciones porque EF Core envuelve las fallas de conexión en una InvalidOperationException.
+    /// </summary>
+    public static string DatabaseError(Exception error)
+    {
+        for (var e = error; e is not null; e = e.InnerException)
+        {
+            switch (e)
+            {
+                case PostgresException { SqlState: "28P01" or "28000" }:
+                    return "rechazó el usuario o la contraseña de ConnectionStrings:Str.";
+                case PostgresException { SqlState: "3D000" }:
+                    return "la base de datos no existe.";
+                case PostgresException { SqlState: "57P03" }:
+                    return "el servidor está arrancando o no acepta conexiones todavía.";
+                case PostgresException pg:
+                    return $"PostgreSQL respondió con el error {pg.SqlState}; el detalle está en el log.";
+                case TimeoutException:
+                    return "no respondió a tiempo.";
+                case SocketException:
+                    return "no se pudo conectar al servidor.";
+            }
+        }
+        return "falló la consulta; el detalle está en el log.";
+    }
 
     /// <summary>Lo que no se puede calcular sin la base: se muestra apagado, no como falla propia.</summary>
     public static ComponentHealth WithoutDatabase(string key, string name) =>

@@ -39,7 +39,7 @@ export function HealthPanel({ status, error }: { status: SystemStatus | null; er
   );
 }
 
-/** Los huecos en que STR no estuvo corriendo: lo que mandó el PLC en ellos no llegó. */
+/** Los huecos en que STR no estuvo corriendo: lo que mandó el PLC en ellos pudo no llegar. */
 export function DowntimePanel({ status }: { status: SystemStatus }) {
   return (
     <section className="panel">
@@ -47,8 +47,9 @@ export function DowntimePanel({ status }: { status: SystemStatus }) {
         Cuándo no estuvo corriendo STR <small>últimos 30 días</small>
       </h2>
       <p className="hint">
-        Corriendo desde el {fullDate(status.run.startedAt)}. Lo que mandó el PLC mientras STR no corría no llegó; el Sizer
-        guarda sus eventos y STR los recupera al volver.
+        Corriendo desde el {fullDate(status.run.startedAt)}. Lo que mandó el PLC mientras STR no corría pudo no llegar:
+        depende de si el PLC guarda y reenvía lo que no pudo entregar (pregunta abierta M4). El Sizer guarda sus eventos y
+        STR los recupera al volver.
       </p>
       {status.downtime.length === 0 ? (
         <p className="hint">Sin huecos registrados.</p>

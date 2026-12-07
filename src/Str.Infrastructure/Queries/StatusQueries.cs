@@ -4,7 +4,11 @@ using Str.Infrastructure.Persistence;
 
 namespace Str.Infrastructure.Queries;
 
-/// <summary>Lo que llegó de un origen (Sizer o PLC): el último evento y los que siguen sin procesarse.</summary>
+/// <summary>
+/// Lo que llegó de un origen (Sizer o PLC): el último evento y los que siguen sin procesarse. Abandoned cuenta solo los
+/// que llegaron dentro de la ventana pedida: hoy un evento abandonado no se puede reprocesar, y uno viejo dejaría al
+/// origen en rojo para siempre, tapando cualquier otro diagnóstico.
+/// </summary>
 public sealed record SourceActivity(string Source, DateTimeOffset? LastReceivedAt, int Pending, int Retrying, int Abandoned);
 
 /// <summary>Los envíos al ERP: cuántos esperan, cuántos están fallando, el último que salió y el último error.</summary>
@@ -16,7 +20,7 @@ public sealed record OutboxActivity(int Pending, int Failing, DateTimeOffset? La
 /// </summary>
 public sealed class StatusQueries(StrDbContext db)
 {
-    public async Task<SourceActivity> SourceAsync(string source, CancellationToken ct)
+    public async Task<SourceActivity> SourceAsync(string source, DateTimeOffset abandonedSince, CancellationToken ct)
     {
         var inbox = db.Inbox.AsNoTracking().Where(m => m.Source == source);
         var last = await inbox.MaxAsync(m => (DateTimeOffset?)m.ReceivedAt, ct);
@@ -24,7 +28,8 @@ public sealed class StatusQueries(StrDbContext db)
         var pending = await open.CountAsync(ct);
         // El mismo criterio que InboxProcessor: tras MaxAttempts intentos el evento ya no se vuelve a tomar.
         var retrying = await open.CountAsync(m => m.Attempts > 0 && m.Attempts < InboxProcessor.MaxAttempts, ct);
-        var abandoned = await open.CountAsync(m => m.Attempts >= InboxProcessor.MaxAttempts, ct);
+        var abandoned = await open.CountAsync(
+            m => m.Attempts >= InboxProcessor.MaxAttempts && m.ReceivedAt >= abandonedSince, ct);
         return new SourceActivity(source, last, pending, retrying, abandoned);
     }
 

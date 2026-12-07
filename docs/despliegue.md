@@ -125,7 +125,7 @@ Luego comprueba como en la primera instalación.
 
 - **Salud:** la vista Técnico muestra cada componente en verde, amarillo, rojo o gris, y la pestaña lleva una insignia
   si alguno pide atención. También lista cuándo no estuvo corriendo STR en los últimos 30 días: lo que mandó el PLC en
-  esos huecos no llegó (ADR 0016).
+  esos huecos pudo no llegar, según si el PLC reenvía lo que no pudo entregar (pregunta M4; ADR 0016).
 - **Logs:** van a journald, cada línea con su nivel. `journalctl -u str-api -f` para seguirlos,
   `journalctl -u str-api -p warning --since today` para ver solo avisos y errores. Cuánto se guarda lo define
   journald (`SystemMaxUse` en `/etc/systemd/journald.conf`).

@@ -37,8 +37,11 @@ public static class Endpoints
     // Entradas de los equipos: guardar en inbox y responder de inmediato. Nunca procesar aquí.
     private static void MapIntegrations(WebApplication app)
     {
-        app.MapPost("/integrations/sizer/events", async (HttpRequest request, SizerEventIngestor ingestor, CancellationToken ct) =>
+        app.MapPost("/integrations/sizer/events", async (HttpRequest request, SizerEventIngestor ingestor,
+            SizerConnectionStatus status, CancellationToken ct) =>
         {
+            // Para el estado del dashboard: el Sizer alcanzó la dirección del callback, venga lo que venga en el cuerpo.
+            status.CallbackReceived();
             await ingestor.IngestAsync(await ReadBodyAsync(request, ct), ct);
             return Results.Ok();
         });

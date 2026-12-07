@@ -42,7 +42,8 @@ public sealed record LotTotals(decimal InboundKg, decimal PackedKg, int Outbound
 
 /// <summary>
 /// Lot es null si el código no está registrado en STR pero aparece en lecturas o en packs del Sizer. Downtime son los
-/// huecos en que STR no estuvo corriendo mientras el lote estaba en la línea: lo que mandó el PLC en ellos no llegó.
+/// huecos en que STR no estuvo corriendo mientras el lote estaba en la línea: lo que mandó el PLC en ellos pudo no
+/// llegar, según lo que haga el PLC cuando STR no responde (pregunta M4).
 /// </summary>
 public sealed record LotTrace(
     string Code, LotInfo? Lot, InboundSummary Inbound, IReadOnlyList<LotPack> Packs, LotTotals Totals,

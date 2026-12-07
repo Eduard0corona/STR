@@ -31,6 +31,9 @@ public sealed class SystemStatus(
     /// <summary>Cuánto hacia atrás se muestran los huecos en que STR no estuvo corriendo.</summary>
     public static readonly TimeSpan DowntimeWindow = TimeSpan.FromDays(30);
 
+    /// <summary>Los eventos abandonados de antes no cuentan: no se pueden reprocesar y dejarían el rojo para siempre.</summary>
+    public static readonly TimeSpan AbandonedWindow = TimeSpan.FromDays(1);
+
     public async Task<StatusResponse> BuildAsync(CancellationToken ct)
     {
         var now = time.GetUtcNow();
@@ -43,8 +46,8 @@ public sealed class SystemStatus(
 
         try
         {
-            var sizerActivity = await queries.SourceAsync(SizerEventIngestor.Source, ct);
-            var plcActivity = await queries.SourceAsync(PlcEventIngestor.Source, ct);
+            var sizerActivity = await queries.SourceAsync(SizerEventIngestor.Source, now - AbandonedWindow, ct);
+            var plcActivity = await queries.SourceAsync(PlcEventIngestor.Source, now - AbandonedWindow, ct);
             var outbox = await queries.OutboxAsync(ct);
             downtime = await queries.DowntimeAsync(now - DowntimeWindow, now, ct);
 
@@ -53,6 +56,7 @@ public sealed class SystemStatus(
                 options.SubscribeOnStartup && !string.IsNullOrWhiteSpace(options.CallbackUrl),
                 StatusConfig.SafeUrl(options.CallbackUrl),
                 options.Events.Distinct().Count(),
+                options.ResubscribeMinutes,
                 sizer.Snapshot(),
                 sizerActivity,
                 run.StartedAt)));
@@ -63,7 +67,7 @@ public sealed class SystemStatus(
         {
             // El estado tiene que responder justo cuando la base falla: es cuando más se necesita.
             log.LogWarning(ex, "No se pudo consultar la base para el estado del dashboard");
-            components.Add(HealthRules.Database(ex.Message));
+            components.Add(HealthRules.Database(ex));
             components.Add(HealthRules.WithoutDatabase("sizer", "Sizer"));
             components.Add(HealthRules.WithoutDatabase("plc", "PLC"));
             components.Add(HealthRules.WithoutDatabase("erp", "ERP"));

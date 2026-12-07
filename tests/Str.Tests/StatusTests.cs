@@ -1,8 +1,10 @@
+using System.Net.Sockets;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Npgsql;
 using Str.Api.Status;
 using Str.Application.Traceability;
 using Str.Infrastructure.Persistence;
@@ -63,17 +65,20 @@ public sealed class StatusQueriesTests(PostgresFixture pg) : IAsyncLifetime
     public async Task A_source_reports_its_last_event_and_what_is_still_pending_retrying_or_abandoned()
     {
         await Add(
+            Inbox("sizer", "viejo", -2000, processed: false, attempts: 10),
             Inbox("sizer", "a", 0, processed: true),
             Inbox("sizer", "b", 1, processed: false),
             Inbox("sizer", "c", 2, processed: false, attempts: 3),
             Inbox("sizer", "d", 3, processed: false, attempts: 10),
             Inbox("plc", "e", 9, processed: true));
+        var since = T0.AddDays(-1);
 
-        var sizer = await Query(q => q.SourceAsync("sizer", Ct));
-        var plc = await Query(q => q.SourceAsync("plc", Ct));
-        var none = await Query(q => q.SourceAsync("otro", Ct));
+        var sizer = await Query(q => q.SourceAsync("sizer", since, Ct));
+        var plc = await Query(q => q.SourceAsync("plc", since, Ct));
+        var none = await Query(q => q.SourceAsync("otro", since, Ct));
 
-        Assert.Equal(new SourceActivity("sizer", T0.AddMinutes(3), 3, 1, 1), sizer);
+        // El abandonado de hace más de un día no cuenta como abandonado, pero sigue sin procesarse.
+        Assert.Equal(new SourceActivity("sizer", T0.AddMinutes(3), 4, 1, 1), sizer);
         Assert.Equal(new SourceActivity("plc", T0.AddMinutes(9), 0, 0, 0), plc);
         Assert.Equal(new SourceActivity("otro", null, 0, 0, 0), none);
     }
@@ -123,12 +128,15 @@ public sealed class HealthRulesTests
         IReadOnlyList<SizerSubscriptionOutcome>? subs = null,
         SizerCallOutcome? lastCall = null,
         DateTimeOffset? lastEvent = null,
+        DateTimeOffset? lastCallback = null,
         int retrying = 0,
         int abandoned = 0) => new(
             subscribe,
             Callback,
             Events.Length,
-            new SizerStatusSnapshot(lastCall, lastCall is { Ok: false } ? lastCall : null, subs ?? Events.Select(e => Sub(e)).ToList()),
+            10,
+            new SizerStatusSnapshot(
+                lastCall, lastCall is { Ok: false } ? lastCall : null, subs ?? Events.Select(e => Sub(e)).ToList(), lastCallback),
             new SourceActivity("sizer", lastEvent, retrying + abandoned, retrying, abandoned),
             Start);
 
@@ -175,7 +183,7 @@ public sealed class HealthRulesTests
     }
 
     [Fact]
-    public void Subscribed_without_any_event_since_str_started_points_to_the_callback_address()
+    public void Subscribed_without_any_callback_since_str_started_points_to_the_callback_address()
     {
         var never = HealthRules.Sizer(Sizer(lastEvent: null));
         var beforeStart = HealthRules.Sizer(Sizer(lastEvent: Start.AddMinutes(-5)));
@@ -186,21 +194,58 @@ public sealed class HealthRulesTests
     }
 
     [Fact]
-    public void Subscribed_and_receiving_is_ok_with_the_time_of_the_last_event()
+    public void Events_that_only_arrive_by_recovery_do_not_make_the_callback_look_fine()
     {
-        var h = HealthRules.Sizer(Sizer(lastEvent: Start.AddMinutes(3)));
+        // El callback está bloqueado: la recuperación trae los eventos cada 10 min y el inbox se ve al día.
+        var recoveredOnly = HealthRules.Sizer(Sizer(lastEvent: Start.AddMinutes(10)));
+        var callbackStopped = HealthRules.Sizer(Sizer(lastEvent: Start.AddMinutes(30), lastCallback: Start.AddMinutes(5)));
+
+        Assert.Equal(HealthState.Warn, recoveredOnly.State);
+        Assert.Contains("recuperación", recoveredOnly.Message);
+        Assert.Contains(Callback, recoveredOnly.Message);
+        Assert.Equal(HealthState.Warn, callbackStopped.State);
+        Assert.Equal(Start.AddMinutes(5), callbackStopped.LastActivityAt);
+    }
+
+    [Fact]
+    public void Receiving_by_the_callback_is_ok_with_the_time_of_the_last_event()
+    {
+        var h = HealthRules.Sizer(Sizer(lastEvent: Start.AddMinutes(3), lastCallback: Start.AddMinutes(3)));
 
         Assert.Equal(HealthState.Ok, h.State);
         Assert.Equal(Start.AddMinutes(3), h.LastActivityAt);
     }
 
     [Fact]
-    public void Abandoned_events_come_before_everything_and_retrying_ones_are_a_warning()
+    public void Abandoned_events_do_not_hide_a_connection_problem_and_retrying_ones_are_a_warning()
     {
         var failed = new SizerCallOutcome("Subscribe", Start, false, "timeout");
+        var ok = Start.AddMinutes(3);
 
-        Assert.Contains("abandonaron", HealthRules.Sizer(Sizer(lastCall: failed, abandoned: 2)).Message);
-        Assert.Equal(HealthState.Warn, HealthRules.Sizer(Sizer(lastEvent: Start.AddMinutes(3), retrying: 1)).State);
+        Assert.Contains("timeout", HealthRules.Sizer(Sizer(lastCall: failed, abandoned: 2)).Message);
+        Assert.Contains(Callback, HealthRules.Sizer(Sizer(lastEvent: null, abandoned: 2)).Message);
+        Assert.Equal(HealthState.Bad, HealthRules.Sizer(Sizer(lastEvent: ok, lastCallback: ok, abandoned: 2)).State);
+        Assert.Equal(HealthState.Warn, HealthRules.Sizer(Sizer(lastEvent: ok, lastCallback: ok, retrying: 1)).State);
+    }
+
+    [Fact]
+    public void Database_errors_are_shown_without_the_npgsql_message_that_can_carry_the_user()
+    {
+        var auth = HealthRules.Database(new PostgresException(
+            "password authentication failed for user \"operador_db\"", "FATAL", "FATAL", "28P01"));
+        var unreachable = HealthRules.Database(new NpgsqlException("Failed to connect to 10.0.0.5:5432", new SocketException(111)));
+        // Así llega de EF Core: la falla de conexión envuelta en una InvalidOperationException.
+        var wrapped = HealthRules.Database(new InvalidOperationException(
+            "An exception has been raised that is likely due to a transient failure.",
+            new NpgsqlException("Failed to connect to 10.0.0.5:5432", new SocketException(111))));
+        var other = HealthRules.Database(new InvalidOperationException("Host=10.0.0.5;Username=operador_db"));
+
+        Assert.Equal(HealthState.Bad, auth.State);
+        Assert.Contains("usuario o la contraseña", auth.Message);
+        Assert.Contains("no se pudo conectar", unreachable.Message);
+        Assert.Contains("no se pudo conectar", wrapped.Message);
+        Assert.All(new[] { auth, unreachable, wrapped, other }, h => Assert.DoesNotContain("operador_db", h.Message));
+        Assert.All(new[] { auth, unreachable, wrapped, other }, h => Assert.DoesNotContain("10.0.0.5", h.Message));
     }
 
     [Fact]

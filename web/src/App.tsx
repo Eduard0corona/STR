@@ -26,6 +26,7 @@ export default function App() {
   const badge: Partial<Record<View, { text: string; cls: string }>> = {};
   if (data && data.pendingReview.total > 0) badge.operacion = { text: String(data.pendingReview.total), cls: "warn" };
   // Técnico: rojo si algún componente falla, amarillo si alguno pide atención. Sin estado todavía, los eventos fallidos.
+  const databaseDown = systemStatus?.components.some((c) => c.key === "database" && c.state === "Bad") ?? false;
   const bad = systemStatus?.components.filter((c) => c.state === "Bad").length ?? 0;
   const warn = systemStatus?.components.filter((c) => c.state === "Warn").length ?? 0;
   if (bad > 0) badge.tecnico = { text: String(bad), cls: "bad" };
@@ -54,7 +55,13 @@ export default function App() {
       </header>
 
       <main>
-        {error && <p className="msg bad">{error}. Revisa que la API de STR esté corriendo.</p>}
+        {error && (
+          <p className="msg bad">
+            {databaseDown
+              ? "La base de datos de STR no responde. El detalle está en la vista Técnico."
+              : `${error}. Revisa que la API de STR esté corriendo.`}
+          </p>
+        )}
         {warning && (
           <p className="msg bad" role="alert">
             {warning} <button className="link" onClick={clearWarning}>Cerrar</button>
@@ -69,11 +76,7 @@ export default function App() {
           <Trace request={traceRequest} />
         </div>
         <div className="view" hidden={view !== "tecnico"}>
-          {data ? (
-            <Technical data={data} active={view === "tecnico"} status={systemStatus} statusError={statusError} />
-          ) : (
-            !error && <p className="hint">Cargando…</p>
-          )}
+          <Technical data={data} active={view === "tecnico"} status={systemStatus} statusError={statusError} />
         </div>
         <div className="view" hidden={view !== "simulador"}>
           <Simulator onDone={() => void refresh()} />
