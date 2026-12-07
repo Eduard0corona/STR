@@ -29,7 +29,8 @@ export default function App() {
   const databaseDown = systemStatus?.components.some((c) => c.key === "database" && c.state === "Bad") ?? false;
   const bad = systemStatus?.components.filter((c) => c.state === "Bad").length ?? 0;
   const warn = systemStatus?.components.filter((c) => c.state === "Warn").length ?? 0;
-  if (bad > 0) badge.tecnico = { text: String(bad), cls: "bad" };
+  if (statusError) badge.tecnico = { text: "!", cls: "bad" };
+  else if (bad > 0) badge.tecnico = { text: String(bad), cls: "bad" };
   else if (warn > 0) badge.tecnico = { text: String(warn), cls: "warn" };
   else if (!systemStatus && data && data.inboxFailed.length > 0)
     badge.tecnico = { text: data.inboxFailed.length >= 10 ? "10+" : String(data.inboxFailed.length), cls: "bad" };

@@ -183,7 +183,7 @@ export type LotTrace = {
     outboundBin: { id: number; binCode: string; netWeightKg: number | null; readAt: string; erp: ErpStatus } | null;
   }[];
   totals: { inboundKg: number; packedKg: number; outboundBins: number; sentToErp: number };
-  /** Huecos en que STR no corrió mientras el lote estaba en la línea: lo que mandó el PLC en ellos no llegó. */
+  /** Huecos en que STR no corrió mientras el lote estaba en la línea: lo que mandó el PLC en ellos pudo no llegar (pregunta M4). */
   downtime: Downtime[];
 };
 

@@ -29,7 +29,10 @@ export function useStatus(refreshKey: unknown) {
         setError(null);
       })
       .catch((e: unknown) => {
-        if (id === latest.current) setError(e instanceof Error ? e.message : "No se pudo consultar el estado de STR");
+        if (id !== latest.current) return;
+        // Sin respuesta no se muestra el último estado bueno: con la API caída, STR saldría «bien».
+        setStatus(null);
+        setError(e instanceof Error ? e.message : "No se pudo consultar el estado de STR");
       });
   }, [refreshKey, tick]);
 
