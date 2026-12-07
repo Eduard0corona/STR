@@ -178,6 +178,58 @@ public class SizerCallGateTests
         Assert.Equal(Five, sizer.Times[1] - sizer.Times[0]);
     }
 
+    [Fact]
+    public async Task The_gate_records_how_each_call_ended_for_the_dashboard()
+    {
+        var status = new SizerConnectionStatus(_time);
+        var gate = new SizerCallGate(Five, _time, status);
+
+        await gate.RunAsync("Subscribe", _ => Task.FromResult(1), Ct);
+        Assert.Equal(("Subscribe", true), (status.Snapshot().LastCall!.Operation, status.Snapshot().LastCall!.Ok));
+        Assert.Null(status.Snapshot().LastFailure);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => AfterThePause(
+            gate.RunAsync<int>("GetOutlets", _ => throw new HttpRequestException("sin respuesta"), Ct)));
+        var failed = status.Snapshot().LastCall!;
+        Assert.Equal(("GetOutlets", false, "sin respuesta"), (failed.Operation, failed.Ok, failed.Error));
+        Assert.Equal(failed, status.Snapshot().LastFailure);
+
+        await AfterThePause(gate.RunAsync("GetEvents", _ => Task.FromResult(2), Ct));
+        Assert.True(status.Snapshot().LastCall!.Ok);
+        Assert.Equal("GetOutlets", status.Snapshot().LastFailure!.Operation);
+    }
+
+    [Fact]
+    public async Task A_call_cut_short_because_str_is_stopping_is_not_a_sizer_failure()
+    {
+        var status = new SizerConnectionStatus(_time);
+        var gate = new SizerCallGate(Five, _time, status);
+        using var stopping = new CancellationTokenSource();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => gate.RunAsync<int>("UnSubscribe", async c =>
+        {
+            await stopping.CancelAsync();
+            c.ThrowIfCancellationRequested();
+            return 0;
+        }, stopping.Token));
+
+        Assert.Null(status.Snapshot().LastCall);
+    }
+
+    [Fact]
+    public async Task The_gateways_name_each_call_after_the_sizer_method()
+    {
+        var status = new SizerConnectionStatus(_time);
+        var gate = new SizerCallGate(Five, _time, status);
+        using var http = new HttpClient(new RecordingSizer(_time)) { BaseAddress = new Uri("http://sizer:8001/") };
+
+        await new SizerHttpEventGateway(http, gate).GetLastEventIdAsync("PackComplete", Ct);
+        Assert.Equal("GetLastEventId", status.Snapshot().LastCall!.Operation);
+
+        await AfterThePause(new SizerHttpGateway(http, gate).ChangeBatchAsync("L-PRUEBA", Ct));
+        Assert.Equal("ChangeBatch", status.Snapshot().LastCall!.Operation);
+    }
+
     /// <summary>La llamada no sale hasta que pasan 5 s del reloj falso.</summary>
     private async Task<T> AfterThePause<T>(Task<T> call)
     {

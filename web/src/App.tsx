@@ -4,11 +4,14 @@ import Simulator from "./Simulator";
 import Technical from "./Technical";
 import Trace, { type TraceKind, type TraceRequest } from "./Trace";
 import { useOverview } from "./useOverview";
+import { useStatus } from "./useStatus";
 import { VIEWS, useView, type View } from "./useView";
 
 export default function App() {
   const { status, data, error, warning, refresh, clearWarning } = useOverview();
   const { view, go } = useView();
+  // Se vuelve a pedir con cada cambio del overview y, por su cuenta, cada 15 s (ver useStatus).
+  const { status: systemStatus, error: statusError } = useStatus(data);
   const [traceRequest, setTraceRequest] = useState<TraceRequest | null>(null);
 
   const openTrace = useCallback(
@@ -22,7 +25,12 @@ export default function App() {
   // Las insignias de las pestañas avisan de lo que hay que atender aunque se esté en otra vista.
   const badge: Partial<Record<View, { text: string; cls: string }>> = {};
   if (data && data.pendingReview.total > 0) badge.operacion = { text: String(data.pendingReview.total), cls: "warn" };
-  if (data && data.inboxFailed.length > 0)
+  // Técnico: rojo si algún componente falla, amarillo si alguno pide atención. Sin estado todavía, los eventos fallidos.
+  const bad = systemStatus?.components.filter((c) => c.state === "Bad").length ?? 0;
+  const warn = systemStatus?.components.filter((c) => c.state === "Warn").length ?? 0;
+  if (bad > 0) badge.tecnico = { text: String(bad), cls: "bad" };
+  else if (warn > 0) badge.tecnico = { text: String(warn), cls: "warn" };
+  else if (!systemStatus && data && data.inboxFailed.length > 0)
     badge.tecnico = { text: data.inboxFailed.length >= 10 ? "10+" : String(data.inboxFailed.length), cls: "bad" };
 
   return (
@@ -61,7 +69,11 @@ export default function App() {
           <Trace request={traceRequest} />
         </div>
         <div className="view" hidden={view !== "tecnico"}>
-          {data ? <Technical data={data} active={view === "tecnico"} /> : !error && <p className="hint">Cargando…</p>}
+          {data ? (
+            <Technical data={data} active={view === "tecnico"} status={systemStatus} statusError={statusError} />
+          ) : (
+            !error && <p className="hint">Cargando…</p>
+          )}
         </div>
         <div className="view" hidden={view !== "simulador"}>
           <Simulator onDone={() => void refresh()} />

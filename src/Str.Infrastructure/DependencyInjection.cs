@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Str.Application.Abstractions;
 using Str.Infrastructure.Messaging;
+using Str.Infrastructure.Monitoring;
 using Str.Infrastructure.Persistence;
 using Str.Infrastructure.Queries;
 
@@ -17,6 +19,11 @@ public static class DependencyInjection
         services.AddScoped<IInbox, EfInbox>();
         services.AddScoped<IOutbox, EfOutbox>();
         services.AddScoped<TraceabilityQueries>();
+        services.AddScoped<StatusQueries>();
+        services.TryAddSingleton(TimeProvider.System);
+        // Primero, para que se detenga al último y su hora de parada quede después de la de los demás servicios.
+        services.AddSingleton<ServiceRunRecorder>();
+        services.AddHostedService(sp => sp.GetRequiredService<ServiceRunRecorder>());
         services.AddHostedService<InboxProcessor>();
         services.AddHostedService<OutboxDispatcher>();
         return services;

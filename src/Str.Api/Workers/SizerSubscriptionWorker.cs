@@ -11,6 +11,7 @@ namespace Str.Api.Workers;
 public sealed class SizerSubscriptionWorker(
     IServiceScopeFactory scopes,
     IOptions<SizerOptions> options,
+    SizerConnectionStatus status,
     ILogger<SizerSubscriptionWorker> log) : BackgroundService
 {
     private readonly SizerOptions _options = options.Value;
@@ -64,6 +65,7 @@ public sealed class SizerSubscriptionWorker(
             // Primero suscribir y luego recuperar: así no queda hueco entre ambos pasos. Cada llamada espera su turno
             // en SizerCallGate, así que con 4 eventos una sincronización tarda de 40 a 60 s.
             var subscribed = await gateway.SubscribeAsync(name, _options.CallbackUrl, ct);
+            status.Subscribed(name, subscribed);
             if (!subscribed) log.LogWarning("El Sizer rechazó la suscripción a {Event}", name);
 
             var added = await recovery.RecoverAsync(name, ct);

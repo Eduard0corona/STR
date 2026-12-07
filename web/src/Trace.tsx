@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { traceLot, traceOutboundBin, type BinTrace, type ErpStatus, type InboundSummary, type LotTrace } from "./api";
-import { BIN_LABEL, ERP_LABEL, LOT_LABEL, count, fullDate as time, kg } from "./format";
+import { BIN_LABEL, ERP_LABEL, LOT_LABEL, count, duration, fullDate as time, kg } from "./format";
 
 export type TraceKind = "bin" | "lot";
 type Kind = TraceKind;
@@ -170,6 +170,19 @@ export default function Trace({ request }: { request: TraceRequest | null }) {
             )}
             {lot.lot?.sizerBatchId != null && <small>lote {lot.lot.sizerBatchId} en el Sizer</small>}
           </div>
+          {lot.downtime.length > 0 && (
+            <div className="msg warn">
+              STR no estuvo corriendo durante parte de este lote: lo que mandó el PLC en esos periodos no llegó, así que
+              pueden faltar lecturas, pesos o bins de salida.
+              <ul>
+                {lot.downtime.map((d) => (
+                  <li key={d.from}>
+                    {time(d.from)} a {time(d.to)} ({duration(d.from, d.to)}){d.clean ? "" : ", se cayó: el inicio es aproximado"}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="totals">
             <div><b>{kg(lot.totals.inboundKg)}</b><small>entraron</small></div>
             <div><b>{kg(lot.totals.packedKg)}</b><small>en packs del Sizer</small></div>

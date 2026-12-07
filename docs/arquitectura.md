@@ -26,7 +26,7 @@ flowchart LR
 |---|---|---|
 | `Str.Domain` | Entidades y estados | nada |
 | `Str.Application` | `TraceabilityService` y los puertos | Domain |
-| `Str.Infrastructure` | EF Core y migraciones, inbox, outbox y sus workers | Application |
+| `Str.Infrastructure` | EF Core y migraciones, inbox, outbox y sus workers, registro de corridas de STR | Application |
 | `Str.Integrations.Sizer` | Cliente de la API del Sizer y parseo de eventos | Application |
 | `Str.Integrations.Plc` | Contrato del PLC | Application |
 | `Str.Integrations.Erp` | Adaptadores de ERP | Application |

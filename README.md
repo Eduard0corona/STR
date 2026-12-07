@@ -177,6 +177,8 @@ Respuesta: `{ "accepted": true, "duplicate": false }`.
 - `GET /api/trace/outbound-bin?code=`, `GET /api/trace/lot?code=` — trazabilidad de un bin de salida o de un lote.
 - `GET /api/sizer-events?type=&limit=` — los últimos eventos del Sizer tal como llegaron, con lo que STR hizo con cada
   uno. Lee el inbox; no llama al Sizer.
+- `GET /api/status` — salud de cada componente, huecos en que STR no estuvo corriendo y configuración sin secretos.
+  Lee la base de STR y lo que STR registró de sus llamadas; no llama al Sizer (ADR 0016).
 - `GET /api/sizer/staged-batches`, `GET /api/sizer/outlets` — diagnóstico del Sizer, uso manual.
 - `POST /api/sim/pack-complete` — solo en desarrollo.
 - `/hubs/monitor` — SignalR. `GET /health`.

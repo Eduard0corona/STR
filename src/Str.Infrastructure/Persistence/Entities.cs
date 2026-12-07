@@ -27,3 +27,21 @@ public sealed class OutboxMessage
     public int Attempts { get; set; }
     public string? LastError { get; set; }
 }
+
+/// <summary>
+/// Una corrida de STR, de que arranca a que se detiene. Entre una y la siguiente STR no estuvo corriendo: lo que mandó
+/// el PLC en ese hueco no llegó. El Id lo genera cada proceso al arrancar, así que no se repite.
+/// </summary>
+public sealed class ServiceRun
+{
+    public Guid Id { get; set; }
+    public DateTimeOffset StartedAt { get; set; }
+
+    /// <summary>Se actualiza cada minuto: si STR se cae sin detenerse, es lo último que se sabe de esa corrida.</summary>
+    public DateTimeOffset LastSeenAt { get; set; }
+
+    /// <summary>Null mientras corre, o si se cayó sin detenerse.</summary>
+    public DateTimeOffset? StoppedAt { get; set; }
+
+    public string Version { get; set; } = "";
+}

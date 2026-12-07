@@ -1,0 +1,280 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using Str.Api.Status;
+using Str.Application.Traceability;
+using Str.Infrastructure.Persistence;
+using Str.Infrastructure.Queries;
+using Str.Integrations.Sizer;
+
+namespace Str.Tests;
+
+/// <summary>Lo que el estado del dashboard lee de la base: el último evento de cada origen y los envíos al ERP.</summary>
+[Collection(PostgresCollection.Name)]
+public sealed class StatusQueriesTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private static readonly CancellationToken Ct = CancellationToken.None;
+    private static readonly DateTimeOffset T0 = new(2026, 12, 7, 8, 0, 0, TimeSpan.Zero);
+
+    public Task InitializeAsync() => pg.ResetAsync();
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    private async Task Add(params object[] rows)
+    {
+        await using var db = pg.CreateContext();
+        db.AddRange(rows);
+        await db.SaveChangesAsync(Ct);
+    }
+
+    private static InboxMessage Inbox(string source, string key, int minute, bool processed, int attempts = 0) => new()
+    {
+        Source = source,
+        MessageKey = key,
+        EventType = "Prueba",
+        Payload = "{}",
+        ReceivedAt = T0.AddMinutes(minute),
+        ProcessedAt = processed ? T0.AddMinutes(minute) : null,
+        Attempts = attempts,
+    };
+
+    private static OutboxMessage Outbox(string key, int? sentMinute, int attempts = 0, string? error = null) => new()
+    {
+        Destination = "log",
+        IdempotencyKey = key,
+        MessageType = "OutboundBin",
+        Payload = "{}",
+        CreatedAt = T0,
+        NextAttemptAt = T0,
+        ProcessedAt = sentMinute is { } m ? T0.AddMinutes(m) : null,
+        Attempts = attempts,
+        LastError = error,
+    };
+
+    private async Task<T> Query<T>(Func<StatusQueries, Task<T>> query)
+    {
+        await using var db = pg.CreateContext();
+        return await query(new StatusQueries(db));
+    }
+
+    [Fact]
+    public async Task A_source_reports_its_last_event_and_what_is_still_pending_retrying_or_abandoned()
+    {
+        await Add(
+            Inbox("sizer", "a", 0, processed: true),
+            Inbox("sizer", "b", 1, processed: false),
+            Inbox("sizer", "c", 2, processed: false, attempts: 3),
+            Inbox("sizer", "d", 3, processed: false, attempts: 10),
+            Inbox("plc", "e", 9, processed: true));
+
+        var sizer = await Query(q => q.SourceAsync("sizer", Ct));
+        var plc = await Query(q => q.SourceAsync("plc", Ct));
+        var none = await Query(q => q.SourceAsync("otro", Ct));
+
+        Assert.Equal(new SourceActivity("sizer", T0.AddMinutes(3), 3, 1, 1), sizer);
+        Assert.Equal(new SourceActivity("plc", T0.AddMinutes(9), 0, 0, 0), plc);
+        Assert.Equal(new SourceActivity("otro", null, 0, 0, 0), none);
+    }
+
+    [Fact]
+    public async Task The_outbox_reports_pending_failing_last_sent_and_the_latest_error()
+    {
+        Assert.Equal(new OutboxActivity(0, 0, null, null), await Query(q => q.OutboxAsync(Ct)));
+
+        await Add(
+            Outbox("enviado", sentMinute: 5),
+            Outbox("en-cola", sentMinute: null),
+            Outbox("viejo", sentMinute: null, attempts: 1, error: "error viejo"),
+            Outbox("fallando", sentMinute: null, attempts: 2, error: "timeout"));
+
+        Assert.Equal(new OutboxActivity(3, 2, T0.AddMinutes(5), "timeout"), await Query(q => q.OutboxAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task Downtime_comes_newest_first_and_only_inside_the_window()
+    {
+        await Add(
+            new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddDays(-40), LastSeenAt = T0.AddDays(-40), StoppedAt = T0.AddDays(-40) },
+            new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddDays(-39), LastSeenAt = T0.AddDays(-2), StoppedAt = T0.AddDays(-2) },
+            new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddDays(-1), LastSeenAt = T0.AddHours(-3) },
+            new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddHours(-2), LastSeenAt = T0 });
+
+        var gaps = await Query(q => q.DowntimeAsync(T0.AddDays(-30), T0, Ct));
+
+        Assert.Equal(
+            new[] { new Downtime(T0.AddHours(-3), T0.AddHours(-2), false), new Downtime(T0.AddDays(-2), T0.AddDays(-1), true) },
+            gaps);
+    }
+}
+
+/// <summary>Cómo se ve cada componente. Solo usa lo que STR ya sabe: nunca llama al Sizer.</summary>
+public sealed class HealthRulesTests
+{
+    private static readonly DateTimeOffset Start = new(2026, 12, 7, 8, 0, 0, TimeSpan.Zero);
+    private const string Callback = "http://172.16.50.130:5080/integrations/sizer/events";
+    private static readonly string[] Events = ["PackComplete", "BatchChangeStarted", "BatchChange", "BatchStageChanged"];
+
+    private static SizerSubscriptionOutcome Sub(string name, bool accepted = true) => new(name, accepted, Start.AddSeconds(5));
+
+    private static SizerHealthInput Sizer(
+        bool subscribe = true,
+        IReadOnlyList<SizerSubscriptionOutcome>? subs = null,
+        SizerCallOutcome? lastCall = null,
+        DateTimeOffset? lastEvent = null,
+        int retrying = 0,
+        int abandoned = 0) => new(
+            subscribe,
+            Callback,
+            Events.Length,
+            new SizerStatusSnapshot(lastCall, lastCall is { Ok: false } ? lastCall : null, subs ?? Events.Select(e => Sub(e)).ToList()),
+            new SourceActivity("sizer", lastEvent, retrying + abandoned, retrying, abandoned),
+            Start);
+
+    [Fact]
+    public void With_the_subscription_off_the_sizer_shows_as_off()
+    {
+        var h = HealthRules.Sizer(Sizer(subscribe: false, subs: []));
+
+        Assert.Equal(HealthState.Off, h.State);
+        Assert.Contains("Sizer:SubscribeOnStartup", h.Message);
+    }
+
+    [Fact]
+    public void A_failed_call_is_bad_even_with_the_subscription_off_and_names_the_method_and_error()
+    {
+        var failed = new SizerCallOutcome("GetOutlets", Start.AddMinutes(1), false, "Connection refused");
+
+        var h = HealthRules.Sizer(Sizer(subscribe: false, subs: [], lastCall: failed));
+
+        Assert.Equal(HealthState.Bad, h.State);
+        Assert.Contains("GetOutlets", h.Message);
+        Assert.Contains("Connection refused", h.Message);
+        Assert.Equal(failed.At, h.LastActivityAt);
+    }
+
+    [Fact]
+    public void A_rejected_subscription_is_bad_and_names_the_events()
+    {
+        var subs = Events.Select(e => Sub(e, accepted: e != "BatchChange")).ToList();
+
+        var h = HealthRules.Sizer(Sizer(subs: subs, lastEvent: Start.AddMinutes(2)));
+
+        Assert.Equal(HealthState.Bad, h.State);
+        Assert.Contains("BatchChange", h.Message);
+    }
+
+    [Fact]
+    public void While_subscribing_the_sizer_waits()
+    {
+        var h = HealthRules.Sizer(Sizer(subs: [Sub("PackComplete")]));
+
+        Assert.Equal(HealthState.Warn, h.State);
+        Assert.Contains("1 de 4", h.Message);
+    }
+
+    [Fact]
+    public void Subscribed_without_any_event_since_str_started_points_to_the_callback_address()
+    {
+        var never = HealthRules.Sizer(Sizer(lastEvent: null));
+        var beforeStart = HealthRules.Sizer(Sizer(lastEvent: Start.AddMinutes(-5)));
+
+        Assert.Equal(HealthState.Warn, never.State);
+        Assert.Contains(Callback, never.Message);
+        Assert.Equal(HealthState.Warn, beforeStart.State);
+    }
+
+    [Fact]
+    public void Subscribed_and_receiving_is_ok_with_the_time_of_the_last_event()
+    {
+        var h = HealthRules.Sizer(Sizer(lastEvent: Start.AddMinutes(3)));
+
+        Assert.Equal(HealthState.Ok, h.State);
+        Assert.Equal(Start.AddMinutes(3), h.LastActivityAt);
+    }
+
+    [Fact]
+    public void Abandoned_events_come_before_everything_and_retrying_ones_are_a_warning()
+    {
+        var failed = new SizerCallOutcome("Subscribe", Start, false, "timeout");
+
+        Assert.Contains("abandonaron", HealthRules.Sizer(Sizer(lastCall: failed, abandoned: 2)).Message);
+        Assert.Equal(HealthState.Warn, HealthRules.Sizer(Sizer(lastEvent: Start.AddMinutes(3), retrying: 1)).State);
+    }
+
+    [Fact]
+    public void The_plc_is_off_until_its_first_event_and_reports_failures()
+    {
+        Assert.Equal(HealthState.Off, HealthRules.Plc(new SourceActivity("plc", null, 0, 0, 0)).State);
+        Assert.Equal(HealthState.Ok, HealthRules.Plc(new SourceActivity("plc", Start, 0, 0, 0)).State);
+        Assert.Equal(HealthState.Warn, HealthRules.Plc(new SourceActivity("plc", Start, 1, 1, 0)).State);
+        Assert.Equal(HealthState.Bad, HealthRules.Plc(new SourceActivity("plc", Start, 2, 1, 1)).State);
+    }
+
+    [Fact]
+    public void The_erp_is_bad_while_sends_fail_and_shows_the_last_error()
+    {
+        Assert.Equal(HealthState.Off, HealthRules.Erp(new OutboxActivity(0, 0, null, null), "log").State);
+        Assert.Equal(HealthState.Ok, HealthRules.Erp(new OutboxActivity(2, 0, Start, null), "log").State);
+        Assert.Equal(HealthState.Ok, HealthRules.Erp(new OutboxActivity(0, 0, Start, null), "log").State);
+
+        var failing = HealthRules.Erp(new OutboxActivity(3, 1, Start, "503 Service Unavailable"), "sap");
+        Assert.Equal(HealthState.Bad, failing.State);
+        Assert.Contains("503 Service Unavailable", failing.Message);
+        Assert.Contains("sap", failing.Message);
+    }
+}
+
+/// <summary>La configuración que muestra el dashboard: nunca lleva secretos, porque no hay usuarios todavía (E3).</summary>
+public sealed class StatusConfigTests
+{
+    private sealed class Env : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = "Production";
+        public string ApplicationName { get; set; } = "Str.Api";
+        public string ContentRootPath { get; set; } = "/";
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+
+    private static string Json(IConfiguration config, SizerOptions? sizer = null, TraceabilityOptions? trace = null) =>
+        JsonSerializer.Serialize(StatusConfig.Build(sizer ?? new SizerOptions(), trace ?? new TraceabilityOptions(), config, new Env()));
+
+    private static IConfiguration Config(params (string Key, string Value)[] values) =>
+        new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build();
+
+    [Fact]
+    public void The_connection_string_shows_only_server_and_database_never_user_or_password()
+    {
+        var json = Json(Config(("ConnectionStrings:Str", "Host=10.0.0.5;Port=5433;Database=trazab;Username=operador_db;Password=s3cr3t")));
+
+        Assert.Contains("10.0.0.5:5433", json);
+        Assert.Contains("trazab", json);
+        Assert.DoesNotContain("s3cr3t", json);
+        Assert.DoesNotContain("operador_db", json);
+    }
+
+    [Fact]
+    public void Urls_lose_any_user_or_password_and_invalid_ones_are_not_echoed()
+    {
+        var sizer = new SizerOptions { BaseUrl = "http://admin:clave@192.168.1.50:8001/", CallbackUrl = "no-es-url clave2" };
+
+        var json = Json(Config(), sizer);
+
+        Assert.Contains("http://192.168.1.50:8001/", json);
+        Assert.DoesNotContain("clave", json);
+        Assert.DoesNotContain("admin", json);
+    }
+
+    [Fact]
+    public void Empty_bin_outlets_read_as_all_and_flags_read_as_yes_or_no()
+    {
+        var sections = StatusConfig.Build(
+            new SizerOptions { SubscribeOnStartup = true }, new TraceabilityOptions(), Config(), new Env());
+        var items = sections.SelectMany(s => s.Items).ToDictionary(i => i.Key + "|" + i.Label, i => i.Value);
+
+        Assert.Equal("todas", items["Traceability:BinOutletIds|Salidas que llenan bins"]);
+        Assert.Equal("sí", items["Sizer:SubscribeOnStartup|Suscribirse al arrancar"]);
+        Assert.Equal("no", items["Traceability:ActivateBatchesInSizer|Activar lotes en el Sizer"]);
+    }
+}

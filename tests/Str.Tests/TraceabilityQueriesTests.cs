@@ -315,6 +315,27 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task A_lot_shows_when_str_was_not_running_while_it_was_on_the_line_and_nothing_from_before()
+    {
+        await Lot("L-001");
+        await InboundBin("L-001", 400m, 0);
+        await using (var db = pg.CreateContext())
+        {
+            db.ServiceRuns.AddRange(
+                // Hueco antes de que existiera el lote: no le toca.
+                new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddHours(-3), LastSeenAt = T0.AddHours(-2), StoppedAt = T0.AddHours(-2) },
+                // Se cayó con el lote en la línea: su último latido fue a los 10 minutos.
+                new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddHours(-1), LastSeenAt = T0.AddMinutes(10) },
+                new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddMinutes(25), LastSeenAt = T0.AddMinutes(90) });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var trace = await Query(q => q.LotAsync("L-001", Ct));
+
+        Assert.Equal(new Downtime(T0.AddMinutes(10), T0.AddMinutes(25), Clean: false), Assert.Single(trace!.Downtime));
+    }
+
+    [Fact]
     public async Task A_lot_unknown_to_str_still_shows_its_reads_in_review_and_its_packs()
     {
         await InboundBin("EXTERNO", null, 0);

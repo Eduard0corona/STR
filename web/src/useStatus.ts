@@ -1,0 +1,37 @@
+import { useEffect, useRef, useState } from "react";
+import { getStatus, type SystemStatus } from "./api";
+
+// La salud se lee de la base de STR y de lo que STR registró de sus llamadas: pedirla seguido no le pega al Sizer.
+// Se refresca sola mientras la pestaña está a la vista, porque una falla no siempre genera un aviso de SignalR.
+const POLL_MS = 15000;
+
+/** Estado de STR para la vista Técnico y la insignia de su pestaña. `refreshKey` lo vuelve a pedir en cada cambio. */
+export function useStatus(refreshKey: unknown) {
+  const [status, setStatus] = useState<SystemStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  // Solo cuenta la respuesta de la consulta más reciente.
+  const latest = useRef(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") setTick((t) => t + 1);
+    }, POLL_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const id = ++latest.current;
+    getStatus()
+      .then((result) => {
+        if (id !== latest.current) return;
+        setStatus(result);
+        setError(null);
+      })
+      .catch((e: unknown) => {
+        if (id === latest.current) setError(e instanceof Error ? e.message : "No se pudo consultar el estado de STR");
+      });
+  }, [refreshKey, tick]);
+
+  return { status, error };
+}

@@ -350,6 +350,8 @@ namespace Str.Infrastructure.Persistence.Migrations
                     b.HasIndex("Source", "MessageKey")
                         .IsUnique();
 
+                    b.HasIndex("Source", "ReceivedAt");
+
                     b.HasIndex("Source", "EventType", "SourceSequence");
 
                     b.ToTable("inbox_messages", (string)null);
@@ -415,6 +417,37 @@ namespace Str.Infrastructure.Persistence.Migrations
                     b.HasIndex("ProcessedAt", "NextAttemptAt");
 
                     b.ToTable("outbox_messages", (string)null);
+                });
+
+            modelBuilder.Entity("Str.Infrastructure.Persistence.ServiceRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<DateTimeOffset?>("StoppedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("stopped_at");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StartedAt");
+
+                    b.ToTable("service_runs", (string)null);
                 });
 
             modelBuilder.Entity("Str.Domain.Traceability.InboundBin", b =>

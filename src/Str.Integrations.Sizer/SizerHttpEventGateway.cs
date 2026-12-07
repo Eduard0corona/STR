@@ -31,7 +31,7 @@ public sealed class SizerHttpEventGateway(HttpClient http, SizerCallGate gate) :
     public Task<string> GetEventsJsonAsync(string eventName, long from, long to, CancellationToken ct) =>
         GetAsync($"GetEvents?event={Uri.EscapeDataString(eventName)}&from={from}&to={to}", ct);
 
-    private Task<string> GetAsync(string relative, CancellationToken ct) => gate.RunAsync(async c =>
+    private Task<string> GetAsync(string relative, CancellationToken ct) => gate.RunAsync(relative.Split('?')[0], async c =>
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, Root + relative);
         request.Headers.Accept.ParseAdd("application/json");
@@ -40,7 +40,7 @@ public sealed class SizerHttpEventGateway(HttpClient http, SizerCallGate gate) :
         return await response.Content.ReadAsStringAsync(c);
     }, ct);
 
-    private Task<string> PostAsync(string method, object payload, CancellationToken ct) => gate.RunAsync(async c =>
+    private Task<string> PostAsync(string method, object payload, CancellationToken ct) => gate.RunAsync(method, async c =>
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, Root + method);
         request.Headers.Accept.ParseAdd("application/json");

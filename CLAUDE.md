@@ -137,7 +137,7 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (140 pruebas). Usa Testcontainers y necesita Docker.
+- `dotnet test Str.slnx` pasa completo (168 pruebas). Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
 - El dashboard consulta la trazabilidad por bin de salida o por lote (ADR 0013). Es por lote, no por bin de entrada:
@@ -146,6 +146,10 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
   `#/simulador`); funciona en monitor, pantalla táctil y teléfono. Operación muestra los bins en revisión del más viejo
   al más nuevo, hasta 100 y con el total, no solo los de las lecturas recientes, con Liberar y Rechazar; si esa
   pantalla queda en STR o en el panel de Rochin sigue abierto (E2).
+- La vista Técnico muestra la salud de cada componente (STR, base, Sizer, PLC, ERP), la configuración sin secretos y
+  cuándo no estuvo corriendo STR (`GET /api/status`, ADR 0016). La salud no llama al Sizer: sale de la base y de lo
+  que `SizerCallGate` y el worker de suscripción registran en `SizerConnectionStatus`. Las corridas quedan en
+  `service_runs`, y la trazabilidad de un lote avisa si STR no corrió mientras estaba en la línea.
 - El panel «Eventos del Sizer», en la vista Técnico, muestra lo que mandó el Sizer, tal como llegó, y qué hizo STR con
   cada evento. Lee el inbox (`GET /api/sizer-events`), no llama al Sizer, y solo consulta mientras su vista está abierta.
 - En planta corre como servicio de systemd; la API autocontenida sirve también el dashboard (`Web:Root`) y la base se

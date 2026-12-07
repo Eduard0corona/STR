@@ -43,7 +43,7 @@ public sealed class SizerHttpGateway(HttpClient http, SizerCallGate gate) : ISiz
         // (variedad, productor, layout). PENDIENTE de confirmar contra la planta.
         var payload = JsonSerializer.Serialize(new { Name = batchName, AvoidLayoutChange = true });
 
-        var body = await gate.RunAsync(async c =>
+        var body = await gate.RunAsync("ChangeBatch", async c =>
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, Root + "ChangeBatch");
             request.Headers.Accept.ParseAdd("application/json");
@@ -61,7 +61,7 @@ public sealed class SizerHttpGateway(HttpClient http, SizerCallGate gate) : ISiz
         throw new InvalidOperationException($"Respuesta inesperada de ChangeBatch: {body}");
     }
 
-    private Task<string> GetAsync(string method, CancellationToken ct) => gate.RunAsync(async c =>
+    private Task<string> GetAsync(string method, CancellationToken ct) => gate.RunAsync(method, async c =>
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, Root + method);
         request.Headers.Accept.ParseAdd("application/json");

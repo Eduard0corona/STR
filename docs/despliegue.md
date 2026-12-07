@@ -89,7 +89,9 @@ curl -f -o /dev/null http://localhost:5080/api/overview && echo "base: ok"   # /
 cat /opt/str/VERSION                   # el commit instalado: el mismo que out/str/VERSION donde se armó
 ```
 
-y abre `http://<servidor>:5080` en un navegador: el encabezado debe decir «Tiempo real: conectado».
+y abre `http://<servidor>:5080` en un navegador: el encabezado debe decir «Tiempo real: conectado». En la vista
+Técnico, «Salud de las conexiones» dice qué falta (por ejemplo, si el Sizer no alcanza la dirección del callback) y
+«Configuración» muestra con qué valores arrancó STR.
 
 ## 4. Actualizar una versión
 
@@ -121,6 +123,9 @@ Luego comprueba como en la primera instalación.
 
 ## 5. Operación
 
+- **Salud:** la vista Técnico muestra cada componente en verde, amarillo, rojo o gris, y la pestaña lleva una insignia
+  si alguno pide atención. También lista cuándo no estuvo corriendo STR en los últimos 30 días: lo que mandó el PLC en
+  esos huecos no llegó (ADR 0016).
 - **Logs:** van a journald, cada línea con su nivel. `journalctl -u str-api -f` para seguirlos,
   `journalctl -u str-api -p warning --since today` para ver solo avisos y errores. Cuánto se guarda lo define
   journald (`SystemMaxUse` en `/etc/systemd/journald.conf`).

@@ -1,13 +1,16 @@
-import type { Overview } from "./api";
+import type { Overview, SystemStatus } from "./api";
+import { ConfigPanel, DowntimePanel, HealthPanel } from "./Health";
 import { pretty, when } from "./format";
 import SizerEvents from "./SizerEvents";
 
-type Props = { data: Overview; active: boolean };
+type Props = { data: Overview; active: boolean; status: SystemStatus | null; statusError: string | null };
 
 /** Diagnóstico: lo que llegó, lo que falló y lo que se mandó al ERP, tal cual. */
-export default function Technical({ data, active }: Props) {
+export default function Technical({ data, active, status, statusError }: Props) {
   return (
     <>
+      <HealthPanel status={status} error={statusError} />
+
       <section className="panel">
         <h2>Eventos que no se pudieron procesar</h2>
         {data.inboxFailed.length === 0 ? (
@@ -65,6 +68,9 @@ export default function Technical({ data, active }: Props) {
         </div>
         {data.outbox.length === 0 && <p className="hint">Nada enviado todavía.</p>}
       </section>
+
+      {status && <DowntimePanel status={status} />}
+      {status && <ConfigPanel status={status} />}
     </>
   );
 }
