@@ -1,0 +1,113 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+using Str.Api.Workers;
+using Str.Application.Abstractions;
+using Str.Infrastructure.Messaging;
+using Str.Infrastructure.Persistence;
+using Str.Integrations.Sizer;
+
+namespace Str.Tests;
+
+/// <summary>
+/// Lo que el worker de suscripción le dice al estado del dashboard, con el inbox real y un Sizer falso. Es lo que
+/// distingue un callback bloqueado (los eventos solo entran por la recuperación) de un arranque normal.
+/// </summary>
+[Collection(PostgresCollection.Name)]
+public sealed class SizerSubscriptionWorkerTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private static readonly CancellationToken Ct = CancellationToken.None;
+    private static readonly DateTimeOffset T0 = new(2026, 12, 8, 8, 0, 0, TimeSpan.Zero);
+    private static readonly string[] Events = ["BatchChange", "BatchChangeStarted"];
+
+    private readonly FakeTimeProvider _time = new(T0);
+    private readonly ManySizerEvents _sizer = new();
+    private ServiceProvider _services = null!;
+    private SizerConnectionStatus _status = null!;
+
+    public Task InitializeAsync()
+    {
+        _status = new SizerConnectionStatus(_time);
+        _services = new ServiceCollection()
+            .AddDbContext<StrDbContext>(o => o.UseNpgsql(pg.ConnectionString))
+            .AddScoped<IInbox>(sp => new EfInbox(sp.GetRequiredService<StrDbContext>()))
+            .AddScoped<SizerEventIngestor>()
+            .AddScoped<SizerEventRecovery>()
+            .AddSingleton<ISizerEventGateway>(_sizer)
+            .BuildServiceProvider();
+        return pg.ResetAsync();
+    }
+
+    public async Task DisposeAsync() => await _services.DisposeAsync();
+
+    private SizerSubscriptionWorker Worker() => new(
+        _services.GetRequiredService<IServiceScopeFactory>(),
+        Options.Create(new SizerOptions
+        {
+            SubscribeOnStartup = true,
+            CallbackUrl = "http://172.16.50.130:5080/integrations/sizer/events",
+            Events = Events,
+        }),
+        _status,
+        NullLogger<SizerSubscriptionWorker>.Instance);
+
+    /// <summary>Lo que llegó por el callback antes: deja el cursor de la recuperación.</summary>
+    private async Task Received(string eventName, long id)
+    {
+        await using var db = pg.CreateContext();
+        await new SizerEventIngestor(new EfInbox(db)).IngestAsync(ManySizerEvents.Json(eventName, id), Ct);
+    }
+
+    [Fact]
+    public async Task The_first_sync_catches_up_without_blaming_the_callback_and_a_later_one_that_adds_events_does()
+    {
+        foreach (var e in Events)
+        {
+            await Received(e, 1);
+            _sizer.Has(e, 1, 2, 3);
+        }
+        var worker = Worker();
+
+        // Primera sincronización de la corrida: los dos eventos traen lo que pasó con STR abajo.
+        await worker.SyncAsync(Ct);
+        Assert.Null(_status.Snapshot().LastLateRecoveryAt);
+        Assert.Equal(Events.Order(), _status.Snapshot().Subscriptions.Where(s => s.Accepted).Select(s => s.EventName));
+
+        // Con el callback bien, la siguiente no agrega nada.
+        _time.Advance(TimeSpan.FromMinutes(10));
+        await worker.SyncAsync(Ct);
+        Assert.Null(_status.Snapshot().LastLateRecoveryAt);
+
+        // Con el callback bloqueado, lo que generó el Sizer después solo entra por la recuperación.
+        _sizer.Has("BatchChange", 4, 5);
+        _time.Advance(TimeSpan.FromMinutes(10));
+        await worker.SyncAsync(Ct);
+        Assert.Equal(T0.AddMinutes(20), _status.Snapshot().LastLateRecoveryAt);
+    }
+
+    /// <summary>Sizer falso con varios eventos: cada uno con su numeración.</summary>
+    private sealed class ManySizerEvents : ISizerEventGateway
+    {
+        private readonly Dictionary<string, List<long>> _events = new();
+
+        public static string Json(string eventName, long id) =>
+            $$$"""{"Id":{{{id}}},"EventName":"{{{eventName}}}","EventTime":"2026-12-08T07:00:00","EventArgs":{"BatchId":"7"}}""";
+
+        public void Has(string eventName, params long[] ids)
+        {
+            if (!_events.TryGetValue(eventName, out var list)) _events[eventName] = list = [];
+            list.AddRange(ids.Where(id => !list.Contains(id)));
+        }
+
+        public Task<bool> SubscribeAsync(string eventName, string callbackUri, CancellationToken ct) => Task.FromResult(true);
+
+        public Task<bool> UnsubscribeAsync(string eventName, string callbackUri, CancellationToken ct) => Task.FromResult(true);
+
+        public Task<long> GetLastEventIdAsync(string eventName, CancellationToken ct) => Task.FromResult(_events[eventName][^1]);
+
+        public Task<string> GetEventsJsonAsync(string eventName, long from, long to, CancellationToken ct) =>
+            Task.FromResult("[" + string.Join(",", _events[eventName].Where(id => id >= from && id <= to).Select(id => Json(eventName, id))) + "]");
+    }
+}

@@ -57,7 +57,12 @@ public sealed class SizerSubscriptionWorker(
         }
     }
 
-    private async Task SyncAsync(CancellationToken ct)
+    /// <summary>
+    /// Una sincronización: suscribe cada evento y recupera lo que falte. La primera de la corrida trae lo que pasó con
+    /// STR abajo; las siguientes solo traen algo si el callback no lo entregó (SizerConnectionStatus.Recovered).
+    /// Pública para las pruebas; en planta solo la llama ExecuteAsync.
+    /// </summary>
+    public async Task SyncAsync(CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var gateway = scope.ServiceProvider.GetRequiredService<ISizerEventGateway>();
