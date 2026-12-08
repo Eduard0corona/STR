@@ -35,7 +35,7 @@ public static class Endpoints
     }
 
     // Entradas de los equipos: guardar en inbox y responder de inmediato. Nunca procesar aquí.
-    private static void MapIntegrations(WebApplication app)
+    internal static void MapIntegrations(WebApplication app)
     {
         app.MapPost("/integrations/sizer/events", async (HttpRequest request, SizerEventIngestor ingestor,
             SizerConnectionStatus status, CancellationToken ct) =>
