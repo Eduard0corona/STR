@@ -9,7 +9,7 @@ using Str.Infrastructure.Queries;
 
 namespace Str.Tests;
 
-/// <summary>Los huecos entre corridas de STR: lo que el PLC mandó en ellos no llegó.</summary>
+/// <summary>Los huecos entre corridas de STR: lo que el PLC mandó en ellos pudo no llegar (pregunta M4).</summary>
 public sealed class ServiceRunGapsTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 7, 8, 0, 0, TimeSpan.Zero);

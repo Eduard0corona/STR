@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Operation from "./Operation";
 import Simulator from "./Simulator";
 import Technical from "./Technical";
@@ -27,6 +27,12 @@ export default function App() {
   if (data && data.pendingReview.total > 0) badge.operacion = { text: String(data.pendingReview.total), cls: "warn" };
   // Técnico: rojo si algún componente falla, amarillo si alguno pide atención. Sin estado todavía, los eventos fallidos.
   const databaseDown = systemStatus?.components.some((c) => c.key === "database" && c.state === "Bad") ?? false;
+
+  // El overview solo se vuelve a pedir con un aviso de SignalR, y si la base cayó y volvió con la línea parada no llega
+  // ninguno. Cuando el estado dice que la base responde y el overview sigue con error, se pide otra vez.
+  useEffect(() => {
+    if (error && systemStatus && !databaseDown) void refresh();
+  }, [systemStatus, error, databaseDown, refresh]);
   const bad = systemStatus?.components.filter((c) => c.state === "Bad").length ?? 0;
   const warn = systemStatus?.components.filter((c) => c.state === "Warn").length ?? 0;
   if (statusError) badge.tecnico = { text: "!", cls: "bad" };
