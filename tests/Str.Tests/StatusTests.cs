@@ -98,18 +98,18 @@ public sealed class StatusQueriesTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Downtime_comes_newest_first_and_only_inside_the_window()
+    public async Task Downtime_comes_newest_first_including_a_gap_that_began_before_the_window()
     {
+        // La ventana es de 30 días: el primer hueco empieza antes (a los 31) y termina dentro (a los 29).
         await Add(
-            new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddDays(-40), LastSeenAt = T0.AddDays(-40), StoppedAt = T0.AddDays(-40) },
-            new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddDays(-39), LastSeenAt = T0.AddDays(-2), StoppedAt = T0.AddDays(-2) },
-            new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddDays(-1), LastSeenAt = T0.AddHours(-3) },
+            new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddDays(-39), LastSeenAt = T0.AddDays(-31), StoppedAt = T0.AddDays(-31) },
+            new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddDays(-29), LastSeenAt = T0.AddHours(-3) },
             new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddHours(-2), LastSeenAt = T0 });
 
         var gaps = await Query(q => q.DowntimeAsync(T0.AddDays(-30), T0, Ct));
 
         Assert.Equal(
-            new[] { new Downtime(T0.AddHours(-3), T0.AddHours(-2), false), new Downtime(T0.AddDays(-2), T0.AddDays(-1), true) },
+            new[] { new Downtime(T0.AddHours(-3), T0.AddHours(-2), false), new Downtime(T0.AddDays(-31), T0.AddDays(-29), true) },
             gaps);
     }
 }
@@ -176,14 +176,16 @@ public sealed class HealthRulesTests
     }
 
     [Fact]
-    public void A_rejected_subscription_is_bad_and_names_the_events()
+    public void A_rejected_subscription_is_bad_and_names_only_the_rejected_events()
     {
-        var subs = Events.Select(e => Sub(e, accepted: e != "BatchChange")).ToList();
+        var subs = Events.Select(e => Sub(e, accepted: e != "PackComplete")).ToList();
 
         var h = HealthRules.Sizer(Sizer(subs: subs, lastEvent: Start.AddMinutes(2)));
 
         Assert.Equal(HealthState.Bad, h.State);
-        Assert.Contains("BatchChange", h.Message);
+        Assert.Contains("PackComplete", h.Message);
+        Assert.DoesNotContain("BatchChange", h.Message);
+        Assert.DoesNotContain("BatchStageChanged", h.Message);
     }
 
     [Fact]

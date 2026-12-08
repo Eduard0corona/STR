@@ -48,8 +48,9 @@ export function DowntimePanel({ status }: { status: SystemStatus }) {
       </h2>
       <p className="hint">
         Corriendo desde el {fullDate(status.run.startedAt)}. Lo que mandó el PLC mientras STR no corría pudo no llegar:
-        depende de si el PLC guarda y reenvía lo que no pudo entregar (pregunta abierta M4). El Sizer guarda sus eventos y
-        STR los recupera al volver.
+        depende de si el PLC guarda y reenvía lo que no pudo entregar (pregunta abierta M4). Los eventos del Sizer se
+        recuperan al volver solo si la suscripción está encendida, y no si el Sizer reinició su numeración mientras tanto
+        (docs/integraciones/sizer.md).
       </p>
       {status.downtime.length === 0 ? (
         <p className="hint">Sin huecos registrados.</p>

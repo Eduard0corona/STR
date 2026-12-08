@@ -173,7 +173,8 @@ export default function Trace({ request }: { request: TraceRequest | null }) {
           {lot.downtime.length > 0 && (
             <div className="msg warn">
               STR no estuvo corriendo durante parte de este lote. Si el PLC no reenvía lo que no pudo entregar (pregunta
-              abierta M4), pueden faltar lecturas, pesos o bins de salida de esos periodos.
+              abierta M4), pueden faltar lecturas, pesos o bins de salida de esos periodos; y packs del Sizer, si no se
+              recuperaron al volver.
               <ul>
                 {lot.downtime.map((d) => (
                   <li key={d.from}>
