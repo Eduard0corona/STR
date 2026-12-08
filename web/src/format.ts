@@ -84,5 +84,7 @@ export const HEALTH_LABEL: Record<HealthState, { label: string; cls: string }> =
   Ok: { label: "bien", cls: "ok" },
   Warn: { label: "atención", cls: "warn" },
   Bad: { label: "falla", cls: "bad" },
-  Off: { label: "apagado", cls: "" },
+  // Gris casi siempre es que no hay de dónde saberlo (la base no responde, el PLC o el ERP todavía sin actividad), no
+  // que el equipo esté apagado: «apagado» mandaría a revisar un equipo que puede estar trabajando. El mensaje dice cuál.
+  Off: { label: "sin datos", cls: "" },
 };

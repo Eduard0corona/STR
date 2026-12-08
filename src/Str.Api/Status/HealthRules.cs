@@ -5,7 +5,7 @@ using Str.Integrations.Sizer;
 
 namespace Str.Api.Status;
 
-/// <summary>Ok: todo bien. Warn: algo transitorio o en espera. Bad: requiere que alguien lo atienda. Off: apagado o sin datos.</summary>
+/// <summary>Ok: todo bien. Warn: algo transitorio o en espera. Bad: requiere que alguien lo atienda. Off: sin datos, o la suscripción apagada.</summary>
 public enum HealthState { Ok, Warn, Bad, Off }
 
 public sealed record ComponentHealth(string Key, string Name, HealthState State, string Message, DateTimeOffset? LastActivityAt);
