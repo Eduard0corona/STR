@@ -40,8 +40,14 @@ public sealed record LotPack(PackInfo Pack, int FruitCountFromLot, decimal Weigh
 
 public sealed record LotTotals(decimal InboundKg, decimal PackedKg, int OutboundBins, int SentToErp);
 
-/// <summary>Lot es null si el código no está registrado en STR pero aparece en lecturas o en packs del Sizer.</summary>
-public sealed record LotTrace(string Code, LotInfo? Lot, InboundSummary Inbound, IReadOnlyList<LotPack> Packs, LotTotals Totals);
+/// <summary>
+/// Lot es null si el código no está registrado en STR pero aparece en lecturas o en packs del Sizer. Downtime son los
+/// huecos en que STR no estuvo corriendo mientras el lote estaba en la línea: lo que mandó el PLC en ellos pudo no
+/// llegar, según lo que haga el PLC cuando STR no responde (pregunta M4).
+/// </summary>
+public sealed record LotTrace(
+    string Code, LotInfo? Lot, InboundSummary Inbound, IReadOnlyList<LotPack> Packs, LotTotals Totals,
+    IReadOnlyList<Downtime> Downtime);
 
 /// <summary>Un bin de salida reciente, con dónde va su envío al ERP.</summary>
 public sealed record RecentOutboundBin(
@@ -144,7 +150,25 @@ public sealed class TraceabilityQueries(StrDbContext db)
 
         var info = lot is null ? null
             : new LotInfo(lot.Id, lot.Code, lot.Status, lot.SizerBatchId, lot.CreatedAt, lot.ActivatedAt, lot.ClosedAt);
-        return new LotTrace(code, info, inbound, lotPacks, totals);
+
+        // El lote estuvo en la línea desde que se registró o se leyó por primera vez. Si sigue abierto, hasta ahora. Si se
+        // cerró, hasta su cierre o hasta lo último que se vio de él, lo que sea después: su fruta se sigue empacando un
+        // rato después del BatchChange que lo cierra. Si STR no lo conoce, hasta lo último que se vio.
+        var activity = new[] { lot?.CreatedAt, inbound.FirstReadAt, mine.Count == 0 ? null : mine.Min(x => x.Pack.ReceivedAt) }
+            .Where(d => d is not null).Select(d => d!.Value).ToList();
+        var lastSeen = new[]
+            {
+                inbound.LastReadAt,
+                mine.Count == 0 ? null : mine.Max(x => x.Pack.ReceivedAt),
+                bins.Count == 0 ? null : bins.Max(b => b.ReadAt),
+            }
+            .Where(d => d is not null).Select(d => d!.Value).DefaultIfEmpty(activity.Min()).Max();
+        var to = lot is null ? lastSeen
+            : lot.ClosedAt is { } closed ? (closed > lastSeen ? closed : lastSeen)
+            : DateTimeOffset.MaxValue;
+        var downtime = await ServiceRunGaps.OverlappingAsync(db, activity.Min(), to, ct);
+
+        return new LotTrace(code, info, inbound, lotPacks, totals, downtime);
     }
 
     // Misma regla que el envío al ERP: id del lote en el Sizer, y si STR no lo conoce, el nombre.

@@ -12,43 +12,51 @@ public sealed class SizerHttpEventGateway(HttpClient http, SizerCallGate gate) :
 {
     private const string Root = "SizerEventService/api/";
 
-    public async Task<bool> SubscribeAsync(string eventName, string callbackUri, CancellationToken ct) =>
-        AsBool(await PostAsync("Subscribe", new { eventName, callbackUri }, ct));
+    public Task<bool> SubscribeAsync(string eventName, string callbackUri, CancellationToken ct) =>
+        PostAsync("Subscribe", new { eventName, callbackUri }, AsBool, ct);
 
-    public async Task<bool> UnsubscribeAsync(string eventName, string callbackUri, CancellationToken ct) =>
-        AsBool(await PostAsync("UnSubscribe", new { eventName, callbackUri }, ct));
+    public Task<bool> UnsubscribeAsync(string eventName, string callbackUri, CancellationToken ct) =>
+        PostAsync("UnSubscribe", new { eventName, callbackUri }, AsBool, ct);
 
-    public async Task<long> GetLastEventIdAsync(string eventName, CancellationToken ct)
-    {
-        var body = await GetAsync($"GetLastEventId?event={Uri.EscapeDataString(eventName)}", ct);
-        using var doc = JsonDocument.Parse(body);
-        var el = Unwrap(doc.RootElement);
-        if (el.ValueKind == JsonValueKind.Number && el.TryGetInt64(out var n)) return n;
-        if (el.ValueKind == JsonValueKind.String && long.TryParse(el.GetString(), out n)) return n;
-        throw new InvalidOperationException($"Respuesta inesperada de GetLastEventId: {body}");
-    }
+    public Task<long> GetLastEventIdAsync(string eventName, CancellationToken ct) =>
+        GetAsync($"GetLastEventId?event={Uri.EscapeDataString(eventName)}", body =>
+        {
+            using var doc = JsonDocument.Parse(body);
+            var el = Unwrap(doc.RootElement);
+            if (el.ValueKind == JsonValueKind.Number && el.TryGetInt64(out var n)) return n;
+            if (el.ValueKind == JsonValueKind.String && long.TryParse(el.GetString(), out n)) return n;
+            throw new InvalidOperationException($"Respuesta inesperada de GetLastEventId: {body}");
+        }, ct);
 
     public Task<string> GetEventsJsonAsync(string eventName, long from, long to, CancellationToken ct) =>
         GetAsync($"GetEvents?event={Uri.EscapeDataString(eventName)}&from={from}&to={to}", ct);
 
-    private Task<string> GetAsync(string relative, CancellationToken ct) => gate.RunAsync(async c =>
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Get, Root + relative);
-        request.Headers.Accept.ParseAdd("application/json");
-        using var response = await http.SendAsync(request, c);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync(c);
-    }, ct);
+    private Task<string> GetAsync(string relative, CancellationToken ct) => GetAsync(relative, body => body, ct);
 
-    private Task<string> PostAsync(string method, object payload, CancellationToken ct) => gate.RunAsync(async c =>
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Post, Root + method);
-        request.Headers.Accept.ParseAdd("application/json");
-        request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-        using var response = await http.SendAsync(request, c);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync(c);
-    }, ct);
+    /// <summary>
+    /// La respuesta se interpreta dentro de la compuerta: si no es lo esperado, la llamada cuenta como fallida en el
+    /// estado del dashboard, igual que un error de red.
+    /// </summary>
+    private Task<T> GetAsync<T>(string relative, Func<string, T> parse, CancellationToken ct) =>
+        gate.RunAsync(relative.Split('?')[0], async c =>
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, Root + relative);
+            request.Headers.Accept.ParseAdd("application/json");
+            using var response = await http.SendAsync(request, c);
+            response.EnsureSuccessStatusCode();
+            return parse(await response.Content.ReadAsStringAsync(c));
+        }, ct);
+
+    private Task<T> PostAsync<T>(string method, object payload, Func<string, T> parse, CancellationToken ct) =>
+        gate.RunAsync(method, async c =>
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, Root + method);
+            request.Headers.Accept.ParseAdd("application/json");
+            request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+            using var response = await http.SendAsync(request, c);
+            response.EnsureSuccessStatusCode();
+            return parse(await response.Content.ReadAsStringAsync(c));
+        }, ct);
 
     private static bool AsBool(string body)
     {

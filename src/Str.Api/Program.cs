@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Str.Api;
 using Str.Api.Hubs;
+using Str.Api.Status;
 using Str.Api.Workers;
 using Str.Application.Abstractions;
 using Str.Application.Traceability;
@@ -37,6 +38,7 @@ builder.Services.AddScoped<TraceabilityService>();
 // Sizer
 builder.Services.AddScoped<IInboxHandler, SizerInboxHandler>();
 builder.Services.AddScoped<SizerEventsQuery>();
+builder.Services.AddScoped<SystemStatus>();
 builder.Services.AddScoped<SizerEventIngestor>();
 builder.Services.AddScoped<SizerEventRecovery>();
 var sizerOptions = sizerSection.Get<SizerOptions>() ?? new SizerOptions();

@@ -178,6 +178,91 @@ public class SizerCallGateTests
         Assert.Equal(Five, sizer.Times[1] - sizer.Times[0]);
     }
 
+    [Fact]
+    public async Task The_gate_records_how_each_call_ended_for_the_dashboard()
+    {
+        var status = new SizerConnectionStatus(_time);
+        var gate = new SizerCallGate(Five, _time, status);
+
+        await gate.RunAsync("Subscribe", _ => Task.FromResult(1), Ct);
+        Assert.Equal(("Subscribe", true), (status.Snapshot().LastCall!.Operation, status.Snapshot().LastCall!.Ok));
+        Assert.Null(status.Snapshot().LastFailure);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => AfterThePause(
+            gate.RunAsync<int>("GetOutlets", _ => throw new HttpRequestException("sin respuesta"), Ct)));
+        var failed = status.Snapshot().LastCall!;
+        Assert.Equal(("GetOutlets", false, "sin respuesta"), (failed.Operation, failed.Ok, failed.Error));
+        Assert.Equal(failed, status.Snapshot().LastFailure);
+
+        await AfterThePause(gate.RunAsync("GetEvents", _ => Task.FromResult(2), Ct));
+        Assert.True(status.Snapshot().LastCall!.Ok);
+        Assert.Equal("GetOutlets", status.Snapshot().LastFailure!.Operation);
+    }
+
+    [Fact]
+    public async Task A_call_cut_short_because_str_is_stopping_is_not_a_sizer_failure()
+    {
+        var status = new SizerConnectionStatus(_time);
+        var gate = new SizerCallGate(Five, _time, status);
+        using var stopping = new CancellationTokenSource();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => gate.RunAsync<int>("UnSubscribe", async c =>
+        {
+            await stopping.CancelAsync();
+            c.ThrowIfCancellationRequested();
+            return 0;
+        }, stopping.Token));
+
+        Assert.Null(status.Snapshot().LastCall);
+    }
+
+    [Fact]
+    public async Task An_http_timeout_against_the_sizer_is_a_failure_even_though_it_looks_like_a_cancellation()
+    {
+        // HttpClient informa su timeout con TaskCanceledException aunque nadie haya cancelado: es la falla más
+        // probable en planta, porque el Sizer atiende una petición a la vez.
+        var status = new SizerConnectionStatus(_time);
+        var gate = new SizerCallGate(Five, _time, status);
+
+        await Assert.ThrowsAsync<TaskCanceledException>(() => gate.RunAsync<int>("GetOutlets",
+            _ => throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 15 seconds elapsing."),
+            Ct));
+
+        var failed = status.Snapshot().LastCall!;
+        Assert.False(failed.Ok);
+        Assert.Equal("GetOutlets", status.Snapshot().LastFailure!.Operation);
+    }
+
+    [Fact]
+    public async Task A_200_that_does_not_bring_the_expected_answer_is_a_failed_call()
+    {
+        // El Sizer responde 200 a ChangeBatch, pero sin el id del lote: la llamada no salió bien.
+        var status = new SizerConnectionStatus(_time);
+        var gate = new SizerCallGate(Five, _time, status);
+        var sizer = new RecordingSizer(_time) { ChangeBatchBody = "false" };
+        using var http = new HttpClient(sizer) { BaseAddress = new Uri("http://sizer:8001/") };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new SizerHttpGateway(http, gate).ChangeBatchAsync("L-PRUEBA", Ct));
+
+        var failed = status.Snapshot().LastCall!;
+        Assert.Equal(("ChangeBatch", false), (failed.Operation, failed.Ok));
+        Assert.Contains("Respuesta inesperada", failed.Error);
+    }
+
+    [Fact]
+    public async Task The_gateways_name_each_call_after_the_sizer_method()
+    {
+        var status = new SizerConnectionStatus(_time);
+        var gate = new SizerCallGate(Five, _time, status);
+        using var http = new HttpClient(new RecordingSizer(_time)) { BaseAddress = new Uri("http://sizer:8001/") };
+
+        await new SizerHttpEventGateway(http, gate).GetLastEventIdAsync("PackComplete", Ct);
+        Assert.Equal("GetLastEventId", status.Snapshot().LastCall!.Operation);
+
+        await AfterThePause(new SizerHttpGateway(http, gate).ChangeBatchAsync("L-PRUEBA", Ct));
+        Assert.Equal("ChangeBatch", status.Snapshot().LastCall!.Operation);
+    }
+
     /// <summary>La llamada no sale hasta que pasan 5 s del reloj falso.</summary>
     private async Task<T> AfterThePause<T>(Task<T> call)
     {
@@ -192,6 +277,7 @@ public class SizerCallGateTests
     {
         public List<string> Paths { get; } = [];
         public List<DateTimeOffset> Times { get; } = [];
+        public string ChangeBatchBody { get; set; } = "2694";
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -201,7 +287,7 @@ public class SizerCallGateTests
             {
                 "Subscribe" => "true",
                 "GetLastEventId" => "5",
-                "ChangeBatch" => "2694",
+                "ChangeBatch" => ChangeBatchBody,
                 _ => "[]",
             };
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)

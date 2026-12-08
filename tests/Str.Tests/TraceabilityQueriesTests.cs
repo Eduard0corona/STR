@@ -314,6 +314,102 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
         }
     }
 
+    /// <summary>
+    /// STR se cae con el último latido a los 10 min, vuelve a los 25, se detiene a los 120 y vuelve a los 180: dos huecos,
+    /// uno con el lote en la línea y otro después.
+    /// </summary>
+    private async Task RunsWithTwoGaps()
+    {
+        await using var db = pg.CreateContext();
+        db.ServiceRuns.AddRange(
+            new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddHours(-1), LastSeenAt = T0.AddMinutes(10) },
+            new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddMinutes(25), LastSeenAt = T0.AddMinutes(120), StoppedAt = T0.AddMinutes(120) },
+            new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddMinutes(180), LastSeenAt = T0.AddMinutes(200) });
+        await db.SaveChangesAsync(Ct);
+    }
+
+    private static readonly Downtime WhileOnTheLine = new(T0.AddMinutes(10), T0.AddMinutes(25), Clean: false);
+
+    [Fact]
+    public async Task An_open_lot_shows_every_gap_since_it_was_registered()
+    {
+        await Lot("L-001");
+        await InboundBin("L-001", 400m, 0);
+        await RunsWithTwoGaps();
+
+        var trace = await Query(q => q.LotAsync("L-001", Ct));
+
+        Assert.Equal(
+            new[] { WhileOnTheLine, new Downtime(T0.AddMinutes(120), T0.AddMinutes(180), Clean: true) },
+            trace!.Downtime);
+    }
+
+    [Fact]
+    public async Task A_closed_lot_does_not_show_gaps_after_it_was_closed()
+    {
+        // Con la bandera encendida los lotes tienen id en el Sizer, y el BatchChange de L-002 cierra a L-001 a los 60 min.
+        _options = new TraceabilityOptions { ActivateBatchesInSizer = true };
+        await Lot("L-001");
+        await Lot("L-002");
+        await InboundBin("L-001", 400m, 0);
+        await InboundBin("L-002", 300m, 1);
+        int second;
+        await using (var db = pg.CreateContext())
+            second = (await db.Lots.SingleAsync(l => l.Code == "L-002", Ct)).SizerBatchId!.Value;
+        await Act(s => s.OnBatchChangedAsync(second, null, T0.AddMinutes(60), Ct));
+        await RunsWithTwoGaps();
+
+        var trace = await Query(q => q.LotAsync("L-001", Ct));
+
+        Assert.Equal(LotStatus.Closed, trace!.Lot!.Status);
+        Assert.Equal(WhileOnTheLine, Assert.Single(trace.Downtime));
+    }
+
+    [Fact]
+    public async Task A_closed_lot_keeps_showing_gaps_while_its_fruit_is_still_being_packed()
+    {
+        // L-001 se cierra a los 60 min, pero su último pack llega a los 100: un hueco entre los dos sí le toca.
+        _options = new TraceabilityOptions { ActivateBatchesInSizer = true };
+        await Lot("L-001");
+        await Lot("L-002");
+        await InboundBin("L-001", 400m, 0);
+        await InboundBin("L-002", 300m, 1);
+        int first, second;
+        await using (var db = pg.CreateContext())
+        {
+            first = (await db.Lots.SingleAsync(l => l.Code == "L-001", Ct)).SizerBatchId!.Value;
+            second = (await db.Lots.SingleAsync(l => l.Code == "L-002", Ct)).SizerBatchId!.Value;
+        }
+        await Act(s => s.OnBatchChangedAsync(second, null, T0.AddMinutes(60), Ct));
+        await Act(s => s.OnPackCompleteAsync(new PackCompleted("guid-1", 900, 1, "BF1", "Producto", 10, 2m,
+            [new PackLotData(first, "L-001", 10, 2m)]), T0.AddMinutes(100), Ct));
+        await using (var db = pg.CreateContext())
+        {
+            db.ServiceRuns.AddRange(
+                new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddHours(-1), LastSeenAt = T0.AddMinutes(70), StoppedAt = T0.AddMinutes(70) },
+                new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddMinutes(80), LastSeenAt = T0.AddMinutes(150), StoppedAt = T0.AddMinutes(150) },
+                new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddMinutes(170), LastSeenAt = T0.AddMinutes(200) });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var trace = await Query(q => q.LotAsync("L-001", Ct));
+
+        Assert.Equal(new Downtime(T0.AddMinutes(70), T0.AddMinutes(80), Clean: true), Assert.Single(trace!.Downtime));
+    }
+
+    [Fact]
+    public async Task A_lot_unknown_to_str_shows_only_the_gaps_until_the_last_time_it_was_seen()
+    {
+        await InboundBin("EXTERNO", null, 0);
+        await InboundBin("EXTERNO", null, 50);
+        await RunsWithTwoGaps();
+
+        var trace = await Query(q => q.LotAsync("EXTERNO", Ct));
+
+        Assert.Null(trace!.Lot);
+        Assert.Equal(WhileOnTheLine, Assert.Single(trace.Downtime));
+    }
+
     [Fact]
     public async Task A_lot_unknown_to_str_still_shows_its_reads_in_review_and_its_packs()
     {

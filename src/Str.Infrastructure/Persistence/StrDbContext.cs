@@ -14,6 +14,7 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
     public DbSet<InboundBin> InboundBins => Set<InboundBin>();
     public DbSet<Pack> Packs => Set<Pack>();
     public DbSet<OutboundBin> OutboundBins => Set<OutboundBin>();
+    public DbSet<ServiceRun> ServiceRuns => Set<ServiceRun>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -27,6 +28,9 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
             e.HasIndex(x => new { x.Source, x.MessageKey }).IsUnique();
             e.HasIndex(x => x.ProcessedAt);
             e.HasIndex(x => new { x.Source, x.EventType, x.SourceSequence });
+            // El estado del dashboard pide el último evento de cada origen cada pocos segundos: sin este índice
+            // recorrería todo el inbox, que crece con cada evento.
+            e.HasIndex(x => new { x.Source, x.ReceivedAt });
         });
 
         b.Entity<OutboxMessage>(e =>
@@ -86,6 +90,14 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
             e.HasOne(x => x.Pack).WithOne(p => p.OutboundBin).HasForeignKey<OutboundBin>(x => x.PackId);
             e.HasIndex(x => x.PublicId).IsUnique();
             e.HasIndex(x => x.OutletId);
+        });
+
+        b.Entity<ServiceRun>(e =>
+        {
+            e.ToTable("service_runs");
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Version).HasMaxLength(200);
+            e.HasIndex(x => x.StartedAt);
         });
 
         // Columnas en snake_case, igual que las consultas SQL directas de inbox y outbox.

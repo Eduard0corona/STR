@@ -11,9 +11,13 @@ namespace Str.Api.Workers;
 public sealed class SizerSubscriptionWorker(
     IServiceScopeFactory scopes,
     IOptions<SizerOptions> options,
+    SizerConnectionStatus status,
     ILogger<SizerSubscriptionWorker> log) : BackgroundService
 {
     private readonly SizerOptions _options = options.Value;
+
+    // La primera sincronización de la corrida recupera lo que pasó con STR abajo: no dice nada del callback.
+    private bool _synced;
 
     private bool Enabled => _options.SubscribeOnStartup && !string.IsNullOrWhiteSpace(_options.CallbackUrl);
 
@@ -53,7 +57,12 @@ public sealed class SizerSubscriptionWorker(
         }
     }
 
-    private async Task SyncAsync(CancellationToken ct)
+    /// <summary>
+    /// Una sincronización: suscribe cada evento y recupera lo que falte. La primera de la corrida trae lo que pasó con
+    /// STR abajo; las siguientes solo traen algo si el callback no lo entregó (SizerConnectionStatus.Recovered).
+    /// Pública para las pruebas; en planta solo la llama ExecuteAsync.
+    /// </summary>
+    public async Task SyncAsync(CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var gateway = scope.ServiceProvider.GetRequiredService<ISizerEventGateway>();
@@ -64,11 +73,14 @@ public sealed class SizerSubscriptionWorker(
             // Primero suscribir y luego recuperar: así no queda hueco entre ambos pasos. Cada llamada espera su turno
             // en SizerCallGate, así que con 4 eventos una sincronización tarda de 40 a 60 s.
             var subscribed = await gateway.SubscribeAsync(name, _options.CallbackUrl, ct);
+            status.Subscribed(name, subscribed);
             if (!subscribed) log.LogWarning("El Sizer rechazó la suscripción a {Event}", name);
 
             var added = await recovery.RecoverAsync(name, ct);
+            status.Recovered(added, initialSync: !_synced);
             if (added > 0) log.LogInformation("Recuperados {Count} eventos {Event} del Sizer", added, name);
         }
+        _synced = true;
     }
 
     public override async Task StopAsync(CancellationToken cancellationToken)

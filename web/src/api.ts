@@ -169,6 +169,9 @@ export type OutboundBinTrace = {
 
 export type BinTrace = { binCode: string; matches: OutboundBinTrace[] };
 
+/** Un hueco en que STR no estuvo corriendo. `clean`: se detuvo; si no, se cayó y `from` es su último latido. */
+export type Downtime = { from: string; to: string; clean: boolean };
+
 export type LotTrace = {
   code: string;
   lot: Lot | null;
@@ -180,6 +183,8 @@ export type LotTrace = {
     outboundBin: { id: number; binCode: string; netWeightKg: number | null; readAt: string; erp: ErpStatus } | null;
   }[];
   totals: { inboundKg: number; packedKg: number; outboundBins: number; sentToErp: number };
+  /** Huecos en que STR no corrió mientras el lote estaba en la línea: lo que mandó el PLC en ellos pudo no llegar (pregunta M4). */
+  downtime: Downtime[];
 };
 
 async function getJson<T>(url: string): Promise<T> {
@@ -236,3 +241,27 @@ export type SizerEventView = {
 
 export const getSizerEvents = (type: string) =>
   getJson<SizerEventView[]>(`/api/sizer-events${type ? `?type=${encodeURIComponent(type)}` : ""}`);
+
+// Estado: salud de cada componente, huecos en que STR no corrió y configuración. Lee STR, nunca al Sizer.
+export type HealthState = "Ok" | "Warn" | "Bad" | "Off";
+
+export type ComponentHealth = {
+  key: string;
+  name: string;
+  state: HealthState;
+  message: string;
+  lastActivityAt: string | null;
+};
+
+export type ConfigSection = { title: string; items: { key: string; label: string; value: string }[] };
+
+export type SystemStatus = {
+  checkedAt: string;
+  run: { startedAt: string; version: string; environment: string };
+  components: ComponentHealth[];
+  /** null si la base no respondió: no se sabe si hubo huecos. */
+  downtime: Downtime[] | null;
+  config: ConfigSection[];
+};
+
+export const getStatus = () => getJson<SystemStatus>("/api/status");

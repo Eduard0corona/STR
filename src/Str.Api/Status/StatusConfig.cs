@@ -1,0 +1,84 @@
+using Npgsql;
+using Str.Application.Traceability;
+using Str.Infrastructure.Monitoring;
+using Str.Integrations.Sizer;
+
+namespace Str.Api.Status;
+
+public sealed record ConfigItem(string Key, string Label, string Value);
+
+public sealed record ConfigSection(string Title, IReadOnlyList<ConfigItem> Items);
+
+/// <summary>
+/// La configuración con la que corre STR, para verla en el dashboard sin entrar al servidor. Es de solo lectura y
+/// nunca incluye secretos: de la cadena de conexión solo salen el servidor y la base, sin usuario ni contraseña, y de
+/// las URLs se quita cualquier usuario o contraseña. El dashboard no tiene usuarios todavía (E3): lo ve quien llegue.
+/// </summary>
+public static class StatusConfig
+{
+    public static IReadOnlyList<ConfigSection> Build(
+        SizerOptions sizer, TraceabilityOptions trace, IConfiguration config, IHostEnvironment env)
+    {
+        var (server, database) = Database(config.GetConnectionString("Str"));
+        var webRoot = config[DashboardFiles.RootKey];
+        var urls = config["Urls"];
+
+        return
+        [
+            new("Sizer",
+            [
+                new("Sizer:BaseUrl", "Dirección del Sizer", SafeUrl(sizer.BaseUrl)),
+                new("Sizer:CallbackUrl", "Dirección de STR vista desde el Sizer", SafeUrl(sizer.CallbackUrl)),
+                new("Sizer:SubscribeOnStartup", "Suscribirse al arrancar", YesNo(sizer.SubscribeOnStartup)),
+                new("Sizer:Events", "Eventos", sizer.Events.Length == 0 ? "ninguno" : string.Join(", ", sizer.Events.Distinct())),
+                new("Sizer:ResubscribeMinutes", "Repetir la suscripción cada", $"{sizer.ResubscribeMinutes} min"),
+                new("Sizer:MinSecondsBetweenCalls", "Pausa mínima entre llamadas", $"{sizer.MinSecondsBetweenCalls} s"),
+            ]),
+            new("Trazabilidad",
+            [
+                new("Traceability:ActivateBatchesInSizer", "Activar lotes en el Sizer", YesNo(trace.ActivateBatchesInSizer)),
+                new("Traceability:BinOutletIds", "Salidas que llenan bins",
+                    trace.BinOutletIds.Length == 0 ? "todas" : string.Join(", ", trace.BinOutletIds)),
+                new("Traceability:ErpDestination", "Destino del ERP", trace.ErpDestination),
+            ]),
+            new("Base de datos",
+            [
+                new("ConnectionStrings:Str", "Servidor", server),
+                new("ConnectionStrings:Str", "Base", database),
+            ]),
+            new("Servidor",
+            [
+                new("ASPNETCORE_ENVIRONMENT", "Entorno", env.EnvironmentName),
+                new("Urls", "Escucha en", string.IsNullOrWhiteSpace(urls) ? "la dirección por omisión" : urls),
+                new(DashboardFiles.RootKey, "Dashboard compilado",
+                    string.IsNullOrWhiteSpace(webRoot) ? "sin configurar: lo sirve Vite (desarrollo)" : webRoot),
+                new("", "Versión", AppVersion.Current),
+            ]),
+        ];
+    }
+
+    private static string YesNo(bool value) => value ? "sí" : "no";
+
+    /// <summary>La URL sin usuario ni contraseña. Si no es una URL válida, no se muestra su texto.</summary>
+    public static string SafeUrl(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return "sin configurar";
+        return Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            ? uri.GetComponents(UriComponents.AbsoluteUri & ~UriComponents.UserInfo, UriFormat.UriEscaped)
+            : "no es una URL válida";
+    }
+
+    private static (string Server, string Database) Database(string? connectionString)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString)) return ("sin configurar", "sin configurar");
+        try
+        {
+            var b = new NpgsqlConnectionStringBuilder(connectionString);
+            return ($"{b.Host}:{b.Port}", b.Database ?? "sin configurar");
+        }
+        catch (ArgumentException)
+        {
+            return ("no se pudo leer", "no se pudo leer");
+        }
+    }
+}

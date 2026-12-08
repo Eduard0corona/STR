@@ -13,7 +13,10 @@ public static class DependencyInjection
     public static IServiceCollection AddSizerClients(
         this IServiceCollection services, SizerOptions options, Uri baseAddress, TimeProvider time)
     {
-        services.AddSingleton(SizerCallGate.FromOptions(options, time));
+        // Lo que la compuerta y el worker de suscripción saben del Sizer, para el dashboard.
+        var status = new SizerConnectionStatus(time);
+        services.AddSingleton(status);
+        services.AddSingleton(SizerCallGate.FromOptions(options, time, status));
         services.AddHttpClient<ISizerGateway, SizerHttpGateway>(c =>
         {
             c.BaseAddress = baseAddress;

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Str.Api.Status;
 using Str.Application.Abstractions;
 using Str.Application.Traceability;
 using Str.Domain.Traceability;
@@ -34,10 +35,13 @@ public static class Endpoints
     }
 
     // Entradas de los equipos: guardar en inbox y responder de inmediato. Nunca procesar aquí.
-    private static void MapIntegrations(WebApplication app)
+    internal static void MapIntegrations(WebApplication app)
     {
-        app.MapPost("/integrations/sizer/events", async (HttpRequest request, SizerEventIngestor ingestor, CancellationToken ct) =>
+        app.MapPost("/integrations/sizer/events", async (HttpRequest request, SizerEventIngestor ingestor,
+            SizerConnectionStatus status, CancellationToken ct) =>
         {
+            // Para el estado del dashboard: el Sizer alcanzó la dirección del callback, venga lo que venga en el cuerpo.
+            status.CallbackReceived();
             await ingestor.IngestAsync(await ReadBodyAsync(request, ct), ct);
             return Results.Ok();
         });
@@ -150,6 +154,10 @@ public static class Endpoints
                 ? Results.NotFound(new { error = $"No hay datos del lote {code.Trim()}." })
                 : Results.Ok(trace);
         });
+
+        // Salud de cada componente, huecos en que STR no corrió y configuración sin secretos. No llama al Sizer ni al
+        // PLC: lee la base de STR y lo que STR registró de sus propias llamadas, así que el dashboard puede refrescarlo.
+        app.MapGet("/api/status", async (SystemStatus status, CancellationToken ct) => Results.Ok(await status.BuildAsync(ct)));
 
         // Lo que mandó el Sizer, leído del inbox. No llama al Sizer, así que el dashboard puede refrescarlo seguido.
         app.MapGet("/api/sizer-events", async (string? type, int? limit, SizerEventsQuery query, CancellationToken ct) =>

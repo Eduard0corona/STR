@@ -1,0 +1,121 @@
+import type { SystemStatus } from "./api";
+import { HEALTH_LABEL, duration, fullDate, when } from "./format";
+
+/** Verde, amarillo, rojo o gris por componente. Todo sale de STR: ver la salud no le pega al Sizer. */
+export function HealthPanel({ status, error }: { status: SystemStatus | null; error: string | null }) {
+  return (
+    <section className="panel health">
+      <h2>Salud de las conexiones</h2>
+      {error && <p className="msg bad">No se pudo consultar el estado: {error}</p>}
+      {!status && !error && <p className="hint">Cargando…</p>}
+      {status && (
+        <>
+          <ul className="health-list">
+            {status.components.map((c) => {
+              const s = HEALTH_LABEL[c.state];
+              return (
+                <li key={c.key} className={`health-item ${s.cls}`}>
+                  <div className="health-head">
+                    <b>{c.name}</b>
+                    <span className={`pill ${s.cls}`}>{s.label}</span>
+                  </div>
+                  <p className="wrap">{c.message}</p>
+                  {c.lastActivityAt && (
+                    <small>
+                      {c.key === "str" ? "Desde" : "Último"}: {when(c.lastActivityAt)}
+                    </small>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="hint">
+            Del PLC solo se sabe cuándo llegó su último evento: sin un latido, una línea parada y un PLC sin comunicación se
+            ven igual. Revisado a las {when(status.checkedAt)}.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Los huecos en que STR no estuvo corriendo: lo que mandó el PLC en ellos pudo no llegar. */
+export function DowntimePanel({ status }: { status: SystemStatus }) {
+  return (
+    <section className="panel">
+      <h2>
+        Cuándo no estuvo corriendo STR <small>últimos 30 días</small>
+      </h2>
+      <p className="hint">
+        Corriendo desde el {fullDate(status.run.startedAt)}. Lo que mandó el PLC mientras STR no corría pudo no llegar:
+        depende de si el PLC guarda y reenvía lo que no pudo entregar (pregunta abierta M4). Los eventos del Sizer se
+        recuperan al volver solo si la suscripción está encendida, y no si el Sizer reinició su numeración mientras tanto
+        (docs/integraciones/sizer.md).
+      </p>
+      {status.downtime === null ? (
+        <p className="hint">No se pudo consultar: la base no responde. Los huecos se ven en cuanto vuelva.</p>
+      ) : status.downtime.length === 0 ? (
+        <p className="hint">Sin huecos registrados.</p>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Desde</th><th>Hasta</th><th>Duración</th><th>Cómo</th></tr></thead>
+            <tbody>
+              {status.downtime.map((d) => (
+                <tr key={d.from}>
+                  <td>{fullDate(d.from)}</td>
+                  <td>{fullDate(d.to)}</td>
+                  <td>{duration(d.from, d.to)}</td>
+                  <td>
+                    {d.clean ? (
+                      "se detuvo"
+                    ) : (
+                      <span title="Se cayó sin detenerse: «Desde» es su último latido, pudo seguir hasta un minuto más.">
+                        se cayó (aprox.)
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** La configuración con la que corre STR, de solo lectura y sin secretos. */
+export function ConfigPanel({ status }: { status: SystemStatus }) {
+  return (
+    <section className="panel config">
+      <details>
+        <summary>
+          <h2>Configuración</h2> <small>solo lectura · versión {status.run.version}</small>
+        </summary>
+        <p className="hint">
+          En planta se cambia en <code>/etc/str/str.env</code>, con «__» en lugar de «:» en la clave (por ejemplo{" "}
+          <code>Sizer__BaseUrl</code>), y se reinicia el servicio.
+        </p>
+        <div className="config-grid">
+          {status.config.map((section) => (
+            <div key={section.title}>
+              <h3>{section.title}</h3>
+              <dl>
+                {section.items.map((item) => (
+                  <div key={item.key + item.label}>
+                    <dt>
+                      {item.label}
+                      {item.key && <code>{item.key}</code>}
+                    </dt>
+                    <dd className="wrap">{item.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ))}
+        </div>
+      </details>
+    </section>
+  );
+}

@@ -1,0 +1,89 @@
+using Microsoft.Extensions.Options;
+using Str.Application.Traceability;
+using Str.Infrastructure.Monitoring;
+using Str.Infrastructure.Queries;
+using Str.Integrations.Plc;
+using Str.Integrations.Sizer;
+
+namespace Str.Api.Status;
+
+public sealed record RunInfo(DateTimeOffset StartedAt, string Version, string Environment);
+
+/// <param name="Downtime">
+/// Null si la base no respondió: no se sabe si hubo huecos, que no es lo mismo que no haberlos. Con eso el técnico
+/// decide si pueden faltar lecturas o pesos de un periodo.
+/// </param>
+public sealed record StatusResponse(
+    DateTimeOffset CheckedAt,
+    RunInfo Run,
+    IReadOnlyList<ComponentHealth> Components,
+    IReadOnlyList<Downtime>? Downtime,
+    IReadOnlyList<ConfigSection> Config);
+
+/// <summary>Arma GET /api/status: la salud de cada componente, los huecos en que STR no corrió y su configuración.</summary>
+public sealed class SystemStatus(
+    StatusQueries queries,
+    SizerConnectionStatus sizer,
+    ServiceRunRecorder run,
+    IOptions<SizerOptions> sizerOptions,
+    TraceabilityOptions trace,
+    IConfiguration config,
+    IHostEnvironment env,
+    TimeProvider time,
+    ILogger<SystemStatus> log)
+{
+    /// <summary>Cuánto hacia atrás se muestran los huecos en que STR no estuvo corriendo.</summary>
+    public static readonly TimeSpan DowntimeWindow = TimeSpan.FromDays(30);
+
+    /// <summary>Los eventos abandonados de antes no cuentan: no se pueden reprocesar y dejarían el rojo para siempre.</summary>
+    public static readonly TimeSpan AbandonedWindow = TimeSpan.FromDays(1);
+
+    public async Task<StatusResponse> BuildAsync(CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        var options = sizerOptions.Value;
+        var components = new List<ComponentHealth>
+        {
+            new("str", "STR", HealthState.Ok, "Corriendo.", run.StartedAt),
+        };
+        IReadOnlyList<Downtime>? downtime = null;
+
+        try
+        {
+            var sizerActivity = await queries.SourceAsync(SizerEventIngestor.Source, now - AbandonedWindow, ct);
+            var plcActivity = await queries.SourceAsync(PlcEventIngestor.Source, now - AbandonedWindow, ct);
+            var outbox = await queries.OutboxAsync(ct);
+            downtime = await queries.DowntimeAsync(now - DowntimeWindow, now, ct);
+
+            components.Add(HealthRules.Database(null));
+            components.Add(HealthRules.Sizer(new SizerHealthInput(
+                options.SubscribeOnStartup,
+                !string.IsNullOrWhiteSpace(options.CallbackUrl),
+                StatusConfig.SafeUrl(options.CallbackUrl),
+                options.Events.Distinct().Count(),
+                options.ResubscribeMinutes,
+                sizer.Snapshot(),
+                sizerActivity,
+                run.StartedAt)));
+            components.Add(HealthRules.Plc(plcActivity));
+            components.Add(HealthRules.Erp(outbox, trace.ErpDestination));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // El estado tiene que responder justo cuando la base falla: es cuando más se necesita.
+            log.LogWarning(ex, "No se pudo consultar la base para el estado del dashboard");
+            downtime = null;
+            components.Add(HealthRules.Database(ex));
+            components.Add(HealthRules.WithoutDatabase("sizer", "Sizer"));
+            components.Add(HealthRules.WithoutDatabase("plc", "PLC"));
+            components.Add(HealthRules.WithoutDatabase("erp", "ERP"));
+        }
+
+        return new StatusResponse(
+            now,
+            new RunInfo(run.StartedAt, run.Version, env.EnvironmentName),
+            components,
+            downtime,
+            StatusConfig.Build(options, trace, config, env));
+    }
+}

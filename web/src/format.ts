@@ -1,4 +1,4 @@
-import type { ErpState, InboundBin, Lot } from "./api";
+import type { ErpState, HealthState, InboundBin, Lot } from "./api";
 
 // Formatos fijos en español de México: el navegador de planta puede estar en otro idioma, y la interfaz es en español.
 const LOCALE = "es-MX";
@@ -68,3 +68,23 @@ export function pretty(payload: string): string {
     return payload;
   }
 }
+
+/** Cuánto duró un periodo, redondeado a lo que importa en planta: minutos, horas o días. */
+export function duration(fromIso: string, toIso: string): string {
+  const minutes = Math.max(0, Math.round((new Date(toIso).getTime() - new Date(fromIso).getTime()) / 60000));
+  if (minutes < 1) return "menos de 1 min";
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return minutes % 60 === 0 ? `${hours} h` : `${hours} h ${minutes % 60} min`;
+  const days = Math.floor(hours / 24);
+  return hours % 24 === 0 ? `${days} d` : `${days} d ${hours % 24} h`;
+}
+
+export const HEALTH_LABEL: Record<HealthState, { label: string; cls: string }> = {
+  Ok: { label: "bien", cls: "ok" },
+  Warn: { label: "atención", cls: "warn" },
+  Bad: { label: "falla", cls: "bad" },
+  // Gris casi siempre es que no hay de dónde saberlo (la base no responde, el PLC o el ERP todavía sin actividad), no
+  // que el equipo esté apagado: «apagado» mandaría a revisar un equipo que puede estar trabajando. El mensaje dice cuál.
+  Off: { label: "sin datos", cls: "" },
+};
