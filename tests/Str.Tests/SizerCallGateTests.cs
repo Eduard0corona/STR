@@ -234,6 +234,22 @@ public class SizerCallGateTests
     }
 
     [Fact]
+    public async Task A_200_that_does_not_bring_the_expected_answer_is_a_failed_call()
+    {
+        // El Sizer responde 200 a ChangeBatch, pero sin el id del lote: la llamada no salió bien.
+        var status = new SizerConnectionStatus(_time);
+        var gate = new SizerCallGate(Five, _time, status);
+        var sizer = new RecordingSizer(_time) { ChangeBatchBody = "false" };
+        using var http = new HttpClient(sizer) { BaseAddress = new Uri("http://sizer:8001/") };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new SizerHttpGateway(http, gate).ChangeBatchAsync("L-PRUEBA", Ct));
+
+        var failed = status.Snapshot().LastCall!;
+        Assert.Equal(("ChangeBatch", false), (failed.Operation, failed.Ok));
+        Assert.Contains("Respuesta inesperada", failed.Error);
+    }
+
+    [Fact]
     public async Task The_gateways_name_each_call_after_the_sizer_method()
     {
         var status = new SizerConnectionStatus(_time);
@@ -261,6 +277,7 @@ public class SizerCallGateTests
     {
         public List<string> Paths { get; } = [];
         public List<DateTimeOffset> Times { get; } = [];
+        public string ChangeBatchBody { get; set; } = "2694";
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -270,7 +287,7 @@ public class SizerCallGateTests
             {
                 "Subscribe" => "true",
                 "GetLastEventId" => "5",
-                "ChangeBatch" => "2694",
+                "ChangeBatch" => ChangeBatchBody,
                 _ => "[]",
             };
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)

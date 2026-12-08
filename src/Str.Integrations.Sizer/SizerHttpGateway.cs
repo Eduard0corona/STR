@@ -16,9 +16,11 @@ public sealed class SizerHttpGateway(HttpClient http, SizerCallGate gate) : ISiz
 
     public Task<string> GetOutletsJsonAsync(CancellationToken ct) => GetAsync("GetOutlets", ct);
 
-    public async Task<IReadOnlyList<SizerBatchInfo>> GetCurrentBatchesAsync(CancellationToken ct)
+    public Task<IReadOnlyList<SizerBatchInfo>> GetCurrentBatchesAsync(CancellationToken ct) =>
+        GetAsync("GetCurrentBatches", ParseCurrentBatches, ct);
+
+    private static IReadOnlyList<SizerBatchInfo> ParseCurrentBatches(string body)
     {
-        var body = await GetAsync("GetCurrentBatches", ct);
         var result = new List<SizerBatchInfo>();
         using var doc = JsonDocument.Parse(body);
         if (doc.RootElement.ValueKind != JsonValueKind.Array) return result;
@@ -43,7 +45,9 @@ public sealed class SizerHttpGateway(HttpClient http, SizerCallGate gate) : ISiz
         // (variedad, productor, layout). PENDIENTE de confirmar contra la planta.
         var payload = JsonSerializer.Serialize(new { Name = batchName, AvoidLayoutChange = true });
 
-        var body = await gate.RunAsync("ChangeBatch", async c =>
+        // La respuesta se revisa dentro de la compuerta: un 200 que no trae un id es una falla del Sizer, y así queda en
+        // el estado del dashboard como tal.
+        return await gate.RunAsync("ChangeBatch", async c =>
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, Root + "ChangeBatch");
             request.Headers.Accept.ParseAdd("application/json");
@@ -52,21 +56,23 @@ public sealed class SizerHttpGateway(HttpClient http, SizerCallGate gate) : ISiz
             var text = await response.Content.ReadAsStringAsync(c);
             if (!response.IsSuccessStatusCode)
                 throw new InvalidOperationException($"ChangeBatch respondió {(int)response.StatusCode}: {text}");
-            return text;
-        }, ct);
 
-        using var doc = JsonDocument.Parse(body);
-        var el = doc.RootElement;
-        if (el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out var id)) return id;
-        throw new InvalidOperationException($"Respuesta inesperada de ChangeBatch: {body}");
+            using var doc = JsonDocument.Parse(text);
+            var el = doc.RootElement;
+            if (el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out var id)) return id;
+            throw new InvalidOperationException($"Respuesta inesperada de ChangeBatch: {text}");
+        }, ct);
     }
 
-    private Task<string> GetAsync(string method, CancellationToken ct) => gate.RunAsync(method, async c =>
+    private Task<string> GetAsync(string method, CancellationToken ct) => GetAsync(method, body => body, ct);
+
+    /// <summary>La respuesta se interpreta dentro de la compuerta: si no es lo esperado, la llamada cuenta como fallida.</summary>
+    private Task<T> GetAsync<T>(string method, Func<string, T> parse, CancellationToken ct) => gate.RunAsync(method, async c =>
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, Root + method);
         request.Headers.Accept.ParseAdd("application/json");
         using var response = await http.SendAsync(request, c);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync(c);
+        return parse(await response.Content.ReadAsStringAsync(c));
     }, ct);
 }
