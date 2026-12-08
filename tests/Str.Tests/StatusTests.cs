@@ -224,6 +224,21 @@ public sealed class HealthRulesTests
     }
 
     [Fact]
+    public void A_callback_after_a_late_recovery_turns_the_sizer_back_to_ok()
+    {
+        // Un evento que la resincronización trajo antes que su callback, o un corte breve de red: en cuanto el callback
+        // vuelve a llegar, funciona, y el amarillo no puede quedarse hasta reiniciar STR.
+        var after = HealthRules.Sizer(Sizer(
+            lastEvent: Start.AddMinutes(12), lastCallback: Start.AddMinutes(12), lateRecovery: Start.AddMinutes(10)));
+        var sameInstant = HealthRules.Sizer(Sizer(
+            lastEvent: Start.AddMinutes(10), lastCallback: Start.AddMinutes(10), lateRecovery: Start.AddMinutes(10)));
+
+        Assert.Equal(HealthState.Ok, after.State);
+        Assert.Equal(Start.AddMinutes(12), after.LastActivityAt);
+        Assert.Equal(HealthState.Ok, sameInstant.State);
+    }
+
+    [Fact]
     public void After_a_restart_the_first_recovery_does_not_blame_the_network()
     {
         // STR se reinició con la línea parada: la primera recuperación trajo lo de antes y el callback no recibe nada.
