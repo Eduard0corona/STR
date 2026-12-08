@@ -26,6 +26,8 @@ PLC puede perderse.
   pueden reprocesar, y uno viejo dejaría el rojo para siempre, tapando lo demás.
 - **Los errores de la base se muestran con un texto propio.** El mensaje de Npgsql puede traer el usuario de la base;
   completo va solo al log.
+- **Lo que no se pudo leer no se afirma.** Con la base caída, los huecos salen como «no se pudo consultar» y no como
+  «sin huecos»: con eso se decide si faltan lecturas o pesos de un periodo.
 - **Del PLC solo se sabe el último evento.** Sin un latido (pregunta M1), una línea parada y un PLC sin comunicación se
   ven igual; el dashboard lo dice.
 - **La configuración se ve, pero no se edita.** Sin usuarios ni roles (E3), editarla desde la web sería abrirla a quien

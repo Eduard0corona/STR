@@ -52,7 +52,9 @@ export function DowntimePanel({ status }: { status: SystemStatus }) {
         recuperan al volver solo si la suscripción está encendida, y no si el Sizer reinició su numeración mientras tanto
         (docs/integraciones/sizer.md).
       </p>
-      {status.downtime.length === 0 ? (
+      {status.downtime === null ? (
+        <p className="hint">No se pudo consultar: la base no responde. Los huecos se ven en cuanto vuelva.</p>
+      ) : status.downtime.length === 0 ? (
         <p className="hint">Sin huecos registrados.</p>
       ) : (
         <div className="table-wrap">

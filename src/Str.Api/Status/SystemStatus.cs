@@ -9,11 +9,15 @@ namespace Str.Api.Status;
 
 public sealed record RunInfo(DateTimeOffset StartedAt, string Version, string Environment);
 
+/// <param name="Downtime">
+/// Null si la base no respondió: no se sabe si hubo huecos, que no es lo mismo que no haberlos. Con eso el técnico
+/// decide si pueden faltar lecturas o pesos de un periodo.
+/// </param>
 public sealed record StatusResponse(
     DateTimeOffset CheckedAt,
     RunInfo Run,
     IReadOnlyList<ComponentHealth> Components,
-    IReadOnlyList<Downtime> Downtime,
+    IReadOnlyList<Downtime>? Downtime,
     IReadOnlyList<ConfigSection> Config);
 
 /// <summary>Arma GET /api/status: la salud de cada componente, los huecos en que STR no corrió y su configuración.</summary>
@@ -42,7 +46,7 @@ public sealed class SystemStatus(
         {
             new("str", "STR", HealthState.Ok, "Corriendo.", run.StartedAt),
         };
-        IReadOnlyList<Downtime> downtime = [];
+        IReadOnlyList<Downtime>? downtime = null;
 
         try
         {
@@ -68,6 +72,7 @@ public sealed class SystemStatus(
         {
             // El estado tiene que responder justo cuando la base falla: es cuando más se necesita.
             log.LogWarning(ex, "No se pudo consultar la base para el estado del dashboard");
+            downtime = null;
             components.Add(HealthRules.Database(ex));
             components.Add(HealthRules.WithoutDatabase("sizer", "Sizer"));
             components.Add(HealthRules.WithoutDatabase("plc", "PLC"));

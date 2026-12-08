@@ -259,7 +259,8 @@ export type SystemStatus = {
   checkedAt: string;
   run: { startedAt: string; version: string; environment: string };
   components: ComponentHealth[];
-  downtime: Downtime[];
+  /** null si la base no respondió: no se sabe si hubo huecos. */
+  downtime: Downtime[] | null;
   config: ConfigSection[];
 };
 
