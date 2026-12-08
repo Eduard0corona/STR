@@ -217,6 +217,23 @@ public class SizerCallGateTests
     }
 
     [Fact]
+    public async Task An_http_timeout_against_the_sizer_is_a_failure_even_though_it_looks_like_a_cancellation()
+    {
+        // HttpClient informa su timeout con TaskCanceledException aunque nadie haya cancelado: es la falla más
+        // probable en planta, porque el Sizer atiende una petición a la vez.
+        var status = new SizerConnectionStatus(_time);
+        var gate = new SizerCallGate(Five, _time, status);
+
+        await Assert.ThrowsAsync<TaskCanceledException>(() => gate.RunAsync<int>("GetOutlets",
+            _ => throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 15 seconds elapsing."),
+            Ct));
+
+        var failed = status.Snapshot().LastCall!;
+        Assert.False(failed.Ok);
+        Assert.Equal("GetOutlets", status.Snapshot().LastFailure!.Operation);
+    }
+
+    [Fact]
     public async Task The_gateways_name_each_call_after_the_sizer_method()
     {
         var status = new SizerConnectionStatus(_time);
