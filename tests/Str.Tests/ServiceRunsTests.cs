@@ -163,3 +163,43 @@ public sealed class ServiceRunRecorderTests(PostgresFixture pg) : IAsyncLifetime
         Assert.NotNull(run.StoppedAt);
     }
 }
+
+/// <summary>
+/// Cómo se leen las corridas de la base para un periodo (la trazabilidad de un lote y la vista Técnico): solo las que
+/// hacen falta para cerrar los huecos que cruzan sus extremos.
+/// </summary>
+[Collection(PostgresCollection.Name)]
+public sealed class ServiceRunGapsQueryTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private static readonly CancellationToken Ct = CancellationToken.None;
+    private static readonly DateTimeOffset T0 = new(2026, 12, 7, 8, 0, 0, TimeSpan.Zero);
+
+    public Task InitializeAsync() => pg.ResetAsync();
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    private static ServiceRun Run(int startMin, int lastSeenMin, int? stoppedMin = null) => new()
+    {
+        Id = Guid.NewGuid(),
+        StartedAt = T0.AddMinutes(startMin),
+        LastSeenAt = T0.AddMinutes(lastSeenMin),
+        StoppedAt = stoppedMin is { } s ? T0.AddMinutes(s) : null,
+    };
+
+    [Fact]
+    public async Task With_overlapping_runs_before_the_period_the_one_that_ended_last_closes_the_gap()
+    {
+        // Dos procesos a la vez antes del periodo: A corrió hasta los 100 y se cayó; B arrancó después y se detuvo a
+        // los 40. El hueco es de 100 a 110 y no fue limpio, aunque B sea la última que arrancó antes del periodo.
+        await using (var db = pg.CreateContext())
+        {
+            db.ServiceRuns.AddRange(Run(0, 100), Run(30, 40, 40), Run(110, 120));
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await using var read = pg.CreateContext();
+        var gaps = await ServiceRunGaps.OverlappingAsync(read, T0.AddMinutes(35), T0.AddMinutes(120), Ct);
+
+        Assert.Equal(new Downtime(T0.AddMinutes(100), T0.AddMinutes(110), Clean: false), Assert.Single(gaps));
+    }
+}

@@ -250,12 +250,17 @@ public sealed class HealthRulesTests
     }
 
     [Fact]
-    public void Receiving_by_the_callback_is_ok_with_the_time_of_the_last_event()
+    public void Receiving_by_the_callback_is_ok_with_the_latest_of_the_last_event_and_the_last_callback()
     {
-        var h = HealthRules.Sizer(Sizer(lastEvent: Start.AddMinutes(3), lastCallback: Start.AddMinutes(3)));
+        // La recuperación inicial puede meter un evento después del último callback, y un callback repetido no entra
+        // al inbox: la última actividad es la más reciente de las dos.
+        var eventLater = HealthRules.Sizer(Sizer(lastEvent: Start.AddMinutes(4), lastCallback: Start.AddMinutes(3)));
+        var callbackLater = HealthRules.Sizer(Sizer(lastEvent: Start.AddMinutes(3), lastCallback: Start.AddMinutes(4)));
 
-        Assert.Equal(HealthState.Ok, h.State);
-        Assert.Equal(Start.AddMinutes(3), h.LastActivityAt);
+        Assert.Equal(HealthState.Ok, eventLater.State);
+        Assert.Equal(Start.AddMinutes(4), eventLater.LastActivityAt);
+        Assert.Equal(HealthState.Ok, callbackLater.State);
+        Assert.Equal(Start.AddMinutes(4), callbackLater.LastActivityAt);
     }
 
     [Fact]

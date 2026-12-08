@@ -38,9 +38,11 @@ public static class ServiceRunGaps
     public static async Task<IReadOnlyList<Downtime>> OverlappingAsync(
         StrDbContext db, DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
     {
-        // La corrida anterior al periodo y la siguiente cierran los huecos que empiezan antes o terminan después.
+        // La corrida anterior al periodo y la siguiente cierran los huecos que empiezan antes o terminan después. De las
+        // anteriores cuenta la que terminó al último, no la que arrancó al último: con dos procesos a la vez, la más
+        // nueva pudo detenerse antes que la otra.
         var before = await db.ServiceRuns.AsNoTracking()
-            .Where(r => r.StartedAt < from).OrderByDescending(r => r.StartedAt).Take(1).ToListAsync(ct);
+            .Where(r => r.StartedAt < from).OrderByDescending(r => r.StoppedAt ?? r.LastSeenAt).Take(1).ToListAsync(ct);
         var within = await db.ServiceRuns.AsNoTracking()
             .Where(r => r.StartedAt >= from && r.StartedAt <= to).ToListAsync(ct);
         var after = await db.ServiceRuns.AsNoTracking()
