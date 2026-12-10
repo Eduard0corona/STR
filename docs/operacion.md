@@ -29,10 +29,13 @@ qué pasa y qué revisar. La pestaña lleva una insignia si alguno pide atenció
 |---|---|---|
 | «La última llamada al Sizer (…) falló» | STR no alcanzó la API del Sizer: la PC del Sizer está apagada, sin red, o la dirección está mal. | Revisa que la PC del Sizer esté encendida y en la red, y que «Dirección del Sizer» en Configuración sea la correcta. |
 | «La suscripción está apagada» | STR no se suscribe y no recibe eventos del Sizer. | No la enciendas desde aquí: copia el diagnóstico y avisa a soporte. Encenderla es una decisión aparte (despliegue.md), y después de restaurar un respaldo no se enciende, porque los packs que recupera se ligarían con bins equivocados (despliegue.md, «Respaldos»). |
+| «La suscripción está encendida, pero falta Sizer:CallbackUrl» | STR no sabe a qué dirección pedirle al Sizer que mande los eventos, así que no se suscribe. | Poner en `Sizer__CallbackUrl` la IP de este servidor que alcanza la PC del Sizer (despliegue.md). |
 | «…apunta a esta misma máquina…» | La dirección del callback es `localhost`: el Sizer se manda los eventos a sí mismo. | Poner en `Sizer__CallbackUrl` la IP de este servidor que alcanza la PC del Sizer. |
 | «El Sizer rechazó la suscripción a …» | El Sizer no aceptó ese nombre de evento. | Copiar el diagnóstico y avisar a soporte. |
+| «Suscribiéndose al Sizer: N de M eventos…» | STR se está suscribiendo, con una pausa entre llamadas. Es normal al arrancar, y tarda alrededor de un minuto. | Esperar. Si no termina, copiar el diagnóstico y avisar. |
 | «Suscrito, pero no ha llegado ningún evento por el callback…» | Con la línea parada es normal. Con la línea trabajando, el Sizer no alcanza a STR. | Si la línea trabaja, seguir «Si no llegan eventos del Sizer» en despliegue.md. |
 | «Los eventos del Sizer solo llegan por la recuperación…» | El callback no llega: los eventos entran con retraso, cada pocos minutos, por la recuperación. No se pierden. | Revisar la red y el firewall entre la PC del Sizer y este servidor (despliegue.md). |
+| «Los últimos eventos del Sizer llegaron por la recuperación y no por el callback…» | El callback funcionaba y dejó de llegar. Los eventos siguen entrando por la recuperación, con retraso. | Revisar que la red y el firewall sigan dejando pasar a la PC del Sizer (despliegue.md). |
 | «N eventos del Sizer están reintentando» | STR no pudo procesarlos todavía y lo sigue intentando. | Esperar unos minutos. Si no baja, copiar el diagnóstico y avisar. |
 | «N eventos del Sizer se abandonaron…» | Agotaron sus intentos. Hoy no se pueden reprocesar desde el dashboard. | Copiar el diagnóstico y avisar a soporte: pueden faltar packs. |
 
