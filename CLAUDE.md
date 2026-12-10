@@ -157,7 +157,7 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
   hasta dónde no hay huecos. Empieza antes de la primera suscripción en el último id del Sizer, sin traer el
   historial, y avanza con lo que trae `GetEvents` y con lo que el callback entregó seguido. Con el callback bloqueado
   los eventos entran igual, y al volver el callback no se pierde el hueco. Si `Sizer:CallbackUrl` apunta a localhost
-  y el Sizer está en otra máquina, la vista Técnico lo marca en rojo.
+  y el Sizer está en otra máquina, la vista Técnico lo marca en rojo mientras no llegue nada por el callback.
 - El panel «Eventos del Sizer», en la vista Técnico, muestra lo que mandó el Sizer, tal como llegó, y qué hizo STR con
   cada evento. Lee el inbox (`GET /api/sizer-events`), no llama al Sizer, y solo consulta mientras su vista está abierta.
 - En planta corre como servicio de systemd; la API autocontenida sirve también el dashboard (`Web:Root`) y la base se

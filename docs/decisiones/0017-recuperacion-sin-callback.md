@@ -39,9 +39,10 @@ El Sizer acepta la suscripción con cualquier dirección, así que nada fallaba 
   cursor empieza en 0 y la recuperación no pide nada: no es un reinicio de la numeración.
 - Con el callback bloqueado, los eventos entran cada `Sizer:ResubscribeMinutes` por la recuperación, y la vista
   Técnico avisa que solo llegan por ahí (ADR 0016).
-- **`CallbackUrl` en localhost con el Sizer en otra máquina:** el Sizer sale en rojo en la vista Técnico, con la
-  dirección que hay que poner, y queda un aviso en el log al arrancar. STR se suscribe igual. Si el Sizer también
-  está en esta máquina, como un simulador local, no avisa.
+- **`CallbackUrl` en localhost con el Sizer en otra máquina:** mientras no llegue nada por el callback, el Sizer sale
+  en rojo en la vista Técnico, con la dirección que hay que poner, y queda un aviso en el log al arrancar. STR se
+  suscribe igual. Si el Sizer también está en localhost no avisa, y un callback que ya llegó quita el rojo: un
+  simulador en la misma PC puede estar configurado con su IP de red.
 
 ## Alternativas descartadas
 - **Pedir desde 0 la primera vez:** traería todo el historial del Sizer, con packs viejos que se ligarían con bins

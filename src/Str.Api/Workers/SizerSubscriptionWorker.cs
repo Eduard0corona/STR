@@ -39,8 +39,8 @@ public sealed class SizerSubscriptionWorker(
         // Se suscribe igual: el aviso es para quien mira la consola, como en la vista Técnico.
         if (SizerCallbackAddress.IsLocalWhileSizerIsRemote(_options.BaseUrl, _options.CallbackUrl))
             log.LogWarning(
-                "Sizer:CallbackUrl ({CallbackUrl}) apunta a esta misma máquina y el Sizer está en {BaseUrl}: el Sizer se " +
-                "mandaría los eventos a sí mismo. Pon la IP de STR que alcanza la PC del Sizer.",
+                "Sizer:CallbackUrl ({CallbackUrl}) apunta a esta misma máquina y Sizer:BaseUrl ({BaseUrl}) no: si el Sizer " +
+                "está en otra máquina, se mandará los eventos a sí mismo. Pon la IP de STR que alcanza la PC del Sizer.",
                 StatusConfig.SafeUrl(_options.CallbackUrl), StatusConfig.SafeUrl(_options.BaseUrl));
 
         var wait = TimeSpan.FromMinutes(Math.Max(1, _options.ResubscribeMinutes));

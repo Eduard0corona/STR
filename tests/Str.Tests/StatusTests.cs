@@ -170,11 +170,15 @@ public sealed class HealthRulesTests
         // El Sizer acepta la suscripción y responde bien: sin esta regla, la tarjeta quedaría esperando eventos.
         var h = HealthRules.Sizer(Sizer(callbackLocal: true));
         var off = HealthRules.Sizer(Sizer(subscribe: false, subs: [], callbackLocal: true));
+        // Un simulador en esta misma PC, configurado con su IP de red: el callback llega y la dirección sirve.
+        var arriving = HealthRules.Sizer(Sizer(
+            callbackLocal: true, lastEvent: Start.AddMinutes(2), lastCallback: Start.AddMinutes(2)));
 
         Assert.Equal(HealthState.Bad, h.State);
         Assert.Contains(Callback, h.Message);
         Assert.Contains("Sizer:CallbackUrl", h.Message);
         Assert.Equal(HealthState.Off, off.State);
+        Assert.Equal(HealthState.Ok, arriving.State);
     }
 
     [Fact]

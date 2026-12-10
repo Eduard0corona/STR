@@ -164,7 +164,7 @@ Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salv
 
   Los eventos de cada respuesta se guardan en orden de id, porque no está confirmado en qué orden los devuelve
   `GetEvents`. Si `Sizer:CallbackUrl` apunta a localhost y el Sizer está en otra máquina, la vista Técnico lo marca en
-  rojo y el log lo avisa al arrancar.
+  rojo mientras no llegue nada por el callback, y el log lo avisa al arrancar.
 
   **Límite que queda:** si el Sizer reinicia su numeración mientras STR está caído, y para cuando STR vuelve la
   numeración nueva ya alcanzó o rebasó el cursor de la recuperación, STR no ve los eventos de la numeración nueva hasta
