@@ -24,7 +24,10 @@ El Sizer acepta la suscripción con cualquier dirección, así que nada fallaba 
   una llamada más por tipo de evento, solo la primera vez, y pasa por `SizerCallGate` como las demás. Una instalación
   que ya tenía eventos empieza en el último recibido, como antes, sin llamar al Sizer.
 - **Avanza con lo que trae `GetEvents`,** hasta el mayor id que devolvió el Sizer. No avanza hasta el último que dijo
-  tener: si `GetEvents` no incluyera su extremo (T2), ese evento se pediría otra vez en vez de perderse.
+  tener: si `GetEvents` no incluyera su extremo (T2), el cursor no lo saltaría. Ese evento entraría con la
+  recuperación que sigue a otro evento del mismo tipo: se atrasa, pero no se pierde. La prueba del 3 de diciembre
+  indica que `GetEvents` sí incluye sus extremos; pedir más allá del último id evitaría el atraso, pero no se sabe cómo
+  responde el Sizer a un rango que no existe.
 - **Avanza también con lo que el callback entregó seguido del cursor.** Cada tipo de evento lleva su propio contador
   consecutivo: en la prueba del 3 de diciembre, `PackComplete` fue de 1 a 677. Con el callback bien, la recuperación
   no le pide al Sizer lo que ya llegó. Ante el primer hueco se detiene y lo pide. Si los ids de algún tipo no fueran

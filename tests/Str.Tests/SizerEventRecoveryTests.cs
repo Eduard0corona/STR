@@ -209,19 +209,23 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task If_GetEvents_leaves_out_its_ends_no_event_is_lost()
+    public async Task If_GetEvents_left_out_its_ends_the_last_event_would_wait_for_the_next_one_but_not_be_skipped()
     {
-        // T2 sigue abierta: si GetEvents no incluyera sus extremos, el 3 no vendría en la primera respuesta.
+        // T2 sigue abierta (la prueba del simulador indica que sí los incluye). Si no los incluyera, el último evento
+        // no vendría en la respuesta: el cursor no lo salta, y entra cuando el Sizer genera el siguiente.
         _sizer.Has(AfterReset, 1);
         await EnsureStart();
         _sizer.Has(AfterReset, 2, 3);
         _sizer.ExcludesEnds = true;
         Assert.Equal(1, await Recover());
+        Assert.Equal(new[] { 2L }, await StoredIds());
 
         _sizer.Has(AfterReset, 4);
         Assert.Equal(1, await Recover());
+        _sizer.Has(AfterReset, 5);
+        Assert.Equal(1, await Recover());
 
-        Assert.Equal(new[] { 2L, 3L }, await StoredIds());
+        Assert.Equal(new[] { 2L, 3L, 4L }, await StoredIds());
     }
 
     [Fact]
