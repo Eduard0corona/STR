@@ -105,11 +105,40 @@ public sealed class DiagnosticReportTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Contains("sizer BatchChange 12, recibido 2026-12-10 08:00:00 UTC, 3 intentos: línea 1 línea 2 x", text);
         Assert.Contains("…", text);
         Assert.DoesNotContain("FIN", text);
+        Assert.DoesNotContain("sizer PackComplete 11", text);
         Assert.Contains("Sin huecos registrados.", text);
         Assert.Contains("Configuración", text);
         Assert.DoesNotContain(Secret, text);
         Assert.DoesNotContain("usuario", text);
     }
+
+    [Fact]
+    public async Task Only_unprocessed_events_with_failed_attempts_count_and_the_newest_come_first()
+    {
+        await using (var db = pg.CreateContext())
+        {
+            for (var i = 1; i <= DiagnosticReport.FailedLimit + 1; i++)
+                db.Inbox.Add(Message($"falla-{i}", i, attempts: 1));
+            // Falló y luego se procesó: no hay nada que buscar.
+            db.Inbox.Add(Message("procesado", 100, attempts: 3, processedAt: T0));
+            // Todavía no se intenta: está en cola, no fallando.
+            db.Inbox.Add(Message("en-cola", 200, attempts: 0));
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await using var read = pg.CreateContext();
+        var failed = await new StatusQueries(read).FailedAsync(DiagnosticReport.FailedLimit, Ct);
+
+        Assert.Equal(
+            Enumerable.Range(2, DiagnosticReport.FailedLimit).Reverse().Select(i => (long?)i),
+            failed.Select(m => m.Sequence));
+    }
+
+    private static InboxMessage Message(string key, long sequence, int attempts, DateTimeOffset? processedAt = null) => new()
+    {
+        Source = "sizer", MessageKey = key, EventType = "PackComplete", Payload = "{}", SourceSequence = sequence,
+        ReceivedAt = T0, Attempts = attempts, LastError = attempts > 0 ? "falló" : null, ProcessedAt = processedAt,
+    };
 
     [Fact]
     public async Task Without_the_database_the_report_still_arrives_and_says_what_it_could_not_read()
