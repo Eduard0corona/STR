@@ -1,0 +1,89 @@
+# Operación: qué hacer cuando algo falla
+
+Para quien atiende STR en planta. Va por síntoma: qué se ve, qué revisar y qué hacer. Lo que toca el servidor
+(instalar, logs, reiniciar el servicio, respaldos) está en [despliegue.md](despliegue.md).
+
+Casi todo empieza en la vista **Técnico** del dashboard (`#/tecnico`): la tarjeta de cada componente dice en una frase
+qué pasa y qué revisar. La pestaña lleva una insignia si alguno pide atención.
+
+## Antes de llamar a soporte
+
+1. En la vista Técnico, **«Copiar diagnóstico»** (o «Descargar como .txt»). Junta la salud, lo que STR registró del
+   Sizer, hasta dónde va la recuperación, los eventos sin procesar, cuándo no estuvo corriendo STR y la configuración,
+   sin contraseñas. Si el navegador no deja copiarlo solo, lo muestra para seleccionarlo a mano.
+2. Pégalo en el mensaje, con la hora aproximada en que empezó, qué se estaba haciendo en la línea (lote, salida, bin)
+   y una captura de la pantalla donde se ve el problema.
+
+## Los colores
+
+| Color | Quiere decir |
+|---|---|
+| Verde | Funciona. |
+| Amarillo | Algo transitorio o en espera: puede arreglarse solo, pero hay que vigilarlo. |
+| Rojo | Necesita que alguien lo atienda. |
+| Gris, «sin datos» | No hay de dónde saberlo: la base no responde, o el componente todavía no tiene actividad. No quiere decir que el equipo esté apagado. |
+
+## El Sizer
+
+| Lo que dice la tarjeta | Qué pasa | Qué hacer |
+|---|---|---|
+| «La última llamada al Sizer (…) falló» | STR no alcanzó la API del Sizer: la PC del Sizer está apagada, sin red, o la dirección está mal. | Revisa que la PC del Sizer esté encendida y en la red, y que «Dirección del Sizer» en Configuración sea la correcta. |
+| «La suscripción está apagada» | STR no se suscribe y no recibe eventos del Sizer. | Si debería recibirlos, encender `Sizer__SubscribeOnStartup` en el servidor (despliegue.md). |
+| «…apunta a esta misma máquina…» | La dirección del callback es `localhost`: el Sizer se manda los eventos a sí mismo. | Poner en `Sizer__CallbackUrl` la IP de este servidor que alcanza la PC del Sizer. |
+| «El Sizer rechazó la suscripción a …» | El Sizer no aceptó ese nombre de evento. | Copiar el diagnóstico y avisar a soporte. |
+| «Suscrito, pero no ha llegado ningún evento por el callback…» | Con la línea parada es normal. Con la línea trabajando, el Sizer no alcanza a STR. | Si la línea trabaja, seguir «Si no llegan eventos del Sizer» en despliegue.md. |
+| «Los eventos del Sizer solo llegan por la recuperación…» | El callback no llega: los eventos entran con retraso, cada pocos minutos, por la recuperación. No se pierden. | Revisar la red y el firewall entre la PC del Sizer y este servidor (despliegue.md). |
+| «N eventos del Sizer están reintentando» | STR no pudo procesarlos todavía y lo sigue intentando. | Esperar unos minutos. Si no baja, copiar el diagnóstico y avisar. |
+| «N eventos del Sizer se abandonaron…» | Agotaron sus intentos. Hoy no se pueden reprocesar desde el dashboard. | Copiar el diagnóstico y avisar a soporte: pueden faltar packs. |
+
+El panel **«Eventos del Sizer»**, en la misma vista, muestra lo que mandó el Sizer tal como llegó y qué hizo STR con
+cada evento.
+
+## Recepción
+
+**Un bin quedó en revisión.** Aparece en la vista Operación con el motivo:
+
+| Motivo | Qué hacer |
+|---|---|
+| Código vacío | No se leyó el código. STR no puede liberarlo, porque no sabe de qué lote es: «Rechazar» y sacarlo a mano, o volver a pasarlo por el lector. |
+| Lote no registrado | El lote no existe en STR. «Liberar» lo registra y lo activa, así que hazlo solo si la validación visual confirma que el lote es correcto; si no, «Rechazar» y sacarlo a mano. |
+| Lote ya cerrado | El lote ya terminó. Hoy, liberarlo reabre el lote: hazlo solo si de verdad sigue ese lote (pregunta E15, sin decidir). |
+
+Mientras no haya otra forma, los lotes se registran desde el panel «Simulador de la línea», que se quita antes de
+producción (despliegue.md, «Pendiente»), o al liberar un bin de un lote no registrado.
+
+**El peso de un bin no aparece, o quedó en otro bin.** Es un defecto conocido: el peso va a la lectura más antigua sin
+peso de la estación y se salta las que están en revisión. Con un bin en revisión, su peso puede caer en el siguiente.
+Anota los códigos de los bins y la hora, y avisa a soporte. Se corrige cuando se sepa si el PLC espera la validación de
+STR (M5) o si el peso puede traer el identificador de su lectura (M12).
+
+## El PLC
+
+| Lo que dice la tarjeta | Qué pasa | Qué hacer |
+|---|---|---|
+| «Todavía no llega ningún evento del PLC», en gris | No ha llegado nada desde que se instaló. Hoy no se distingue una línea parada de un PLC sin comunicación (falta un latido, M10). | Si la línea trabaja, revisar la comunicación con el PLC. |
+| «N eventos del PLC están reintentando» o «…se abandonaron…» | Como en el Sizer. | Igual que en el Sizer. |
+
+## El ERP
+
+| Lo que dice la tarjeta | Qué pasa | Qué hacer |
+|---|---|---|
+| «N envíos a … están fallando y se reintentan. Último error: …» | El ERP no recibe. STR guarda los envíos y reintenta cada vez más espaciado, hasta cada 10 minutos. No se pierden ni se duplican. | Revisar que el ERP esté disponible. Si el error sigue, copiar el diagnóstico y avisar. |
+| «N envíos en cola…» | Hay envíos esperando turno. | Nada, si baja solo. |
+
+Hoy el único destino es `log`: los envíos se escriben en el log del servidor; el adaptador real depende de E10.
+
+## La base de datos
+
+**«Base de datos: falla. No responde: …».** STR sigue arrancado, pero no puede guardar lo que llega. Revisar el servicio
+de PostgreSQL en el servidor (despliegue.md, «Si arranca pero no guarda nada»). Mientras tanto, la tarjeta de
+«Cuándo no estuvo corriendo STR» dice que no se pudo consultar.
+
+## STR
+
+**Hay huecos en «Cuándo no estuvo corriendo STR».** En esos periodos STR estuvo detenido o caído. Lo que mandó el PLC
+mientras tanto pudo no llegar (M4). Los eventos del Sizer se recuperan al volver, si la suscripción está encendida. La
+trazabilidad de un lote que estuvo en la línea en ese periodo lo avisa.
+
+**La pestaña Técnico tiene «!» o el dashboard dice «Revisa que la API de STR esté corriendo».** El dashboard no alcanza
+la API. Recarga la página. Si sigue, revisa que el servicio esté corriendo (despliegue.md, «Si no arranca»).

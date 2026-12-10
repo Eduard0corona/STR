@@ -4,6 +4,7 @@
 |---|---|
 | [arquitectura.md](arquitectura.md) | Componentes del sistema y cómo se conectan. |
 | [despliegue.md](despliegue.md) | Instalar, actualizar, operar y respaldar STR en el servidor de planta. |
+| [operacion.md](operacion.md) | Qué hacer cuando algo falla, por síntoma, y qué mandar a soporte. |
 | [flujo.md](flujo.md) | Las tres etapas de la línea y qué hace STR en cada una. |
 | [glosario.md](glosario.md) | Términos de la planta, del Sizer y del código. |
 | [preguntas-abiertas.md](preguntas-abiertas.md) | Lo que falta definir con la planta y las respuestas ya recibidas. |
