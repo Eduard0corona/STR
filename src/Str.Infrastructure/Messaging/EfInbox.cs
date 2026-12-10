@@ -25,6 +25,22 @@ public sealed class EfInbox(StrDbContext db) : IInbox
             .Select(x => x.SourceSequence)
             .FirstOrDefaultAsync(ct);
 
+    public Task<long?> GetRecoveryStartAsync(string source, string eventType, CancellationToken ct) =>
+        db.InboxRecoveryStarts
+            .Where(x => x.Source == source && x.EventType == eventType)
+            .Select(x => (long?)x.StartSequence)
+            .FirstOrDefaultAsync(ct);
+
+    public async Task<bool> TrySetRecoveryStartAsync(string source, string eventType, long start, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var rows = await db.Database.ExecuteSqlInterpolatedAsync($@"
+            INSERT INTO inbox_recovery_starts (source, event_type, start_sequence, recorded_at)
+            VALUES ({source}, {eventType}, {start}, {now})
+            ON CONFLICT (source, event_type) DO NOTHING", ct);
+        return rows == 1;
+    }
+
     public async Task<IReadOnlyList<InboxEntry>> LatestAsync(
         string source, string? eventType, int limit, CancellationToken ct)
     {

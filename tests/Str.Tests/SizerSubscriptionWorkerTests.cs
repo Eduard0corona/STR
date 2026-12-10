@@ -87,6 +87,27 @@ public sealed class SizerSubscriptionWorkerTests(PostgresFixture pg) : IAsyncLif
         Assert.Equal(T0.AddMinutes(20), _status.Snapshot().LastLateRecoveryAt);
     }
 
+    [Fact]
+    public async Task With_the_callback_blocked_since_the_first_run_events_still_arrive_and_the_status_says_how()
+    {
+        // Instalación nueva con el firewall bloqueando el callback: el inbox nunca recibe nada por ahí.
+        foreach (var e in Events) _sizer.Has(e, 1, 2);
+        var worker = Worker();
+
+        await worker.SyncAsync(Ct);
+        Assert.Null(_status.Snapshot().LastLateRecoveryAt);
+
+        _sizer.Has("BatchChange", 3);
+        _time.Advance(TimeSpan.FromMinutes(10));
+        await worker.SyncAsync(Ct);
+
+        await using var db = pg.CreateContext();
+        var stored = await db.Inbox.Select(m => new { m.EventType, m.SourceSequence }).ToListAsync(Ct);
+        // Solo lo que pasó después de la primera suscripción.
+        Assert.Equal(new { EventType = "BatchChange", SourceSequence = (long?)3 }, Assert.Single(stored));
+        Assert.Equal(T0.AddMinutes(10), _status.Snapshot().LastLateRecoveryAt);
+    }
+
     /// <summary>Sizer falso con varios eventos: cada uno con su numeración.</summary>
     private sealed class ManySizerEvents : ISizerEventGateway
     {

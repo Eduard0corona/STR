@@ -357,6 +357,31 @@ namespace Str.Infrastructure.Persistence.Migrations
                     b.ToTable("inbox_messages", (string)null);
                 });
 
+            modelBuilder.Entity("Str.Infrastructure.Persistence.InboxRecoveryStart", b =>
+                {
+                    b.Property<string>("Source")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("EventType")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("event_type");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<long>("StartSequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("start_sequence");
+
+                    b.HasKey("Source", "EventType");
+
+                    b.ToTable("inbox_recovery_starts", (string)null);
+                });
+
             modelBuilder.Entity("Str.Infrastructure.Persistence.OutboxMessage", b =>
                 {
                     b.Property<long>("Id")

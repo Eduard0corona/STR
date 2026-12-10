@@ -30,13 +30,8 @@ public sealed class SystemStatusTests
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
-    [Fact]
-    public async Task Without_the_database_the_downtime_is_unknown_not_empty()
+    internal static async Task<StatusResponse> Build(StrDbContext db, SizerOptions sizer)
     {
-        // Nadie escucha en el puerto 1: la conexión se rechaza de inmediato.
-        var options = new DbContextOptionsBuilder<StrDbContext>()
-            .UseNpgsql("Host=127.0.0.1;Port=1;Database=str;Username=str;Password=str;Timeout=2").Options;
-        await using var db = new StrDbContext(options);
         var time = new FakeTimeProvider(T0);
         await using var services = new ServiceCollection().BuildServiceProvider();
         var status = new SystemStatus(
@@ -44,19 +39,56 @@ public sealed class SystemStatusTests
             new SizerConnectionStatus(time),
             new ServiceRunRecorder(
                 services.GetRequiredService<IServiceScopeFactory>(), time, NullLogger<ServiceRunRecorder>.Instance),
-            Options.Create(new SizerOptions()),
+            Options.Create(sizer),
             new TraceabilityOptions(),
             new ConfigurationBuilder().Build(),
             new Env(),
             time,
             NullLogger<SystemStatus>.Instance);
+        return await status.BuildAsync(CancellationToken.None);
+    }
 
-        var response = await status.BuildAsync(CancellationToken.None);
+    [Fact]
+    public async Task Without_the_database_the_downtime_is_unknown_not_empty()
+    {
+        // Nadie escucha en el puerto 1: la conexión se rechaza de inmediato.
+        var options = new DbContextOptionsBuilder<StrDbContext>()
+            .UseNpgsql("Host=127.0.0.1;Port=1;Database=str;Username=str;Password=str;Timeout=2").Options;
+        await using var db = new StrDbContext(options);
+
+        var response = await Build(db, new SizerOptions());
 
         // Una lista vacía diría «sin huecos registrados»: el técnico creería que no faltan lecturas de ningún periodo.
         Assert.Null(response.Downtime);
         Assert.Equal(HealthState.Bad, response.Components.Single(c => c.Key == "database").State);
         Assert.All(response.Components.Where(c => c.Key is "sizer" or "plc" or "erp"),
             c => Assert.Equal(HealthState.Off, c.State));
+    }
+}
+
+[Collection(PostgresCollection.Name)]
+public sealed class SystemStatusWithDatabaseTests(PostgresFixture pg) : IAsyncLifetime
+{
+    public Task InitializeAsync() => pg.ResetAsync();
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    [Fact]
+    public async Task A_callback_on_localhost_with_the_sizer_on_another_machine_turns_the_sizer_red()
+    {
+        // La configuración por defecto del repositorio, con el Sizer de la red de planta.
+        await using var db = pg.CreateContext();
+
+        var response = await SystemStatusTests.Build(db, new SizerOptions
+        {
+            BaseUrl = "http://172.16.50.177:8001/",
+            CallbackUrl = "http://localhost:5080/integrations/sizer/events",
+            SubscribeOnStartup = true,
+            Events = ["PackComplete"],
+        });
+
+        var sizer = response.Components.Single(c => c.Key == "sizer");
+        Assert.Equal(HealthState.Bad, sizer.State);
+        Assert.Contains("Sizer:CallbackUrl", sizer.Message);
     }
 }

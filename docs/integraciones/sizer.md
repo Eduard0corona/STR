@@ -153,12 +153,17 @@ Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salv
   desde el id del último evento recibido; si el Sizer va por detrás de ese id, supone que reinició su numeración y los
   pide desde 0. El inbox descarta lo repetido.
 
+  Si todavía no llega ninguno, pide desde el punto de partida que guardó antes de la primera suscripción: el último
+  id del Sizer en ese momento. Así, con el callback bloqueado, los eventos entran igual por la recuperación, sin el
+  historial anterior del Sizer ([ADR 0017](../decisiones/0017-recuperacion-sin-callback.md)). Si `Sizer:CallbackUrl`
+  apunta a localhost y el Sizer está en otra máquina, la vista Técnico lo marca en rojo y el log lo avisa al arrancar.
+
   El cursor es el id del último evento recibido, no el mayor: después de un reinicio sigue a la numeración nueva, así
   que solo se pide desde 0 una vez y no quedan huecos cuando la numeración nueva pasa a la vieja. Los eventos de cada
   respuesta se guardan en orden de id, porque no está confirmado en qué orden los devuelve `GetEvents`.
 
   **Límite que queda:** si el Sizer reinicia su numeración mientras STR está caído, y para cuando STR vuelve la
-  numeración nueva ya alcanzó o rebasó el último id que STR recibió, STR no ve los eventos de la numeración nueva
+  numeración nueva ya alcanzó o rebasó el último id que STR recibió (o el punto de partida, si no recibió ninguno), STR no ve los eventos de la numeración nueva
   hasta ese id. Si lo alcanzó justo, no pide nada y se pierde toda la numeración nueva; si lo rebasó, pide desde ese
   id y se pierden los anteriores. Por el id solo no se distingue de un Sizer que siguió contando; habría que comparar
   el `EventTime` del evento con ese id. La prueba del simulador indica que `GetEvents` incluye sus extremos (T2),

@@ -44,6 +44,27 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         return await new SizerEventRecovery(_sizer, inbox, new SizerEventIngestor(inbox)).RecoverAsync(Event, Ct);
     }
 
+    /// <summary>Lo que hace el worker antes de suscribirse.</summary>
+    private async Task EnsureStart()
+    {
+        await using var db = pg.CreateContext();
+        var inbox = new EfInbox(db);
+        await new SizerEventRecovery(_sizer, inbox, new SizerEventIngestor(inbox)).EnsureStartAsync(Event, Ct);
+    }
+
+    private async Task<long?> Start()
+    {
+        await using var db = pg.CreateContext();
+        return await new EfInbox(db).GetRecoveryStartAsync(SizerEventIngestor.Source, Event, Ct);
+    }
+
+    private async Task<long[]> StoredIds()
+    {
+        await using var db = pg.CreateContext();
+        return await db.Inbox.Where(m => m.EventType == Event).OrderBy(m => m.Id)
+            .Select(m => m.SourceSequence!.Value).ToArrayAsync(Ct);
+    }
+
     private async Task<int> Stored()
     {
         await using var db = pg.CreateContext();
@@ -58,6 +79,63 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(0, await Recover());
 
         Assert.Empty(_sizer.Requests);
+    }
+
+    [Fact]
+    public async Task The_starting_point_is_the_last_id_in_the_sizer_and_is_saved_only_once()
+    {
+        _sizer.Has(AfterReset, 1, 2, 3);
+
+        await EnsureStart();
+        _sizer.Has(AfterReset, 4);
+        await EnsureStart();
+
+        Assert.Equal(3, await Start());
+        Assert.Equal(1, _sizer.LastIdCalls);
+    }
+
+    [Fact]
+    public async Task With_events_already_received_no_starting_point_is_saved()
+    {
+        await Received(AfterReset, 7);
+        _sizer.Has(AfterReset, 7, 8);
+
+        await EnsureStart();
+
+        Assert.Null(await Start());
+        Assert.Equal(0, _sizer.LastIdCalls);
+    }
+
+    [Fact]
+    public async Task Without_any_callback_it_recovers_from_the_starting_point_and_nothing_before_it()
+    {
+        // El callback nunca llegó: lo que el Sizer generó desde la suscripción solo entra por la recuperación.
+        _sizer.Has(AfterReset, 1, 2, 3);
+        await EnsureStart();
+        _sizer.Has(AfterReset, 4, 5);
+
+        Assert.Equal(2, await Recover());
+
+        // El Sizer falso incluye el extremo: el 3 pasó antes de la suscripción y no entra.
+        Assert.Equal(new[] { 4L, 5L }, await StoredIds());
+
+        // Con eventos en el inbox, el cursor es el último recibido y ya no el punto de partida.
+        _sizer.Has(AfterReset, 6);
+        Assert.Equal(1, await Recover());
+        Assert.Equal(new[] { (3L, 5L), (5L, 6L) }, _sizer.Requests);
+    }
+
+    [Fact]
+    public async Task A_reset_after_the_starting_point_asks_from_zero_and_keeps_every_event()
+    {
+        _sizer.Has(BeforeReset, 8, 9, 10);
+        await EnsureStart();
+        _sizer.Has(AfterReset, 1, 2);
+
+        Assert.Equal(2, await Recover());
+
+        Assert.Equal(new[] { (0L, 2L) }, _sizer.Requests);
+        Assert.Equal(new[] { 1L, 2L }, await StoredIds());
     }
 
     [Fact]
@@ -135,6 +213,8 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
 
         public List<(long From, long To)> Requests { get; } = [];
 
+        public int LastIdCalls { get; private set; }
+
         /// <summary>Responder del más nuevo al más viejo: el orden de GetEvents no está confirmado.</summary>
         public bool Descending { get; set; }
 
@@ -145,7 +225,11 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         public Task<bool> UnsubscribeAsync(string eventName, string callbackUri, CancellationToken ct) => Task.FromResult(true);
 
         // El último id es el del evento más reciente, que después de un reinicio puede ser menor que los anteriores.
-        public Task<long> GetLastEventIdAsync(string eventName, CancellationToken ct) => Task.FromResult(_events[^1].Id);
+        public Task<long> GetLastEventIdAsync(string eventName, CancellationToken ct)
+        {
+            LastIdCalls++;
+            return Task.FromResult(_events[^1].Id);
+        }
 
         public Task<string> GetEventsJsonAsync(string eventName, long from, long to, CancellationToken ct)
         {

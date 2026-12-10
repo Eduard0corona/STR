@@ -66,6 +66,21 @@ public sealed class InboxTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Only_the_first_recovery_start_counts_per_source_and_event_type()
+    {
+        await using var db = pg.CreateContext();
+        var inbox = new EfInbox(db);
+
+        Assert.True(await inbox.TrySetRecoveryStartAsync("sizer", "PackComplete", 5, Ct));
+        Assert.False(await inbox.TrySetRecoveryStartAsync("sizer", "PackComplete", 9, Ct));
+        Assert.True(await inbox.TrySetRecoveryStartAsync("sizer", "BatchChange", 2, Ct));
+
+        Assert.Equal(5, await inbox.GetRecoveryStartAsync("sizer", "PackComplete", Ct));
+        Assert.Equal(2, await inbox.GetRecoveryStartAsync("sizer", "BatchChange", Ct));
+        Assert.Null(await inbox.GetRecoveryStartAsync("plc", "PackComplete", Ct));
+    }
+
+    [Fact]
     public async Task Plc_event_resent_is_reported_as_duplicate()
     {
         await using var db = pg.CreateContext();

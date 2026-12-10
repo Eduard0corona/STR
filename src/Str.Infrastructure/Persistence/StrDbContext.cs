@@ -15,6 +15,7 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
     public DbSet<Pack> Packs => Set<Pack>();
     public DbSet<OutboundBin> OutboundBins => Set<OutboundBin>();
     public DbSet<ServiceRun> ServiceRuns => Set<ServiceRun>();
+    public DbSet<InboxRecoveryStart> InboxRecoveryStarts => Set<InboxRecoveryStart>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -31,6 +32,14 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
             // El estado del dashboard pide el último evento de cada origen cada pocos segundos: sin este índice
             // recorrería todo el inbox, que crece con cada evento.
             e.HasIndex(x => new { x.Source, x.ReceivedAt });
+        });
+
+        b.Entity<InboxRecoveryStart>(e =>
+        {
+            e.ToTable("inbox_recovery_starts");
+            e.HasKey(x => new { x.Source, x.EventType });
+            e.Property(x => x.Source).HasMaxLength(50);
+            e.Property(x => x.EventType).HasMaxLength(100);
         });
 
         b.Entity<OutboxMessage>(e =>

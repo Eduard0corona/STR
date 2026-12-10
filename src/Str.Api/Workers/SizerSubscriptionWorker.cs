@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using Str.Api.Status;
 using Str.Application.Abstractions;
 using Str.Integrations.Sizer;
 
@@ -35,6 +36,12 @@ public sealed class SizerSubscriptionWorker(
             log.LogInformation("Suscripción al Sizer desactivada (Sizer:SubscribeOnStartup o Sizer:CallbackUrl).");
             return;
         }
+        // Se suscribe igual: el aviso es para quien mira la consola, como en la vista Técnico.
+        if (SizerCallbackAddress.IsLocalWhileSizerIsRemote(_options.BaseUrl, _options.CallbackUrl))
+            log.LogWarning(
+                "Sizer:CallbackUrl ({CallbackUrl}) apunta a esta misma máquina y el Sizer está en {BaseUrl}: el Sizer se " +
+                "mandaría los eventos a sí mismo. Pon la IP de STR que alcanza la PC del Sizer.",
+                StatusConfig.SafeUrl(_options.CallbackUrl), StatusConfig.SafeUrl(_options.BaseUrl));
 
         var wait = TimeSpan.FromMinutes(Math.Max(1, _options.ResubscribeMinutes));
         while (!ct.IsCancellationRequested)
@@ -70,8 +77,10 @@ public sealed class SizerSubscriptionWorker(
 
         foreach (var name in _options.Events.Distinct())
         {
-            // Primero suscribir y luego recuperar: así no queda hueco entre ambos pasos. Cada llamada espera su turno
-            // en SizerCallGate, así que con 4 eventos una sincronización tarda de 40 a 60 s.
+            // El punto de partida, solo la primera vez; luego suscribir y recuperar: así no queda hueco entre los pasos.
+            // Cada llamada espera su turno en SizerCallGate, así que con 4 eventos una sincronización tarda de 40 a 60 s,
+            // y la primera de una instalación nueva, unos 20 s más.
+            await recovery.EnsureStartAsync(name, ct);
             var subscribed = await gateway.SubscribeAsync(name, _options.CallbackUrl, ct);
             status.Subscribed(name, subscribed);
             if (!subscribed) log.LogWarning("El Sizer rechazó la suscripción a {Event}", name);

@@ -45,3 +45,16 @@ public sealed class ServiceRun
 
     public string Version { get; set; } = "";
 }
+
+/// <summary>
+/// Desde qué consecutivo recupera STR un origen y tipo de evento mientras todavía no ha recibido ninguno. Se guarda una
+/// sola vez, en la primera suscripción: si el callback nunca llega, la recuperación trae lo que pasó desde entonces, sin
+/// el historial anterior del origen. Una fila por origen y tipo: la llave es la pareja y solo cuenta la primera.
+/// </summary>
+public sealed class InboxRecoveryStart
+{
+    public string Source { get; set; } = "";
+    public string EventType { get; set; } = "";
+    public long StartSequence { get; set; }
+    public DateTimeOffset RecordedAt { get; set; }
+}
