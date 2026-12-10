@@ -133,11 +133,15 @@ Luego comprueba como en la primera instalación.
   2. Que el firewall de este servidor deje entrar al puerto 5080 desde la PC del Sizer. Desde esa PC, en PowerShell:
 
      ```powershell
-     Invoke-WebRequest -Method Post -Uri "http://IP-DE-STR:5080/integrations/sizer/events" -Body "prueba" -ContentType "application/json" -UseBasicParsing
+     Invoke-WebRequest -Method Post -Uri "http://IP-DE-STR:5080/integrations/sizer/events" -Body "prueba $(Get-Date -Format o)" -ContentType "application/json" -UseBasicParsing
      ```
 
      Debe responder 200, y en «Eventos del Sizer» aparece una entrada «formato no reconocido» con ese texto. No toca
-     lotes ni packs.
+     lotes ni packs. El texto lleva la hora porque el mismo texto se guarda una sola vez.
+
+     Esta prueba cuenta como algo que llegó por el callback: la tarjeta del Sizer pasa a verde aunque el Sizer no esté
+     mandando. Sigue así hasta que la recuperación traiga eventos que el callback no entregó, o hasta reiniciar STR.
+     Que el Sizer manda lo confirma el paso 3, no la tarjeta.
   3. Que el Sizer esté mandando: cada evento que llega por el callback deja en el log una línea
      `Request starting HTTP/1.1 POST .../integrations/sizer/events`. Si no hay ninguna, revisa en el log si el Sizer
      rechazó la suscripción y que la línea esté generando eventos de `Sizer:Events` (packs que se completan o un
