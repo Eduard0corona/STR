@@ -45,3 +45,18 @@ public sealed class ServiceRun
 
     public string Version { get; set; } = "";
 }
+
+/// <summary>
+/// Hasta dónde llegó la recuperación de un origen y tipo de evento: todo lo que hay hasta LastSequence ya está en el
+/// inbox, o pasó antes de que STR se suscribiera. Avanza con lo que trae la recuperación y con lo que el callback
+/// entregó sin huecos. InboxWatermark es el mayor id del inbox al crearlo o tras un reinicio de la numeración: solo lo
+/// que entró después cuenta como entregado, porque lo anterior puede ser de otra numeración. Una fila por origen y tipo.
+/// </summary>
+public sealed class InboxRecoveryCursor
+{
+    public string Source { get; set; } = "";
+    public string EventType { get; set; } = "";
+    public long LastSequence { get; set; }
+    public long InboxWatermark { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}

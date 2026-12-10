@@ -25,6 +25,47 @@ public sealed class EfInbox(StrDbContext db) : IInbox
             .Select(x => x.SourceSequence)
             .FirstOrDefaultAsync(ct);
 
+    public Task<RecoveryCursor?> GetRecoveryCursorAsync(string source, string eventType, CancellationToken ct) =>
+        db.InboxRecoveryCursors.AsNoTracking()
+            .Where(x => x.Source == source && x.EventType == eventType)
+            .Select(x => new RecoveryCursor(x.LastSequence, x.InboxWatermark))
+            .FirstOrDefaultAsync(ct);
+
+    public async Task<bool> TryStartRecoveryCursorAsync(
+        string source, string eventType, long lastSequence, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var rows = await db.Database.ExecuteSqlInterpolatedAsync($@"
+            INSERT INTO inbox_recovery_cursors (source, event_type, last_sequence, inbox_watermark, updated_at)
+            SELECT {source}, {eventType}, {lastSequence}, COALESCE(MAX(id), 0), {now} FROM inbox_messages
+            ON CONFLICT (source, event_type) DO NOTHING", ct);
+        return rows == 1;
+    }
+
+    public async Task SaveRecoveryCursorAsync(
+        string source, string eventType, long lastSequence, bool moveWatermark, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        await db.Database.ExecuteSqlInterpolatedAsync($@"
+            INSERT INTO inbox_recovery_cursors (source, event_type, last_sequence, inbox_watermark, updated_at)
+            SELECT {source}, {eventType}, {lastSequence}, COALESCE(MAX(id), 0), {now} FROM inbox_messages
+            ON CONFLICT (source, event_type) DO UPDATE SET
+                last_sequence = EXCLUDED.last_sequence,
+                inbox_watermark = CASE WHEN {moveWatermark}
+                    THEN EXCLUDED.inbox_watermark ELSE inbox_recovery_cursors.inbox_watermark END,
+                updated_at = EXCLUDED.updated_at", ct);
+    }
+
+    public async Task<IReadOnlyList<long>> SequencesReceivedAfterAsync(
+        string source, string eventType, long inboxWatermark, long afterSequence, int limit, CancellationToken ct) =>
+        await db.Inbox.AsNoTracking()
+            .Where(x => x.Source == source && x.EventType == eventType && x.Id > inboxWatermark
+                && x.SourceSequence > afterSequence)
+            .OrderBy(x => x.SourceSequence)
+            .Select(x => x.SourceSequence!.Value)
+            .Take(limit)
+            .ToListAsync(ct);
+
     public async Task<IReadOnlyList<InboxEntry>> LatestAsync(
         string source, string? eventType, int limit, CancellationToken ct)
     {

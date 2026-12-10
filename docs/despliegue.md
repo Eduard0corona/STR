@@ -126,6 +126,29 @@ Luego comprueba como en la primera instalación.
 - **Salud:** la vista Técnico muestra cada componente en verde, amarillo, rojo o gris, y la pestaña lleva una insignia
   si alguno pide atención. También lista cuándo no estuvo corriendo STR en los últimos 30 días: lo que mandó el PLC en
   esos huecos pudo no llegar, según si el PLC reenvía lo que no pudo entregar (pregunta M4; ADR 0016).
+- **Si no llegan eventos del Sizer:** la tarjeta del Sizer en la vista Técnico dice qué revisar. Para ir más a fondo:
+  1. Que `Sizer__CallbackUrl` tenga la IP de este servidor que alcanza la PC del Sizer, no `localhost`. La vista
+     Técnico la muestra en «Configuración». Con `localhost` el Sizer acepta la suscripción, pero se manda los eventos
+     a sí mismo; la tarjeta lo marca en rojo.
+  2. Que el firewall de este servidor deje entrar al puerto 5080 desde la PC del Sizer. Desde esa PC, en PowerShell:
+
+     ```powershell
+     Invoke-WebRequest -Method Post -Uri "http://IP-DE-STR:5080/integrations/sizer/events" -Body "prueba $(Get-Date -Format o)" -ContentType "application/json" -UseBasicParsing
+     ```
+
+     Debe responder 200, y en «Eventos del Sizer» aparece una entrada «formato no reconocido» con ese texto. No toca
+     lotes ni packs. El texto lleva la hora porque el mismo texto se guarda una sola vez.
+
+     Esta prueba cuenta como algo que llegó por el callback: la tarjeta del Sizer pasa a verde aunque el Sizer no esté
+     mandando. Sigue así hasta que la recuperación traiga eventos que el callback no entregó, o hasta reiniciar STR.
+     Que el Sizer manda lo confirma el paso 3, no la tarjeta.
+  3. Que el Sizer esté mandando: cada evento que llega por el callback deja en el log una línea
+     `Request starting HTTP/1.1 POST .../integrations/sizer/events`. Si no hay ninguna, revisa en el log si el Sizer
+     rechazó la suscripción y que la línea esté generando eventos de `Sizer:Events` (packs que se completan o un
+     cambio de lote).
+
+  Mientras el callback no llega, STR trae los eventos con `GetEvents` cada `Sizer__ResubscribeMinutes` (10 min), y
+  la tarjeta avisa que solo llegan por la recuperación (ADR 0017).
 - **Logs:** van a journald, cada línea con su nivel. `journalctl -u str-api -f` para seguirlos,
   `journalctl -u str-api -p warning --since today` para ver solo avisos y errores. Cuánto se guarda lo define
   journald (`SystemMaxUse` en `/etc/systemd/journald.conf`).

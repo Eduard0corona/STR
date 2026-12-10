@@ -132,7 +132,8 @@ public sealed class HealthRulesTests
         DateTimeOffset? lateRecovery = null,
         bool callbackConfigured = true,
         int retrying = 0,
-        int abandoned = 0) => new(
+        int abandoned = 0,
+        bool callbackLocal = false) => new(
             subscribe,
             callbackConfigured,
             Callback,
@@ -142,7 +143,8 @@ public sealed class HealthRulesTests
                 lastCall, lastCall is { Ok: false } ? lastCall : null, subs ?? Events.Select(e => Sub(e)).ToList(), lastCallback,
                 lateRecovery),
             new SourceActivity("sizer", lastEvent, retrying + abandoned, retrying, abandoned),
-            Start);
+            Start,
+            callbackLocal);
 
     [Fact]
     public void With_the_subscription_off_the_sizer_shows_as_off()
@@ -160,6 +162,23 @@ public sealed class HealthRulesTests
 
         Assert.Equal(HealthState.Bad, h.State);
         Assert.Contains("Sizer:CallbackUrl", h.Message);
+    }
+
+    [Fact]
+    public void A_callback_address_on_localhost_with_the_sizer_elsewhere_is_bad_and_says_what_to_put()
+    {
+        // El Sizer acepta la suscripción y responde bien: sin esta regla, la tarjeta quedaría esperando eventos.
+        var h = HealthRules.Sizer(Sizer(callbackLocal: true));
+        var off = HealthRules.Sizer(Sizer(subscribe: false, subs: [], callbackLocal: true));
+        // Un simulador en esta misma PC, configurado con su IP de red: el callback llega y la dirección sirve.
+        var arriving = HealthRules.Sizer(Sizer(
+            callbackLocal: true, lastEvent: Start.AddMinutes(2), lastCallback: Start.AddMinutes(2)));
+
+        Assert.Equal(HealthState.Bad, h.State);
+        Assert.Contains(Callback, h.Message);
+        Assert.Contains("Sizer:CallbackUrl", h.Message);
+        Assert.Equal(HealthState.Off, off.State);
+        Assert.Equal(HealthState.Ok, arriving.State);
     }
 
     [Fact]
@@ -395,4 +414,25 @@ public sealed class SizerConnectionStatusTests
         status.CallbackReceived();
         Assert.Equal(T0.AddMinutes(21), status.Snapshot().LastCallbackAt);
     }
+}
+
+public sealed class SizerCallbackAddressTests
+{
+    private const string Remote = "http://172.16.50.177:8001/";
+    private const string Path = "/integrations/sizer/events";
+
+    [Theory]
+    [InlineData(Remote, "http://localhost:5080" + Path, true)]
+    [InlineData(Remote, "http://127.0.0.1:5080" + Path, true)]
+    [InlineData(Remote, "http://[::1]:5080" + Path, true)]
+    [InlineData(Remote, "http://172.16.50.130:5080" + Path, false)]
+    // Un simulador en la misma máquina sí alcanza localhost.
+    [InlineData("http://localhost:8001/", "http://localhost:5080" + Path, false)]
+    // Sin la dirección del Sizer, o sin una dirección de callback válida, no se puede saber.
+    [InlineData("", "http://localhost:5080" + Path, false)]
+    [InlineData(Remote, "", false)]
+    [InlineData(Remote, "no es una dirección", false)]
+    public void A_callback_on_this_machine_only_counts_when_the_sizer_is_on_another(
+        string baseUrl, string callbackUrl, bool expected) =>
+        Assert.Equal(expected, SizerCallbackAddress.IsLocalWhileSizerIsRemote(baseUrl, callbackUrl));
 }

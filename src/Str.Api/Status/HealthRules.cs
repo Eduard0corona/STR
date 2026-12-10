@@ -18,7 +18,8 @@ public sealed record SizerHealthInput(
     int ResubscribeMinutes,
     SizerStatusSnapshot Status,
     SourceActivity Activity,
-    DateTimeOffset RunStartedAt);
+    DateTimeOffset RunStartedAt,
+    bool CallbackIsLocalWhileSizerIsRemote = false);
 
 /// <summary>
 /// Cómo se ve cada componente en el dashboard. Solo usa lo que STR ya sabe (su base y lo que registró de sus llamadas
@@ -46,6 +47,14 @@ public static class HealthRules
         if (!i.CallbackConfigured)
             return new(key, name, HealthState.Bad,
                 "La suscripción está encendida, pero falta Sizer:CallbackUrl: STR no se suscribe ni recibe eventos del Sizer.",
+                a.LastReceivedAt);
+        // El Sizer acepta la suscripción con cualquier dirección: si apunta a localhost, nada falla y nada llega. Un
+        // callback que ya llegó demuestra que sí sirve, como un simulador en esta misma PC configurado con su IP de red.
+        if (i.CallbackIsLocalWhileSizerIsRemote && callback is null)
+            return new(key, name, HealthState.Bad,
+                $"La dirección del callback ({i.CallbackUrl}) apunta a esta misma máquina y no ha llegado nada por ahí: si " +
+                "el Sizer está en otra máquina, se manda los eventos a sí mismo. En Sizer:CallbackUrl va la IP de STR que " +
+                "alcanza la PC del Sizer.",
                 a.LastReceivedAt);
 
         var rejected = subs.Where(s => !s.Accepted).Select(s => s.EventName).ToList();

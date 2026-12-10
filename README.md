@@ -201,12 +201,12 @@ Está en [`docs/`](docs/README.md): arquitectura, flujo, glosario, decisiones y 
    encender la bandera; se decide cuando el encargado diga quién crea los lotes en el Sizer y qué pasa con la línea si
    STR cae.
 5. Recuperación de eventos del Sizer: si el Sizer reinicia su numeración mientras STR está caído y la numeración nueva
-   alcanza o rebasa el último id que STR recibió, STR no ve los eventos de la numeración nueva hasta ese id. Detectarlo
+   alcanza o rebasa el cursor de la recuperación, STR no ve los eventos de la numeración nueva hasta ese id. Detectarlo
    depende de saber si `GetEvents` incluye sus extremos (T2): la prueba del simulador indica que sí, pero falta
    confirmarlo con una llamada directa. Detalle en `docs/integraciones/sizer.md`.
 6. Liberar un bin de un lote cerrado lo reabre y, con `Traceability:ActivateBatchesInSizer` encendida, lo vuelve a
    activar en el Sizer con `ChangeBatch`, que cambia de lote en toda la máquina: el lote que corría queda cerrado y su
-   fruta se atribuye al viejo. Hay que decidir qué debe pasar antes de encender la bandera (preguntas E2 y E8).
+   fruta se atribuye al viejo. Hay que decidir qué debe pasar antes de encender la bandera (preguntas E2, E8 y E15).
 7. Quitar el panel «Simulador de la línea» antes de salir a producción. En planta lo que manda se liga con los packs,
    bins y pesos reales, así que no se usa en cuanto pase fruta. Antes de quitarlo hace falta otra forma de registrar
    lotes (E1 y E8). Detalle en `docs/despliegue.md`, «Pendiente».

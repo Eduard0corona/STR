@@ -39,6 +39,9 @@ Las respuestas se copian textuales, con fecha y quién respondió. No resolver p
 | E12 | ¿Qué hace la línea si STR está caído? ¿Hace falta un servidor de respaldo? | Disponibilidad. También define qué hacer con un evento que no se pudo procesar y si la API debe arrancar cuando la base no responde. |
 | E13 | ¿Cuáles salidas del Sizer llenan bins y cuáles no entran en la etapa 1? | Hoy es configuración (`BinOutletIds`). |
 | E14 | ¿El 15 de marzo es solo la etapa 1? ¿La etapa 2 tiene fecha? | Alcance. |
+| E15 | Un bin de un lote que ya se cerró: ¿se rechaza y se pasa a mano, o se reabre el lote? | Hoy, liberarlo reabre el lote, y con `ActivateBatchesInSizer` encendida lo activa en el Sizer y desplaza al lote que corre (README «Pendientes»). Propuesta: no reabrir en silencio, sino rechazarlo o pedir una confirmación explícita. |
+| E16 | Cuando llega el primer bin de otro lote, ¿el operador confirma el cambio antes de que STR cambie de lote? ¿En qué pantalla? | Evita cambiar de lote por una lectura equivocada. Se cruza con E2, E8 y el cambio 8 de [integraciones/plc-estados.md](integraciones/plc-estados.md). |
+| E17 | ¿El ERP puede dar los lotes del día con productor, huerta, variedad y cuántos bins se esperan? | STR mostraría el avance de cada lote y avisaría cuando uno recibe más bins de los esperados, que suele ser un lote equivocado. También reemplazaría el registro manual de lotes, que hoy solo está en el simulador (E1). |
 
 ### Para el cliente
 

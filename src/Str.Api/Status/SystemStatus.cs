@@ -64,7 +64,8 @@ public sealed class SystemStatus(
                 options.ResubscribeMinutes,
                 sizer.Snapshot(),
                 sizerActivity,
-                run.StartedAt)));
+                run.StartedAt,
+                SizerCallbackAddress.IsLocalWhileSizerIsRemote(options.BaseUrl, options.CallbackUrl))));
             components.Add(HealthRules.Plc(plcActivity));
             components.Add(HealthRules.Erp(outbox, trace.ErpDestination));
         }

@@ -357,6 +357,35 @@ namespace Str.Infrastructure.Persistence.Migrations
                     b.ToTable("inbox_messages", (string)null);
                 });
 
+            modelBuilder.Entity("Str.Infrastructure.Persistence.InboxRecoveryCursor", b =>
+                {
+                    b.Property<string>("Source")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("EventType")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("event_type");
+
+                    b.Property<long>("InboxWatermark")
+                        .HasColumnType("bigint")
+                        .HasColumnName("inbox_watermark");
+
+                    b.Property<long>("LastSequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_sequence");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Source", "EventType");
+
+                    b.ToTable("inbox_recovery_cursors", (string)null);
+                });
+
             modelBuilder.Entity("Str.Infrastructure.Persistence.OutboxMessage", b =>
                 {
                     b.Property<long>("Id")

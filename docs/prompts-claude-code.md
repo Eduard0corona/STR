@@ -60,6 +60,6 @@ al arrancar solo en desarrollo, y documenta en el README cómo aplicarlas en pla
 **Documentación.** *Hecho en diciembre de 2026.* `docs/` ya existe. Revísala contra el código ya compilado y corrige lo que haya quedado
 desfasado. Agrega un ADR por cada decisión nueva. No copies documentación de TOMRA.
 
-**Simulador de TOMRA.** *Pendiente: necesita el simulador en la red.* Con el simulador corriendo en `localhost:8001`: enciende `Sizer:SubscribeOnStartup`,
+**Simulador de TOMRA.** *Hecho el 3 de diciembre de 2026 ([pruebas/2026-12-03-simulador-sizer](pruebas/2026-12-03-simulador-sizer/README.md)).* Con el simulador corriendo en `localhost:8001`: enciende `Sizer:SubscribeOnStartup`,
 provoca un evento, revisa `inbox_messages` y dime si el cuerpo del callback se parseó o quedó como `unparsed`.
 Ajusta `SizerEventParser` si hace falta. Después prueba `ChangeBatch` con solo el nombre del lote y dime qué responde.
