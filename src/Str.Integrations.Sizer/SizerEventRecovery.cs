@@ -35,7 +35,8 @@ public sealed class SizerEventRecovery(ISizerEventGateway gateway, IInbox inbox,
         if (cursor is null) return 0; // Sin punto de partida no hay desde dónde recuperar.
 
         var last = await gateway.GetLastEventIdAsync(eventName, ct);
-        if (last == cursor) return 0;
+        // Un id negativo es que el Sizer no tiene eventos de ese tipo: no es un reinicio y no hay nada que pedir.
+        if (last < 0 || last == cursor) return 0;
 
         // Si el Sizer va por detrás del cursor, reinició su numeración: se pide desde el inicio.
         var reset = last < cursor;

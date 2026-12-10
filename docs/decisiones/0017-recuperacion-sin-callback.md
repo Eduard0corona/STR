@@ -19,6 +19,8 @@ cualquier dirección, así que tampoco fallaba nada que lo delatara.
 - **Sin historial.** El evento del punto de partida y los anteriores pasaron antes de la suscripción: ligarlos
   crearía packs que ya no esperan ningún bin. Se descartan por id, porque no se sabe si `GetEvents` incluye sus
   extremos (T2). Si el Sizer reinició su numeración después del punto de partida, todo lo que llega es nuevo.
+- **Un id negativo es «sin eventos».** Si el Sizer todavía no tiene eventos de un tipo y responde un id negativo, el
+  punto de partida queda en 0 y la recuperación no pide nada: no es un reinicio de la numeración.
 - **Uno por origen y tipo de evento.** La llave de la tabla es la pareja y solo cuenta el primero
   (`ON CONFLICT DO NOTHING`).
 - **Va antes de suscribirse:** lo que pase entre los dos pasos lo trae la recuperación aunque el callback no llegue.

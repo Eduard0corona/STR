@@ -126,6 +126,22 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_sizer_without_events_of_that_type_is_not_asked_for_events_until_it_has_one()
+    {
+        // El Sizer falso responde -1 a GetLastEventId mientras no tiene eventos de ese tipo.
+        await EnsureStart();
+        Assert.Equal(0, await Start());
+
+        Assert.Equal(0, await Recover());
+        Assert.Equal(0, await Recover());
+        Assert.Empty(_sizer.Requests);
+
+        _sizer.Has(AfterReset, 1);
+        Assert.Equal(1, await Recover());
+        Assert.Equal(new[] { 1L }, await StoredIds());
+    }
+
+    [Fact]
     public async Task A_reset_after_the_starting_point_asks_from_zero_and_keeps_every_event()
     {
         _sizer.Has(BeforeReset, 8, 9, 10);
@@ -228,7 +244,7 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         public Task<long> GetLastEventIdAsync(string eventName, CancellationToken ct)
         {
             LastIdCalls++;
-            return Task.FromResult(_events[^1].Id);
+            return Task.FromResult(_events.Count == 0 ? -1 : _events[^1].Id);
         }
 
         public Task<string> GetEventsJsonAsync(string eventName, long from, long to, CancellationToken ct)
