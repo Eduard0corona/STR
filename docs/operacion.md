@@ -28,7 +28,7 @@ qué pasa y qué revisar. La pestaña lleva una insignia si alguno pide atenció
 | Lo que dice la tarjeta | Qué pasa | Qué hacer |
 |---|---|---|
 | «La última llamada al Sizer (…) falló» | STR no alcanzó la API del Sizer: la PC del Sizer está apagada, sin red, o la dirección está mal. | Revisa que la PC del Sizer esté encendida y en la red, y que «Dirección del Sizer» en Configuración sea la correcta. |
-| «La suscripción está apagada» | STR no se suscribe y no recibe eventos del Sizer. | Si debería recibirlos, encender `Sizer__SubscribeOnStartup` en el servidor (despliegue.md). |
+| «La suscripción está apagada» | STR no se suscribe y no recibe eventos del Sizer. | No la enciendas desde aquí: copia el diagnóstico y avisa a soporte. Encenderla es una decisión aparte (despliegue.md), y después de restaurar un respaldo no se enciende, porque los packs que recupera se ligarían con bins equivocados (despliegue.md, «Respaldos»). |
 | «…apunta a esta misma máquina…» | La dirección del callback es `localhost`: el Sizer se manda los eventos a sí mismo. | Poner en `Sizer__CallbackUrl` la IP de este servidor que alcanza la PC del Sizer. |
 | «El Sizer rechazó la suscripción a …» | El Sizer no aceptó ese nombre de evento. | Copiar el diagnóstico y avisar a soporte. |
 | «Suscrito, pero no ha llegado ningún evento por el callback…» | Con la línea parada es normal. Con la línea trabajando, el Sizer no alcanza a STR. | Si la línea trabaja, seguir «Si no llegan eventos del Sizer» en despliegue.md. |
@@ -82,8 +82,13 @@ de PostgreSQL en el servidor (despliegue.md, «Si arranca pero no guarda nada»)
 ## STR
 
 **Hay huecos en «Cuándo no estuvo corriendo STR».** En esos periodos STR estuvo detenido o caído. Lo que mandó el PLC
-mientras tanto pudo no llegar (M4). Los eventos del Sizer se recuperan al volver, si la suscripción está encendida. La
-trazabilidad de un lote que estuvo en la línea en ese periodo lo avisa.
+mientras tanto pudo no llegar (M4). La trazabilidad de un lote que estuvo en la línea en ese periodo lo avisa.
+
+Si hubo fruta en la línea durante el hueco, **no es algo que se arregle solo**: copia el diagnóstico y avisa a soporte
+con los bins de salida de ese periodo. Al volver, STR recupera los `PackComplete` del Sizer, pero si el PLC no reenvió
+los bins de salida, esos packs quedan sin bin, y el siguiente bin real de cada salida se liga con el pack más antiguo
+sin bin: el equivocado, también en lo que va al ERP. Es el mismo problema de restaurar un respaldo (despliegue.md,
+«Respaldos»).
 
 **La pestaña Técnico tiene «!» o el dashboard dice «Revisa que la API de STR esté corriendo».** El dashboard no alcanza
 la API. Recarga la página. Si sigue, revisa que el servicio esté corriendo (despliegue.md, «Si no arranca»).
