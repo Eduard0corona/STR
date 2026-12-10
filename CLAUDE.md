@@ -124,7 +124,8 @@ marcados en el código como `PROVISIONAL` o `PENDIENTE`. No tratarlos como defin
 No resolverlas por cuenta propia. Si una tarea depende de alguna, detente y pregunta.
 
 - **Mecatrónico (PLC):** protocolo real; si manda consecutivo por evento; qué hace si STR no responde;
-  si STR está en el ciclo de control (el PLC espera la validación); si manda la salida del Sizer con el código del bin.
+  si STR está en el ciclo de control (el PLC espera la validación); si manda la salida del Sizer con el código del bin;
+  si puede mandar un latido; si la línea sigue sin STR; los estados de la recepción (`docs/integraciones/plc-estados.md`).
 - **Encargado:** validar contra el lote del Sizer o contra el ERP; si la pantalla de liberación es de STR o del panel de Rochin;
   si se permite el peso manual; si se permite repesar; si los bins se reutilizan con el mismo código;
   quién crea los lotes en el Sizer; en qué campo va el código del ERP; destino y formato del ERP (SAP, Oracle o ambos);

@@ -1,7 +1,8 @@
 # Integración con el PLC Rochin
 
-**Estado: provisional.** El protocolo real no está definido (preguntas M1 a M9 en
+**Estado: provisional.** El protocolo real no está definido (preguntas M1 a M12 en
 [preguntas-abiertas.md](../preguntas-abiertas.md)). Para simular el flujo se usa HTTP con JSON.
+La propuesta de estados de la recepción para revisar con el mecatrónico está en [plc-estados.md](plc-estados.md).
 Cuando se defina el protocolo real, solo cambia el proyecto `Str.Integrations.Plc`.
 
 ## Contrato provisional

@@ -23,7 +23,7 @@ public sealed record SizerHealthInput(
 /// <summary>
 /// Cómo se ve cada componente en el dashboard. Solo usa lo que STR ya sabe (su base y lo que registró de sus llamadas
 /// al Sizer y del callback): calcular la salud nunca llama al Sizer, que atiende una petición a la vez. Del PLC solo se
-/// sabe cuándo llegó su último evento: sin un latido (pregunta M1), una línea parada y un PLC sin comunicación se ven
+/// sabe cuándo llegó su último evento: sin un latido (pregunta M10), una línea parada y un PLC sin comunicación se ven
 /// igual. Los problemas de conexión van antes que los eventos abandonados, para que uno viejo no los tape.
 /// </summary>
 public static class HealthRules

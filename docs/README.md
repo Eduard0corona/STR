@@ -9,6 +9,7 @@
 | [preguntas-abiertas.md](preguntas-abiertas.md) | Lo que falta definir con la planta y las respuestas ya recibidas. |
 | [integraciones/sizer.md](integraciones/sizer.md) | Endpoints de la API del Sizer y cuáles usa STR. |
 | [integraciones/plc.md](integraciones/plc.md) | Contrato provisional del PLC. |
+| [integraciones/plc-estados.md](integraciones/plc-estados.md) | Propuesta de estados de la recepción para revisar con el mecatrónico (M12). |
 | [decisiones/](decisiones/) | Una decisión de diseño por archivo (ADR). |
 | [pruebas/](pruebas/) | Resultados de las pruebas en planta, con sus capturas. |
 | [prompts-claude-code.md](prompts-claude-code.md) | Prompts para continuar el trabajo con Claude Code. |
