@@ -17,6 +17,9 @@ Las respuestas se copian textuales, con fecha y quién respondió. No resolver p
 | M7 | ¿El Pack complete lo recibe el PLC, STR o ambos? ¿El Sizer puede mandarlo por Modbus? | El diagrama original lo deja como duda. |
 | M8 | ¿Qué operación hay entre el Sizer y el PLC en los bin fillers ("bin listo", "bin lleno")? | En el diagrama original está vacía. |
 | M9 | ¿Puede darnos un PLC de pruebas o un mapa de registros? | Para sustituir el simulador. |
+| M10 | ¿El PLC puede mandar un latido cada cierto tiempo, aunque no pasen bins? ¿Cada cuánto? | Sin eventos, una línea parada y un PLC sin comunicación se ven igual (ADR 0016). |
+| M11 | Si STR cae, ¿el PLC puede seguir trabajando sin STR? ¿Avisa cuándo entra y cuándo sale de ese modo? | Para que el periodo sin trazabilidad quede registrado. Se complementa con E12. |
+| M12 | ¿Los estados de la recepción de [integraciones/plc-estados.md](integraciones/plc-estados.md) corresponden a lo que hace la línea? ¿Qué evento manda el PLC en cada cambio y quién lo inicia? | Junta M1, M4 y M5, y define qué manda el PLC cuando falla una lectura o un pesaje y si el peso puede traer el identificador de su lectura. |
 
 ### Para el encargado
 

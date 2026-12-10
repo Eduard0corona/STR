@@ -28,7 +28,7 @@ PLC puede perderse.
   completo va solo al log.
 - **Lo que no se pudo leer no se afirma.** Con la base caída, los huecos salen como «no se pudo consultar» y no como
   «sin huecos»: con eso se decide si faltan lecturas o pesos de un periodo.
-- **Del PLC solo se sabe el último evento.** Sin un latido (pregunta M1), una línea parada y un PLC sin comunicación se
+- **Del PLC solo se sabe el último evento.** Sin un latido (pregunta M10), una línea parada y un PLC sin comunicación se
   ven igual; el dashboard lo dice.
 - **La configuración se ve, pero no se edita.** Sin usuarios ni roles (E3), editarla desde la web sería abrirla a quien
   llegue. Tampoco lleva secretos: de la cadena de conexión solo salen el servidor y la base, y de las URLs se quita
