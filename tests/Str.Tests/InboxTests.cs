@@ -76,7 +76,7 @@ public sealed class InboxTests(PostgresFixture pg) : IAsyncLifetime
         Assert.False(await inbox.TryStartRecoveryCursorAsync("sizer", "PackComplete", 9, Ct));
         Assert.Equal(5, (await inbox.GetRecoveryCursorAsync("sizer", "PackComplete", Ct))!.LastSequence);
 
-        await inbox.SaveRecoveryCursorAsync("sizer", "PackComplete", 12, Ct);
+        await inbox.SaveRecoveryCursorAsync("sizer", "PackComplete", 12, moveWatermark: false, Ct);
 
         Assert.Equal(12, (await inbox.GetRecoveryCursorAsync("sizer", "PackComplete", Ct))!.LastSequence);
         Assert.Null(await inbox.GetRecoveryCursorAsync("sizer", "BatchChange", Ct));
@@ -89,7 +89,7 @@ public sealed class InboxTests(PostgresFixture pg) : IAsyncLifetime
         await using var db = pg.CreateContext();
         var inbox = new EfInbox(db);
         await inbox.TryAddAsync("sizer", "antes", "PackComplete", "{}", 4, Ct);
-        await inbox.SaveRecoveryCursorAsync("sizer", "PackComplete", 3, Ct);
+        await inbox.SaveRecoveryCursorAsync("sizer", "PackComplete", 3, moveWatermark: true, Ct);
         await inbox.TryAddAsync("sizer", "c", "PackComplete", "{}", 6, Ct);
         await inbox.TryAddAsync("sizer", "b", "PackComplete", "{}", 5, Ct);
         await inbox.TryAddAsync("sizer", "otro", "BatchChange", "{}", 7, Ct);
@@ -100,6 +100,11 @@ public sealed class InboxTests(PostgresFixture pg) : IAsyncLifetime
             await inbox.SequencesReceivedAfterAsync("sizer", "PackComplete", cursor.InboxWatermark, 3, 100, Ct));
         Assert.Equal(new[] { 6L },
             await inbox.SequencesReceivedAfterAsync("sizer", "PackComplete", cursor.InboxWatermark, 5, 100, Ct));
+
+        // Sin moveWatermark la marca se queda donde estaba.
+        await inbox.SaveRecoveryCursorAsync("sizer", "PackComplete", 6, moveWatermark: false, Ct);
+        Assert.Equal(cursor.InboxWatermark,
+            (await inbox.GetRecoveryCursorAsync("sizer", "PackComplete", Ct))!.InboxWatermark);
     }
 
     [Fact]

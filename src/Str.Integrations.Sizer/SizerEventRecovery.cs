@@ -35,7 +35,7 @@ public sealed class SizerEventRecovery(ISizerEventGateway gateway, IInbox inbox,
         if (saved is null) return 0; // Sin punto de partida no hay desde dónde recuperar.
 
         // Lo que el callback entregó seguido del cursor ya no hay que pedirlo: cada tipo de evento lleva su propio
-        // contador consecutivo (prueba del 3 de diciembre). Solo cuenta lo que entró después de guardar el cursor,
+        // contador consecutivo (prueba del 3 de diciembre). Solo cuenta lo que entró después de la marca del cursor,
         // porque lo anterior puede ser de otra numeración. Si los ids no fueran seguidos, solo se pediría de más.
         var cursor = saved.LastSequence;
         var delivered = await inbox.SequencesReceivedAfterAsync(
@@ -50,7 +50,8 @@ public sealed class SizerEventRecovery(ISizerEventGateway gateway, IInbox inbox,
         // Un id negativo es que el Sizer no tiene eventos de ese tipo: no es un reinicio y no hay nada que pedir.
         if (last < 0 || last == cursor)
         {
-            if (cursor != saved.LastSequence) await inbox.SaveRecoveryCursorAsync(Source, eventName, cursor, ct);
+            if (cursor != saved.LastSequence)
+                await inbox.SaveRecoveryCursorAsync(Source, eventName, cursor, moveWatermark: false, ct);
             return 0;
         }
 
@@ -65,11 +66,14 @@ public sealed class SizerEventRecovery(ISizerEventGateway gateway, IInbox inbox,
         var added = await ingestor.IngestAsync(json, reset ? null : cursor, ct);
 
         // El cursor queda en el mayor id que devolvió el Sizer y no en el último que dijo tener: si GetEvents no
-        // incluyera su extremo, ese evento se pediría otra vez en vez de perderse.
+        // incluyera su extremo, el cursor no lo saltaría. La marca solo se mueve tras un reinicio, para que la
+        // numeración vieja deje de contar como entregada; si se moviera siempre, lo que el callback entrega mientras
+        // se espera GetEvents quedaría debajo y la siguiente vez se pediría otra vez.
         if (SizerEventParser.TryParse(json, out var events) && events.Count > 0)
         {
             var highest = events.Max(e => e.Id);
-            await inbox.SaveRecoveryCursorAsync(Source, eventName, reset ? highest : Math.Max(cursor, highest), ct);
+            await inbox.SaveRecoveryCursorAsync(
+                Source, eventName, reset ? highest : Math.Max(cursor, highest), moveWatermark: reset, ct);
         }
         return added;
     }

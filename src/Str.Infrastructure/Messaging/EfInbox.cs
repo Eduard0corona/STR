@@ -42,7 +42,8 @@ public sealed class EfInbox(StrDbContext db) : IInbox
         return rows == 1;
     }
 
-    public async Task SaveRecoveryCursorAsync(string source, string eventType, long lastSequence, CancellationToken ct)
+    public async Task SaveRecoveryCursorAsync(
+        string source, string eventType, long lastSequence, bool moveWatermark, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
         await db.Database.ExecuteSqlInterpolatedAsync($@"
@@ -50,7 +51,8 @@ public sealed class EfInbox(StrDbContext db) : IInbox
             SELECT {source}, {eventType}, {lastSequence}, COALESCE(MAX(id), 0), {now} FROM inbox_messages
             ON CONFLICT (source, event_type) DO UPDATE SET
                 last_sequence = EXCLUDED.last_sequence,
-                inbox_watermark = EXCLUDED.inbox_watermark,
+                inbox_watermark = CASE WHEN {moveWatermark}
+                    THEN EXCLUDED.inbox_watermark ELSE inbox_recovery_cursors.inbox_watermark END,
                 updated_at = EXCLUDED.updated_at", ct);
     }
 

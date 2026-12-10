@@ -192,6 +192,48 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task What_the_callback_delivered_while_waiting_for_GetEvents_still_counts_next_time()
+    {
+        // Con fruta corriendo, el callback entrega el 4 mientras la recuperación espera su turno para pedir el 2 y el 3.
+        _sizer.Has(AfterReset, 1);
+        await EnsureStart();
+        _sizer.Has(AfterReset, 2, 3);
+        _sizer.DuringGetEvents = async () =>
+        {
+            _sizer.Has(AfterReset, 4);
+            await Received(AfterReset, 4);
+        };
+        Assert.Equal(2, await Recover());
+        _sizer.DuringGetEvents = null;
+
+        _sizer.Has(AfterReset, 5);
+        await Received(AfterReset, 5);
+        Assert.Equal(0, await Recover());
+
+        // La segunda no le pide nada al Sizer: el 4 y el 5 ya llegaron por el callback.
+        Assert.Equal(new[] { (1L, 3L) }, _sizer.Requests);
+    }
+
+    [Fact]
+    public async Task A_reset_moves_the_mark_so_the_old_numbering_delivered_by_callback_stops_counting()
+    {
+        // Del 2 al 6 llegaron por callback en la numeración vieja. El Sizer reinicia, y los nuevos 4 al 8 se piden.
+        _sizer.Has(BeforeReset, 1);
+        await EnsureStart();
+        _sizer.Has(BeforeReset, 2, 3, 4, 5, 6);
+        await Received(BeforeReset, 2, 3, 4, 5, 6);
+        Assert.Equal(0, await Recover());
+
+        _sizer.Has(AfterReset, 1, 2, 3);
+        Assert.Equal(3, await Recover());
+        _sizer.Has(AfterReset, 4, 5, 6, 7, 8);
+        Assert.Equal(5, await Recover());
+
+        Assert.Equal(new[] { (0L, 3L), (3L, 8L) }, _sizer.Requests);
+        Assert.Equal(13, await Stored());
+    }
+
+    [Fact]
     public async Task Events_of_an_old_numbering_do_not_count_as_delivered()
     {
         // Del 4 al 6 de la numeración vieja ya estaban en el inbox. Tras el reinicio, los nuevos 4 al 6 se piden igual.
@@ -324,6 +366,9 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         /// <summary>Dejar fuera los extremos del rango: no está confirmado que GetEvents los incluya (T2).</summary>
         public bool ExcludesEnds { get; set; }
 
+        /// <summary>Lo que pasa mientras STR espera la respuesta de GetEvents, por ejemplo un callback que llega.</summary>
+        public Func<Task>? DuringGetEvents { get; set; }
+
         public void Has(string time, params long[] ids) => _events.AddRange(ids.Select(id => (id, time)));
 
         public Task<bool> SubscribeAsync(string eventName, string callbackUri, CancellationToken ct) => Task.FromResult(true);
@@ -337,16 +382,19 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
             return Task.FromResult(_events.Count == 0 ? -1 : _events[^1].Id);
         }
 
-        public Task<string> GetEventsJsonAsync(string eventName, long from, long to, CancellationToken ct)
+        public async Task<string> GetEventsJsonAsync(string eventName, long from, long to, CancellationToken ct)
         {
             Requests.Add((from, to));
+            // El Sizer responde con lo que tenía al recibir la petición.
+            var snapshot = _events.ToList();
+            if (DuringGetEvents is not null) await DuringGetEvents();
             // Solo los eventos de la numeración vigente: la del evento más reciente.
-            var current = _events[^1].Time;
-            var selected = _events.Where(e => e.Time == current
+            var current = snapshot[^1].Time;
+            var selected = snapshot.Where(e => e.Time == current
                 && (ExcludesEnds ? e.Id > from && e.Id < to : e.Id >= from && e.Id <= to));
             if (Descending) selected = selected.Reverse();
             var events = selected.Select(e => Json(e.Id, e.Time));
-            return Task.FromResult("[" + string.Join(",", events) + "]");
+            return "[" + string.Join(",", events) + "]";
         }
     }
 }

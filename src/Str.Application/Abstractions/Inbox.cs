@@ -13,7 +13,8 @@ public sealed record InboxEntry(
 
 /// <summary>
 /// Hasta dónde llegó la recuperación: todo hasta LastSequence ya está en el inbox o no hace falta. InboxWatermark es el
-/// mayor id del inbox cuando se guardó: solo lo que entró después cuenta como entregado.
+/// mayor id del inbox al crear el cursor o tras un reinicio de la numeración: solo lo que entró después cuenta como
+/// entregado.
 /// </summary>
 public sealed record RecoveryCursor(long LastSequence, long InboxWatermark);
 
@@ -38,8 +39,12 @@ public interface IInbox
     /// <summary>Crea el cursor de la recuperación. Solo cuenta el primero: si ya había uno, devuelve false.</summary>
     Task<bool> TryStartRecoveryCursorAsync(string source, string eventType, long lastSequence, CancellationToken ct);
 
-    /// <summary>Mueve el cursor de la recuperación, y su marca al mayor id del inbox en ese momento.</summary>
-    Task SaveRecoveryCursorAsync(string source, string eventType, long lastSequence, CancellationToken ct);
+    /// <summary>
+    /// Mueve el cursor de la recuperación. Con moveWatermark, también su marca, al mayor id del inbox en ese momento:
+    /// solo hace falta cuando el origen reinició su numeración, para que lo anterior deje de contar como entregado.
+    /// </summary>
+    Task SaveRecoveryCursorAsync(
+        string source, string eventType, long lastSequence, bool moveWatermark, CancellationToken ct);
 
     /// <summary>
     /// Consecutivos de ese origen y tipo mayores que afterSequence, de mensajes que entraron después de la marca,

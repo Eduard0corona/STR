@@ -32,9 +32,10 @@ El Sizer acepta la suscripción con cualquier dirección, así que nada fallaba 
   consecutivo: en la prueba del 3 de diciembre, `PackComplete` fue de 1 a 677. Con el callback bien, la recuperación
   no le pide al Sizer lo que ya llegó. Ante el primer hueco se detiene y lo pide. Si los ids de algún tipo no fueran
   seguidos, solo se pediría de más.
-- **Solo cuenta lo que entró al inbox después de guardar el cursor.** Por eso el cursor guarda el mayor id del inbox
-  de ese momento. Lo anterior puede ser de otra numeración del Sizer, con los mismos ids, y no debe contar como
-  entregado.
+- **Solo cuenta lo que entró al inbox después de la marca del cursor:** el mayor id del inbox al crearlo o al
+  detectar un reinicio de la numeración. Lo anterior puede ser de otra numeración del Sizer, con los mismos ids, y no
+  debe contar como entregado. La marca no se mueve en cada guardado: lo que el callback entrega mientras se espera
+  `GetEvents` quedaría debajo de ella, y la siguiente recuperación volvería a pedirlo.
 - **Lo que hay hasta el cursor se descarta por id.** Así no entra un evento anterior a la suscripción, que crearía
   packs que ya no esperan ningún bin, se incluyan o no los extremos de `GetEvents`. Tras un reinicio de la
   numeración, todo lo que llega es nuevo y el cursor sigue a la numeración nueva.
