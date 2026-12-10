@@ -11,6 +11,12 @@ public sealed record InboxEntry(
     long Id, string EventType, long? Sequence, DateTimeOffset ReceivedAt, DateTimeOffset? ProcessedAt, int Attempts,
     string? LastError, InboxState State, string Payload);
 
+/// <summary>
+/// Hasta dónde llegó la recuperación: todo hasta LastSequence ya está en el inbox o no hace falta. InboxWatermark es el
+/// mayor id del inbox cuando se guardó: solo lo que entró después cuenta como entregado.
+/// </summary>
+public sealed record RecoveryCursor(long LastSequence, long InboxWatermark);
+
 public interface IInbox
 {
     /// <summary>
@@ -26,14 +32,21 @@ public interface IInbox
     /// </summary>
     Task<long?> GetLastSequenceAsync(string source, string eventType, CancellationToken ct);
 
-    /// <summary>
-    /// Desde qué consecutivo recuperar un origen y tipo de evento mientras no ha llegado ninguno, o null si no se ha
-    /// guardado. Una vez que llega uno, la recuperación sigue desde <see cref="GetLastSequenceAsync"/>.
-    /// </summary>
-    Task<long?> GetRecoveryStartAsync(string source, string eventType, CancellationToken ct);
+    /// <summary>Hasta dónde llegó la recuperación de un origen y tipo de evento, o null si todavía no empieza.</summary>
+    Task<RecoveryCursor?> GetRecoveryCursorAsync(string source, string eventType, CancellationToken ct);
 
-    /// <summary>Guarda el punto de partida de la recuperación. Solo cuenta el primero: si ya había uno, devuelve false.</summary>
-    Task<bool> TrySetRecoveryStartAsync(string source, string eventType, long start, CancellationToken ct);
+    /// <summary>Crea el cursor de la recuperación. Solo cuenta el primero: si ya había uno, devuelve false.</summary>
+    Task<bool> TryStartRecoveryCursorAsync(string source, string eventType, long lastSequence, CancellationToken ct);
+
+    /// <summary>Mueve el cursor de la recuperación, y su marca al mayor id del inbox en ese momento.</summary>
+    Task SaveRecoveryCursorAsync(string source, string eventType, long lastSequence, CancellationToken ct);
+
+    /// <summary>
+    /// Consecutivos de ese origen y tipo mayores que afterSequence, de mensajes que entraron después de la marca,
+    /// de menor a mayor y hasta limit.
+    /// </summary>
+    Task<IReadOnlyList<long>> SequencesReceivedAfterAsync(
+        string source, string eventType, long inboxWatermark, long afterSequence, int limit, CancellationToken ct);
 
     /// <summary>Los últimos mensajes de un origen, del más reciente al más viejo. Solo lectura.</summary>
     Task<IReadOnlyList<InboxEntry>> LatestAsync(string source, string? eventType, int limit, CancellationToken ct);

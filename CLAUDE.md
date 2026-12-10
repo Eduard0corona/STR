@@ -139,7 +139,7 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (201 pruebas). Usa Testcontainers y necesita Docker.
+- `dotnet test Str.slnx` pasa completo (208 pruebas). Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
 - El dashboard consulta la trazabilidad por bin de salida o por lote (ADR 0013). Es por lote, no por bin de entrada:
@@ -153,9 +153,11 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
   que `SizerCallGate`, el worker de suscripción y el endpoint del callback registran en `SizerConnectionStatus`. Si el
   callback funciona se sabe por el callback, no por el inbox, que también recibe lo que trae la recuperación. Las corridas quedan en
   `service_runs`, y la trazabilidad de un lote avisa si STR no corrió mientras estaba en la línea.
-- La recuperación de eventos del Sizer no necesita que antes llegue uno por el callback: en la primera suscripción
-  guarda el último id del Sizer como punto de partida (`inbox_recovery_starts`, ADR 0017), sin traer el historial. Si
-  `Sizer:CallbackUrl` apunta a localhost y el Sizer está en otra máquina, la vista Técnico lo marca en rojo.
+- La recuperación de eventos del Sizer lleva su propio cursor por tipo de evento (`inbox_recovery_cursors`, ADR 0017):
+  hasta dónde no hay huecos. Empieza antes de la primera suscripción en el último id del Sizer, sin traer el
+  historial, y avanza con lo que trae `GetEvents` y con lo que el callback entregó seguido. Con el callback bloqueado
+  los eventos entran igual, y al volver el callback no se pierde el hueco. Si `Sizer:CallbackUrl` apunta a localhost
+  y el Sizer está en otra máquina, la vista Técnico lo marca en rojo.
 - El panel «Eventos del Sizer», en la vista Técnico, muestra lo que mandó el Sizer, tal como llegó, y qué hizo STR con
   cada evento. Lee el inbox (`GET /api/sizer-events`), no llama al Sizer, y solo consulta mientras su vista está abierta.
 - En planta corre como servicio de systemd; la API autocontenida sirve también el dashboard (`Web:Root`) y la base se
@@ -178,7 +180,7 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
   creciente, mandar `ChangeBatch` al Sizer por un outbox propio, o reprocesar desde el dashboard. Depende de quién crea
   los lotes en el Sizer y de qué pasa con la línea si STR cae, preguntas abiertas con el encargado.
 - Límite conocido: si el Sizer reinicia su numeración mientras STR está caído y la numeración nueva alcanza o rebasa
-  el último id que STR recibió (o el punto de partida), la recuperación no ve los eventos de la numeración nueva hasta ese id. Detectarlo
+  el cursor de la recuperación, la recuperación no ve los eventos de la numeración nueva hasta ese id. Detectarlo
   depende de T2 (`docs/integraciones/sizer.md`): la prueba del simulador indica que `GetEvents` incluye sus extremos,
   pero falta confirmarlo con una llamada directa.
 - Pendiente, sin corregir: liberar un bin de un lote cerrado lo reabre y, con `ActivateBatchesInSizer` encendida, lo

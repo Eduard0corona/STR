@@ -149,23 +149,27 @@ los eventos que ya están en el inbox y, para cada `PackComplete`, busca en la b
 Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salvo por el diagnóstico manual.
 
 - **Suscripción** (`SizerSubscriptionWorker`, con la recuperación en `SizerEventRecovery`): se suscribe a cada evento
-  de `Sizer:Events` con su nombre exacto. Si el inbox ya tiene eventos de ese tipo, pide con `GetEvents` los que haya
-  desde el id del último evento recibido; si el Sizer va por detrás de ese id, supone que reinició su numeración y los
-  pide desde 0. El inbox descarta lo repetido.
+  de `Sizer:Events` con su nombre exacto y pide con `GetEvents` lo que haya después del cursor de la recuperación. Si
+  el Sizer va por detrás del cursor, supone que reinició su numeración y pide desde 0. El inbox descarta lo repetido.
 
-  Si todavía no llega ninguno, pide desde el punto de partida que guardó antes de la primera suscripción: el último
-  id del Sizer en ese momento. Así, con el callback bloqueado, los eventos entran igual por la recuperación, sin el
-  historial anterior del Sizer ([ADR 0017](../decisiones/0017-recuperacion-sin-callback.md)). Si `Sizer:CallbackUrl`
-  apunta a localhost y el Sizer está en otra máquina, la vista Técnico lo marca en rojo y el log lo avisa al arrancar.
+  El cursor es propio, uno por tipo de evento (`inbox_recovery_cursors`), y marca hasta dónde no hay huecos
+  ([ADR 0017](../decisiones/0017-recuperacion-sin-callback.md)):
+  - Empieza antes de la primera suscripción, en el último id del Sizer, así que no trae el historial. Con el callback
+    bloqueado, los eventos entran igual por la recuperación.
+  - Avanza con lo que trae `GetEvents`, hasta el mayor id devuelto.
+  - Avanza con lo que el callback entregó seguido del cursor, porque cada tipo lleva su propio contador
+    consecutivo. Con el callback bien, no se le pide al Sizer lo que ya llegó, y ante el primer hueco se pide.
+  - No es el último evento recibido, porque un solo callback lo adelantaría por encima de los que faltan.
+  - Tras un reinicio de la numeración sigue a la nueva, así que solo se pide desde 0 una vez.
 
-  El cursor es el id del último evento recibido, no el mayor: después de un reinicio sigue a la numeración nueva, así
-  que solo se pide desde 0 una vez y no quedan huecos cuando la numeración nueva pasa a la vieja. Los eventos de cada
-  respuesta se guardan en orden de id, porque no está confirmado en qué orden los devuelve `GetEvents`.
+  Los eventos de cada respuesta se guardan en orden de id, porque no está confirmado en qué orden los devuelve
+  `GetEvents`. Si `Sizer:CallbackUrl` apunta a localhost y el Sizer está en otra máquina, la vista Técnico lo marca en
+  rojo y el log lo avisa al arrancar.
 
   **Límite que queda:** si el Sizer reinicia su numeración mientras STR está caído, y para cuando STR vuelve la
-  numeración nueva ya alcanzó o rebasó el último id que STR recibió (o el punto de partida, si no recibió ninguno), STR no ve los eventos de la numeración nueva
-  hasta ese id. Si lo alcanzó justo, no pide nada y se pierde toda la numeración nueva; si lo rebasó, pide desde ese
-  id y se pierden los anteriores. Por el id solo no se distingue de un Sizer que siguió contando; habría que comparar
+  numeración nueva ya alcanzó o rebasó el cursor de la recuperación, STR no ve los eventos de la numeración nueva hasta
+  ese id. Si lo alcanzó justo, no pide nada y se pierde toda la numeración nueva; si lo rebasó, pide desde ese id y se
+  pierden los anteriores. Por el id solo no se distingue de un Sizer que siguió contando; habría que comparar
   el `EventTime` del evento con ese id. La prueba del simulador indica que `GetEvents` incluye sus extremos (T2),
   pero falta confirmarlo con una llamada directa. Además, `GetEvents` devuelve `EventTime` sin fracción de segundo
   (no se sabe si redondea o trunca), así que la comparación tendría que hacerse al segundo.

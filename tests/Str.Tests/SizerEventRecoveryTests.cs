@@ -52,16 +52,16 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         await new SizerEventRecovery(_sizer, inbox, new SizerEventIngestor(inbox)).EnsureStartAsync(Event, Ct);
     }
 
-    private async Task<long?> Start()
+    private async Task<long?> Cursor()
     {
         await using var db = pg.CreateContext();
-        return await new EfInbox(db).GetRecoveryStartAsync(SizerEventIngestor.Source, Event, Ct);
+        return (await new EfInbox(db).GetRecoveryCursorAsync(SizerEventIngestor.Source, Event, Ct))?.LastSequence;
     }
 
     private async Task<long[]> StoredIds()
     {
         await using var db = pg.CreateContext();
-        return await db.Inbox.Where(m => m.EventType == Event).OrderBy(m => m.Id)
+        return await db.Inbox.Where(m => m.EventType == Event).OrderBy(m => m.SourceSequence)
             .Select(m => m.SourceSequence!.Value).ToArrayAsync(Ct);
     }
 
@@ -90,19 +90,20 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         _sizer.Has(AfterReset, 4);
         await EnsureStart();
 
-        Assert.Equal(3, await Start());
+        Assert.Equal(3, await Cursor());
         Assert.Equal(1, _sizer.LastIdCalls);
     }
 
     [Fact]
-    public async Task With_events_already_received_no_starting_point_is_saved()
+    public async Task With_events_already_received_the_cursor_starts_at_the_last_one_without_asking_the_sizer()
     {
+        // Una instalación de antes de este cursor: sigue desde el último recibido, como antes.
         await Received(AfterReset, 7);
         _sizer.Has(AfterReset, 7, 8);
 
         await EnsureStart();
 
-        Assert.Null(await Start());
+        Assert.Equal(7, await Cursor());
         Assert.Equal(0, _sizer.LastIdCalls);
     }
 
@@ -119,7 +120,7 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         // El Sizer falso incluye el extremo: el 3 pasó antes de la suscripción y no entra.
         Assert.Equal(new[] { 4L, 5L }, await StoredIds());
 
-        // Con eventos en el inbox, el cursor es el último recibido y ya no el punto de partida.
+        // La siguiente sigue desde donde terminó esta.
         _sizer.Has(AfterReset, 6);
         Assert.Equal(1, await Recover());
         Assert.Equal(new[] { (3L, 5L), (5L, 6L) }, _sizer.Requests);
@@ -130,7 +131,7 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
     {
         // El Sizer falso responde -1 a GetLastEventId mientras no tiene eventos de ese tipo.
         await EnsureStart();
-        Assert.Equal(0, await Start());
+        Assert.Equal(0, await Cursor());
 
         Assert.Equal(0, await Recover());
         Assert.Equal(0, await Recover());
@@ -139,6 +140,88 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         _sizer.Has(AfterReset, 1);
         Assert.Equal(1, await Recover());
         Assert.Equal(new[] { 1L }, await StoredIds());
+    }
+
+    [Fact]
+    public async Task A_callback_before_the_first_recovery_does_not_hide_the_events_before_it()
+    {
+        // Del 4 al 6 pasaron mientras STR se suscribía, y el callback solo entregó el 7.
+        _sizer.Has(AfterReset, 1, 2, 3);
+        await EnsureStart();
+        _sizer.Has(AfterReset, 4, 5, 6, 7);
+        await Received(AfterReset, 7);
+
+        Assert.Equal(3, await Recover());
+
+        Assert.Equal(new[] { (3L, 7L) }, _sizer.Requests);
+        Assert.Equal(new[] { 4L, 5L, 6L, 7L }, await StoredIds());
+    }
+
+    [Fact]
+    public async Task When_the_callback_comes_back_the_events_since_the_last_recovery_are_still_recovered()
+    {
+        // Con el callback bloqueado la recuperación llegó al 3. Abren el firewall y el primer callback trae el 6.
+        _sizer.Has(AfterReset, 1);
+        await EnsureStart();
+        _sizer.Has(AfterReset, 2, 3);
+        Assert.Equal(2, await Recover());
+        _sizer.Has(AfterReset, 4, 5, 6);
+        await Received(AfterReset, 6);
+
+        Assert.Equal(2, await Recover());
+
+        Assert.Equal(new[] { (1L, 3L), (3L, 6L) }, _sizer.Requests);
+        Assert.Equal(new[] { 2L, 3L, 4L, 5L, 6L }, await StoredIds());
+    }
+
+    [Fact]
+    public async Task What_the_callback_delivered_without_gaps_is_not_asked_again()
+    {
+        // Con el callback bien, la recuperación no le pide al Sizer lo que ya llegó.
+        _sizer.Has(AfterReset, 1);
+        await EnsureStart();
+        _sizer.Has(AfterReset, 2, 3);
+        await Received(AfterReset, 2, 3);
+
+        Assert.Equal(0, await Recover());
+        Assert.Empty(_sizer.Requests);
+
+        _sizer.Has(AfterReset, 4);
+        Assert.Equal(1, await Recover());
+        Assert.Equal(new[] { (3L, 4L) }, _sizer.Requests);
+    }
+
+    [Fact]
+    public async Task Events_of_an_old_numbering_do_not_count_as_delivered()
+    {
+        // Del 4 al 6 de la numeración vieja ya estaban en el inbox. Tras el reinicio, los nuevos 4 al 6 se piden igual.
+        await Received(BeforeReset, 4, 5, 6);
+        _sizer.Has(BeforeReset, 4, 5, 6);
+        await EnsureStart();
+        _sizer.Has(AfterReset, 1, 2, 3);
+        Assert.Equal(3, await Recover());
+
+        _sizer.Has(AfterReset, 4, 5, 6, 7, 8);
+        Assert.Equal(5, await Recover());
+
+        Assert.Equal(new[] { (0L, 3L), (3L, 8L) }, _sizer.Requests);
+        Assert.Equal(11, await Stored());
+    }
+
+    [Fact]
+    public async Task If_GetEvents_leaves_out_its_ends_no_event_is_lost()
+    {
+        // T2 sigue abierta: si GetEvents no incluyera sus extremos, el 3 no vendría en la primera respuesta.
+        _sizer.Has(AfterReset, 1);
+        await EnsureStart();
+        _sizer.Has(AfterReset, 2, 3);
+        _sizer.ExcludesEnds = true;
+        Assert.Equal(1, await Recover());
+
+        _sizer.Has(AfterReset, 4);
+        Assert.Equal(1, await Recover());
+
+        Assert.Equal(new[] { 2L, 3L }, await StoredIds());
     }
 
     [Fact]
@@ -234,6 +317,9 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         /// <summary>Responder del más nuevo al más viejo: el orden de GetEvents no está confirmado.</summary>
         public bool Descending { get; set; }
 
+        /// <summary>Dejar fuera los extremos del rango: no está confirmado que GetEvents los incluya (T2).</summary>
+        public bool ExcludesEnds { get; set; }
+
         public void Has(string time, params long[] ids) => _events.AddRange(ids.Select(id => (id, time)));
 
         public Task<bool> SubscribeAsync(string eventName, string callbackUri, CancellationToken ct) => Task.FromResult(true);
@@ -252,7 +338,8 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
             Requests.Add((from, to));
             // Solo los eventos de la numeración vigente: la del evento más reciente.
             var current = _events[^1].Time;
-            var selected = _events.Where(e => e.Time == current && e.Id >= from && e.Id <= to);
+            var selected = _events.Where(e => e.Time == current
+                && (ExcludesEnds ? e.Id > from && e.Id < to : e.Id >= from && e.Id <= to));
             if (Descending) selected = selected.Reverse();
             var events = selected.Select(e => Json(e.Id, e.Time));
             return Task.FromResult("[" + string.Join(",", events) + "]");

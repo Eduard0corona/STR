@@ -15,7 +15,7 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
     public DbSet<Pack> Packs => Set<Pack>();
     public DbSet<OutboundBin> OutboundBins => Set<OutboundBin>();
     public DbSet<ServiceRun> ServiceRuns => Set<ServiceRun>();
-    public DbSet<InboxRecoveryStart> InboxRecoveryStarts => Set<InboxRecoveryStart>();
+    public DbSet<InboxRecoveryCursor> InboxRecoveryCursors => Set<InboxRecoveryCursor>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -34,9 +34,9 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
             e.HasIndex(x => new { x.Source, x.ReceivedAt });
         });
 
-        b.Entity<InboxRecoveryStart>(e =>
+        b.Entity<InboxRecoveryCursor>(e =>
         {
-            e.ToTable("inbox_recovery_starts");
+            e.ToTable("inbox_recovery_cursors");
             e.HasKey(x => new { x.Source, x.EventType });
             e.Property(x => x.Source).HasMaxLength(50);
             e.Property(x => x.EventType).HasMaxLength(100);

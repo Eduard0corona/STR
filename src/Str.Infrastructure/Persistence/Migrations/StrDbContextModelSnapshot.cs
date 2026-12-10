@@ -357,7 +357,7 @@ namespace Str.Infrastructure.Persistence.Migrations
                     b.ToTable("inbox_messages", (string)null);
                 });
 
-            modelBuilder.Entity("Str.Infrastructure.Persistence.InboxRecoveryStart", b =>
+            modelBuilder.Entity("Str.Infrastructure.Persistence.InboxRecoveryCursor", b =>
                 {
                     b.Property<string>("Source")
                         .HasMaxLength(50)
@@ -369,17 +369,21 @@ namespace Str.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("event_type");
 
-                    b.Property<DateTimeOffset>("RecordedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("recorded_at");
-
-                    b.Property<long>("StartSequence")
+                    b.Property<long>("InboxWatermark")
                         .HasColumnType("bigint")
-                        .HasColumnName("start_sequence");
+                        .HasColumnName("inbox_watermark");
+
+                    b.Property<long>("LastSequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_sequence");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
 
                     b.HasKey("Source", "EventType");
 
-                    b.ToTable("inbox_recovery_starts", (string)null);
+                    b.ToTable("inbox_recovery_cursors", (string)null);
                 });
 
             modelBuilder.Entity("Str.Infrastructure.Persistence.OutboxMessage", b =>

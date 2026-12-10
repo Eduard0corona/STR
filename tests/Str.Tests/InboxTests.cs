@@ -66,18 +66,40 @@ public sealed class InboxTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Only_the_first_recovery_start_counts_per_source_and_event_type()
+    public async Task The_recovery_cursor_starts_once_and_then_moves_with_each_save()
     {
         await using var db = pg.CreateContext();
         var inbox = new EfInbox(db);
 
-        Assert.True(await inbox.TrySetRecoveryStartAsync("sizer", "PackComplete", 5, Ct));
-        Assert.False(await inbox.TrySetRecoveryStartAsync("sizer", "PackComplete", 9, Ct));
-        Assert.True(await inbox.TrySetRecoveryStartAsync("sizer", "BatchChange", 2, Ct));
+        Assert.Null(await inbox.GetRecoveryCursorAsync("sizer", "PackComplete", Ct));
+        Assert.True(await inbox.TryStartRecoveryCursorAsync("sizer", "PackComplete", 5, Ct));
+        Assert.False(await inbox.TryStartRecoveryCursorAsync("sizer", "PackComplete", 9, Ct));
+        Assert.Equal(5, (await inbox.GetRecoveryCursorAsync("sizer", "PackComplete", Ct))!.LastSequence);
 
-        Assert.Equal(5, await inbox.GetRecoveryStartAsync("sizer", "PackComplete", Ct));
-        Assert.Equal(2, await inbox.GetRecoveryStartAsync("sizer", "BatchChange", Ct));
-        Assert.Null(await inbox.GetRecoveryStartAsync("plc", "PackComplete", Ct));
+        await inbox.SaveRecoveryCursorAsync("sizer", "PackComplete", 12, Ct);
+
+        Assert.Equal(12, (await inbox.GetRecoveryCursorAsync("sizer", "PackComplete", Ct))!.LastSequence);
+        Assert.Null(await inbox.GetRecoveryCursorAsync("sizer", "BatchChange", Ct));
+        Assert.Null(await inbox.GetRecoveryCursorAsync("plc", "PackComplete", Ct));
+    }
+
+    [Fact]
+    public async Task Only_messages_received_after_saving_the_cursor_count_as_delivered()
+    {
+        await using var db = pg.CreateContext();
+        var inbox = new EfInbox(db);
+        await inbox.TryAddAsync("sizer", "antes", "PackComplete", "{}", 4, Ct);
+        await inbox.SaveRecoveryCursorAsync("sizer", "PackComplete", 3, Ct);
+        await inbox.TryAddAsync("sizer", "c", "PackComplete", "{}", 6, Ct);
+        await inbox.TryAddAsync("sizer", "b", "PackComplete", "{}", 5, Ct);
+        await inbox.TryAddAsync("sizer", "otro", "BatchChange", "{}", 7, Ct);
+        var cursor = (await inbox.GetRecoveryCursorAsync("sizer", "PackComplete", Ct))!;
+
+        // El 4 entró antes de guardar el cursor: puede ser de otra numeración.
+        Assert.Equal(new[] { 5L, 6L },
+            await inbox.SequencesReceivedAfterAsync("sizer", "PackComplete", cursor.InboxWatermark, 3, 100, Ct));
+        Assert.Equal(new[] { 6L },
+            await inbox.SequencesReceivedAfterAsync("sizer", "PackComplete", cursor.InboxWatermark, 5, 100, Ct));
     }
 
     [Fact]

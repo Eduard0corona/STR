@@ -201,7 +201,7 @@ Está en [`docs/`](docs/README.md): arquitectura, flujo, glosario, decisiones y 
    encender la bandera; se decide cuando el encargado diga quién crea los lotes en el Sizer y qué pasa con la línea si
    STR cae.
 5. Recuperación de eventos del Sizer: si el Sizer reinicia su numeración mientras STR está caído y la numeración nueva
-   alcanza o rebasa el último id que STR recibió (o el punto de partida, si no recibió ninguno), STR no ve los eventos de la numeración nueva hasta ese id. Detectarlo
+   alcanza o rebasa el cursor de la recuperación, STR no ve los eventos de la numeración nueva hasta ese id. Detectarlo
    depende de saber si `GetEvents` incluye sus extremos (T2): la prueba del simulador indica que sí, pero falta
    confirmarlo con una llamada directa. Detalle en `docs/integraciones/sizer.md`.
 6. Liberar un bin de un lote cerrado lo reabre y, con `Traceability:ActivateBatchesInSizer` encendida, lo vuelve a

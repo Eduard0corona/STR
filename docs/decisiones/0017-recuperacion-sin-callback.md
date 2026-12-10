@@ -1,4 +1,4 @@
-# 0017. Recuperar del Sizer aunque el callback no haya llegado nunca
+# 0017. Cursor propio de la recuperación del Sizer
 
 **Estado:** aceptada (10 de diciembre de 2026).
 
@@ -7,25 +7,36 @@ En la prueba en planta del 8 de diciembre de 2026, STR se suscribió al Sizer si
 quedó vacía. Había dos causas: el firewall de la laptop no dejaba entrar al Sizer y `Sizer:CallbackUrl` seguía en
 `localhost`, el valor del repositorio, así que el Sizer se mandaba los eventos a sí mismo.
 
-La recuperación tampoco ayudaba. Pedía con `GetEvents` desde el último evento del inbox, y sin ningún evento no tenía
-desde dónde pedir: hasta que llegara el primero por el callback, no entraba nada. El Sizer acepta la suscripción con
-cualquier dirección, así que tampoco fallaba nada que lo delatara.
+La recuperación tampoco ayudaba. Su cursor era el último evento recibido en el inbox:
+- **Sin ningún evento,** no tenía desde dónde pedir. Con el callback bloqueado no entraba nada.
+- **Con un solo evento del callback,** el cursor brincaba por encima de los que faltaban. Por ejemplo, con el callback
+  bloqueado la recuperación llega al 3; al abrir el firewall, el primer callback trae el 6, y el 4 y el 5 ya no se
+  pedían nunca. Lo mismo en la primera sincronización, si el callback entregaba algo antes de la primera
+  recuperación.
+
+El Sizer acepta la suscripción con cualquier dirección, así que nada fallaba que lo delatara.
 
 ## Decisión
-- **Punto de partida en la primera suscripción.** Si el inbox no tiene eventos de un tipo y no hay punto de partida
-  guardado, STR guarda el último id del Sizer en `inbox_recovery_starts` antes de suscribirse. Mientras no llegue
-  ningún evento de ese tipo, la recuperación pide desde ahí. En cuanto llega uno, sigue desde el último recibido,
-  como antes.
-- **Sin historial.** El evento del punto de partida y los anteriores pasaron antes de la suscripción: ligarlos
-  crearía packs que ya no esperan ningún bin. Se descartan por id, porque no se sabe si `GetEvents` incluye sus
-  extremos (T2). Si el Sizer reinició su numeración después del punto de partida, todo lo que llega es nuevo.
+- **Un cursor de recuperación propio por tipo de evento,** en `inbox_recovery_cursors`. Significa «hasta aquí no hay
+  huecos»: todo lo anterior ya está en el inbox o pasó antes de que STR se suscribiera.
+- **Empieza antes de la primera suscripción,** en el último id del Sizer. No trae el historial. Va antes de
+  suscribirse para que lo que pase entre los dos pasos lo traiga la recuperación aunque el callback no llegue. Cuesta
+  una llamada más por tipo de evento, solo la primera vez, y pasa por `SizerCallGate` como las demás. Una instalación
+  que ya tenía eventos empieza en el último recibido, como antes, sin llamar al Sizer.
+- **Avanza con lo que trae `GetEvents`,** hasta el mayor id que devolvió el Sizer. No avanza hasta el último que dijo
+  tener: si `GetEvents` no incluyera su extremo (T2), ese evento se pediría otra vez en vez de perderse.
+- **Avanza también con lo que el callback entregó seguido del cursor.** Cada tipo de evento lleva su propio contador
+  consecutivo: en la prueba del 3 de diciembre, `PackComplete` fue de 1 a 677. Con el callback bien, la recuperación
+  no le pide al Sizer lo que ya llegó. Ante el primer hueco se detiene y lo pide. Si los ids de algún tipo no fueran
+  seguidos, solo se pediría de más.
+- **Solo cuenta lo que entró al inbox después de guardar el cursor.** Por eso el cursor guarda el mayor id del inbox
+  de ese momento. Lo anterior puede ser de otra numeración del Sizer, con los mismos ids, y no debe contar como
+  entregado.
+- **Lo que hay hasta el cursor se descarta por id.** Así no entra un evento anterior a la suscripción, que crearía
+  packs que ya no esperan ningún bin, se incluyan o no los extremos de `GetEvents`. Tras un reinicio de la
+  numeración, todo lo que llega es nuevo y el cursor sigue a la numeración nueva.
 - **Un id negativo es «sin eventos».** Si el Sizer todavía no tiene eventos de un tipo y responde un id negativo, el
-  punto de partida queda en 0 y la recuperación no pide nada: no es un reinicio de la numeración.
-- **Uno por origen y tipo de evento.** La llave de la tabla es la pareja y solo cuenta el primero
-  (`ON CONFLICT DO NOTHING`).
-- **Va antes de suscribirse:** lo que pase entre los dos pasos lo trae la recuperación aunque el callback no llegue.
-  Cuesta una llamada más por evento, solo en la primera sincronización de una instalación nueva, y pasa por
-  `SizerCallGate` como las demás.
+  cursor empieza en 0 y la recuperación no pide nada: no es un reinicio de la numeración.
 - Con el callback bloqueado, los eventos entran cada `Sizer:ResubscribeMinutes` por la recuperación, y la vista
   Técnico avisa que solo llegan por ahí (ADR 0016).
 - **`CallbackUrl` en localhost con el Sizer en otra máquina:** el Sizer sale en rojo en la vista Técnico, con la
@@ -35,17 +46,19 @@ cualquier dirección, así que tampoco fallaba nada que lo delatara.
 ## Alternativas descartadas
 - **Pedir desde 0 la primera vez:** traería todo el historial del Sizer, con packs viejos que se ligarían con bins
   nuevos.
-- **Guardar el punto de partida en memoria:** si STR se reinicia antes de recibir el primer evento, se pierde lo que
-  pasó entre una corrida y otra.
+- **Seguir con el último recibido y tomar el punto de partida antes de suscribirse:** resuelve la primera
+  sincronización, pero no el firewall que se abre entre dos recuperaciones.
+- **Pedir siempre desde el cursor, sin avanzar con lo que entregó el callback:** cada sincronización pediría los
+  últimos 10 minutos de eventos aunque ya hubieran llegado. El Sizer atiende una petición a la vez y bloquea la
+  pantalla del operador mientras responde.
+- **Guardar el cursor en memoria:** si STR se reinicia, se pierde lo que pasó entre una corrida y otra.
 - **No arrancar con la `CallbackUrl` en localhost:** STR no ve todas las rutas de la red. Un aviso basta, y la vista
   Técnico lo deja en rojo.
 
 ## Consecuencias
-- Una migración nueva: la tabla `inbox_recovery_starts`.
-- Una instalación que ya tiene eventos en el inbox no cambia: el inbox da el cursor.
-- Los eventos que el Sizer generó justo antes de guardar el punto de partida no entran si el callback no los
-  entregó: pasaron antes de la suscripción.
-- El límite de la numeración reiniciada con STR caído (`docs/integraciones/sizer.md`) también vale para el punto de
-  partida.
-- Restaurar un respaldo sigue sin ser seguro con la suscripción encendida (`docs/despliegue.md`, «Respaldos»). Un
-  respaldo sin eventos de un tipo, pero con punto de partida, también recupera desde ahí.
+- Una migración nueva: la tabla `inbox_recovery_cursors`.
+- Los eventos que el Sizer generó justo antes de que empezara el cursor no entran si el callback no los entregó:
+  pasaron antes de la suscripción.
+- El límite de la numeración reiniciada con STR caído (`docs/integraciones/sizer.md`) ahora es respecto del cursor.
+- Restaurar un respaldo sigue sin ser seguro con la suscripción encendida (`docs/despliegue.md`, «Respaldos»): el
+  cursor restaurado pide desde donde iba el respaldo.
