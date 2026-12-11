@@ -55,6 +55,18 @@ public interface IInbox
 
     /// <summary>Los últimos mensajes de un origen, del más reciente al más viejo. Solo lectura.</summary>
     Task<IReadOnlyList<InboxEntry>> LatestAsync(string source, string? eventType, int limit, CancellationToken ct);
+
+    /// <summary>El mensaje con esa clave, o null si no existe. Solo lectura.</summary>
+    Task<InboxEntry?> FindAsync(string source, string messageKey, CancellationToken ct);
+}
+
+/// <summary>
+/// Avisa al procesador del inbox que entró un mensaje que alguien espera, para que no aguarde su siguiente vuelta. Lo
+/// usa el contrato v1 del PLC, que contesta la validación de un bin en el mismo request (ADR 0019).
+/// </summary>
+public interface IInboxSignal
+{
+    void Notify();
 }
 
 /// <summary>Procesa los mensajes de un origen. Corre dentro de la misma transacción que marca el mensaje como procesado.</summary>

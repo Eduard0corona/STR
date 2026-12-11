@@ -1,7 +1,7 @@
 import type { Overview, SystemStatus } from "./api";
 import { DiagnosticsPanel } from "./Diagnostics";
 import { ConfigPanel, DowntimePanel, HealthPanel } from "./Health";
-import { pretty, when } from "./format";
+import { count, kg, pretty, when } from "./format";
 import SizerEvents from "./SizerEvents";
 
 type Props = { data: Overview | null; active: boolean; status: SystemStatus | null; statusError: string | null };
@@ -31,6 +31,38 @@ export default function Technical({ data, active, status, statusError }: Props) 
                 <tbody>
                   {data.inboxFailed.map((m) => (
                     <tr key={m.id}><td>{m.source}</td><td>{m.eventType}</td><td>{m.attempts}</td><td className="wrap">{m.lastError}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+
+      <section className="panel">
+        <h2>
+          Pesos sin lectura {data.unlinkedWeights.total > 0 && <small>{count(data.unlinkedWeights.total)} sin ligar</small>}
+        </h2>
+        {data.unlinkedWeights.total === 0 ? (
+          <p className="hint">Ninguno: cada peso que llegó quedó en un bin.</p>
+        ) : (
+          <>
+            <p className="hint">
+              Pesos de recepción que no quedaron en ningún bin. No se descartan: si su lectura llega después, se ligan solos
+              y dejan esta lista. Anota la hora y la estación para revisarlos con la línea.
+            </p>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Pesado</th><th>Estación</th><th>Peso</th><th>Lectura</th><th>Por qué</th></tr></thead>
+                <tbody>
+                  {data.unlinkedWeights.weights.map((w) => (
+                    <tr key={w.id}>
+                      <td>{when(w.weighedAt)}</td>
+                      <td>{w.station}</td>
+                      <td>{kg(w.netWeightKg)}</td>
+                      <td>{w.readRequestId ?? "—"}</td>
+                      <td className="wrap">{w.reason}</td>
+                    </tr>
                   ))}
                 </tbody>
               </table>
@@ -74,6 +106,34 @@ export default function Technical({ data, active, status, statusError }: Props) 
         {data.outbox.length === 0 && <p className="hint">Nada enviado todavía.</p>}
       </section>
       </>
+      )}
+
+      {status && (
+        <section className="panel">
+          <h2>
+            Requests del PLC rechazados <small>en esta corrida, los 20 más recientes</small>
+          </h2>
+          {status.plcRejections.length === 0 ? (
+            <p className="hint">Ninguno desde que arrancó STR.</p>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Hora</th><th>Respuesta</th><th>Endpoint</th><th>Estación e id</th><th>Motivo</th></tr></thead>
+                <tbody>
+                  {status.plcRejections.map((r, i) => (
+                    <tr key={`${r.at}-${i}`}>
+                      <td>{when(r.at)}</td>
+                      <td>{r.statusCode}</td>
+                      <td className="wrap"><code>{r.endpoint}</code></td>
+                      <td className="wrap">{[r.station, r.requestId].filter(Boolean).join(" · ") || "—"}</td>
+                      <td className="wrap">{r.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       )}
 
       {status && <DowntimePanel status={status} />}

@@ -55,10 +55,19 @@ cada evento.
 Mientras no haya otra forma, los lotes se registran desde el panel «Simulador de la línea», que se quita antes de
 producción (despliegue.md, «Pendiente»), o al liberar un bin de un lote no registrado.
 
-**El peso de un bin no aparece, o quedó en otro bin.** Es un defecto conocido: el peso va a la lectura más antigua sin
-peso de la estación y se salta las que están en revisión. Con un bin en revisión, su peso puede caer en el siguiente.
-Anota los códigos de los bins y la hora, y avisa a soporte. Se corrige cuando se sepa si el PLC espera la validación de
-STR (M5) o si el peso puede traer el identificador de su lectura (M12).
+**El peso de un bin no aparece, o quedó en otro bin.** Con el contrato provisional es un defecto conocido: el peso va a
+la lectura más antigua sin peso de la estación y se salta las que están en revisión. Con un bin en revisión, su peso
+puede caer en el siguiente. Un peso que no encontró lectura ya no se pierde: está en «Pesos sin lectura», en la vista
+Técnico. Anota los códigos de los bins y la hora, y avisa a soporte. Con el contrato v1 el peso trae el id de su lectura
+y queda en su bin (M12).
+
+**«Pesos sin lectura», en la vista Técnico.** Pesos que no quedaron en ningún bin. «Su lectura todavía no llega»: el
+PLC mandó el peso antes que la lectura; se liga solo cuando llegue. «Su lectura ya tiene peso»: sería un repesaje (E5),
+y no reemplaza al primero. «No había lectura validada o liberada sin peso»: el defecto de arriba.
+
+**«Requests del PLC rechazados», en la vista Técnico.** Lo que el PLC mandó y STR no aceptó, con el motivo: un campo
+que falta, un formato que no sirve (`400`) o un id que ya se usó con otro contenido (`409`). Es lo primero que hay que
+ver al conectar el PLC. Se vacía al reiniciar STR; el log del servicio guarda todos.
 
 ## El PLC
 

@@ -1,0 +1,105 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Str.Api;
+using Str.Application.Abstractions;
+using Str.Application.Traceability;
+using Str.Infrastructure;
+using Str.Infrastructure.Messaging;
+using Str.Infrastructure.Persistence;
+using Str.Integrations.Plc;
+using Str.Integrations.Sizer;
+
+namespace Str.Tests;
+
+/// <summary>
+/// Un host con solo los endpoints de /integrations, para probarlos por HTTP. Todos sus parámetros tienen que estar
+/// registrados: uno que falte se tomaría por el cuerpo del request y el host no arrancaría.
+/// </summary>
+public sealed class IntegrationEndpointsHost : IAsyncDisposable
+{
+    // La raíz de contenido es una carpeta vacía, para no leer el appsettings.json que trae la referencia a Str.Api.
+    private readonly string _root = Directory.CreateTempSubdirectory("str-integrations-").FullName;
+    private WebApplication _app = null!;
+
+    public HttpClient Client { get; private set; } = null!;
+    public IServiceProvider Services => _app.Services;
+
+    /// <summary>Solo los endpoints, con la base en <paramref name="connectionString"/> y sin procesar el inbox.</summary>
+    public static Task<IntegrationEndpointsHost> StartAsync(
+        string connectionString, TimeProvider time, SizerConnectionStatus? sizer = null, PlcConnectionStatus? plc = null,
+        PlcRejections? rejections = null, PlcOptions? plcOptions = null) =>
+        new IntegrationEndpointsHost().StartAsync(services =>
+        {
+            services
+                .AddDbContext<StrDbContext>(o => o.UseNpgsql(connectionString))
+                .AddScoped<IInbox>(sp => new EfInbox(sp.GetRequiredService<StrDbContext>()))
+                .AddScoped<IStrDbContext>(sp => sp.GetRequiredService<StrDbContext>())
+                .AddSingleton<IInboxSignal, InboxSignal>();
+            AddEndpointServices(services, time, sizer, plc, rejections, plcOptions);
+        });
+
+    /// <summary>
+    /// Como la API: la infraestructura completa, con el InboxProcessor corriendo (si <paramref name="processInbox"/>) y
+    /// los handlers reales del PLC, para probar la recepción v1 de punta a punta.
+    /// </summary>
+    public static Task<IntegrationEndpointsHost> StartWithInboxAsync(
+        PostgresFixture pg, NotificationProbe probe, PlcRejections rejections, PlcOptions plcOptions, bool processInbox) =>
+        new IntegrationEndpointsHost().StartAsync(services =>
+        {
+            services.AddInfrastructure(pg.ConnectionString);
+            if (!processInbox) services.RemoveAll<IHostedService>();
+            services
+                .AddSingleton(probe)
+                .AddScoped<IRealtimeNotifier, ProbeNotifier>()
+                .AddSingleton(new OutboxScript())
+                .AddScoped<IErpPublisher, ScriptedErpPublisher>()
+                .AddSingleton<ISizerGateway>(new FakeSizerGateway())
+                .AddSingleton(new TraceabilityOptions())
+                .AddScoped<TraceabilityService>()
+                .AddScoped<IInboxHandler, PlcInboxHandler>();
+            AddEndpointServices(services, TimeProvider.System, null, null, rejections, plcOptions);
+        });
+
+    private static void AddEndpointServices(
+        IServiceCollection services, TimeProvider time, SizerConnectionStatus? sizer, PlcConnectionStatus? plc,
+        PlcRejections? rejections, PlcOptions? plcOptions)
+    {
+        services
+            .AddScoped<SizerEventIngestor>()
+            .AddScoped<PlcEventIngestor>()
+            .AddScoped<PlcReception>()
+            .AddSingleton(sizer ?? new SizerConnectionStatus(time))
+            .AddSingleton(plc ?? new PlcConnectionStatus(time))
+            .AddSingleton(rejections ?? new PlcRejections(time))
+            .AddSingleton(plcOptions ?? new PlcOptions());
+        services.RemoveAll<TimeProvider>();
+        services.AddSingleton(time);
+    }
+
+    private async Task<IntegrationEndpointsHost> StartAsync(Action<IServiceCollection> configure)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            EnvironmentName = "Production",
+            ContentRootPath = _root,
+        });
+        builder.WebHost.UseTestServer();
+        configure(builder.Services);
+        _app = builder.Build();
+        Endpoints.MapIntegrations(_app);
+        await _app.StartAsync();
+        Client = _app.GetTestClient();
+        return this;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Client.Dispose();
+        await _app.DisposeAsync();
+        Directory.Delete(_root, recursive: true);
+    }
+}

@@ -40,6 +40,7 @@ public sealed class SystemStatusTests
             new StatusQueries(db),
             new SizerConnectionStatus(time),
             plc ?? new PlcConnectionStatus(time),
+            new PlcRejections(time),
             new ServiceRunRecorder(
                 services.GetRequiredService<IServiceScopeFactory>(), time, NullLogger<ServiceRunRecorder>.Instance),
             Options.Create(sizer),

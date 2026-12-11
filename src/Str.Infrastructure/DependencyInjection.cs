@@ -17,6 +17,8 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<StrDbContext>());
         services.AddScoped<IStrDbContext>(sp => sp.GetRequiredService<StrDbContext>());
         services.AddScoped<IInbox, EfInbox>();
+        services.AddSingleton<InboxSignal>();
+        services.AddSingleton<IInboxSignal>(sp => sp.GetRequiredService<InboxSignal>());
         services.AddScoped<IOutbox, EfOutbox>();
         services.AddScoped<TraceabilityQueries>();
         services.AddScoped<StatusQueries>();

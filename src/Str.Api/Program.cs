@@ -56,10 +56,18 @@ builder.Services.AddHostedService<SizerSubscriptionWorker>();
 builder.Services.AddScoped<IInboxHandler, PlcInboxHandler>();
 builder.Services.AddScoped<PlcEventIngestor>();
 var plcSection = builder.Configuration.GetSection(PlcOptions.SectionName);
-if ((plcSection.Get<PlcOptions>() ?? new PlcOptions()).HeartbeatTimeoutSeconds < 1)
+var plcOptions = plcSection.Get<PlcOptions>() ?? new PlcOptions();
+if (plcOptions.HeartbeatTimeoutSeconds < 1)
     throw new InvalidOperationException("Plc:HeartbeatTimeoutSeconds tiene que ser de al menos 1 segundo");
+// El PLC espera 5 s la validación de un bin (M5): la espera de STR tiene que dejar margen para la red.
+if (plcOptions.DecisionWaitMilliseconds is < 0 or >= 5000)
+    throw new InvalidOperationException("Plc:DecisionWaitMilliseconds tiene que estar entre 0 y 4999");
 builder.Services.Configure<PlcOptions>(plcSection);
+builder.Services.AddSingleton(plcOptions);
 builder.Services.AddSingleton(sp => new PlcConnectionStatus(sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddSingleton(sp => new PlcRejections(
+    sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<PlcRejections>>()));
+builder.Services.AddScoped<PlcReception>();
 
 var app = builder.Build();
 

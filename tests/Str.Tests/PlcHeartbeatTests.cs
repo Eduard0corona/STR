@@ -66,42 +66,23 @@ public sealed class PlcHeartbeatEndpointTests : IAsyncLifetime
     private const string Path = "/integrations/plc/v1/heartbeat";
     private static readonly DateTimeOffset T0 = new(2026, 12, 11, 10, 0, 0, TimeSpan.Zero);
 
-    // La raíz de contenido es una carpeta vacía, para no leer el appsettings.json que trae la referencia a Str.Api.
-    private readonly string _root = Directory.CreateTempSubdirectory("str-heartbeat-").FullName;
     private readonly FakeTimeProvider _time = new(T0);
     private PlcConnectionStatus _status = null!;
-    private WebApplication _app = null!;
+    private PlcRejections _rejections = null!;
+    private IntegrationEndpointsHost _host = null!;
     private HttpClient _client = null!;
 
     public async Task InitializeAsync()
     {
         _status = new PlcConnectionStatus(_time);
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
-        {
-            EnvironmentName = "Production",
-            ContentRootPath = _root,
-        });
-        builder.WebHost.UseTestServer();
-        builder.Services
-            .AddDbContext<StrDbContext>(o => o.UseNpgsql("Host=127.0.0.1;Port=1;Database=str;Username=str;Password=str;Timeout=2"))
-            .AddScoped<IInbox>(sp => new EfInbox(sp.GetRequiredService<StrDbContext>()))
-            .AddScoped<SizerEventIngestor>()
-            .AddScoped<PlcEventIngestor>()
-            .AddSingleton(new SizerConnectionStatus(_time))
-            .AddSingleton(_status)
-            .AddSingleton<TimeProvider>(_time);
-        _app = builder.Build();
-        Endpoints.MapIntegrations(_app);
-        await _app.StartAsync();
-        _client = _app.GetTestClient();
+        _rejections = new PlcRejections(_time);
+        _host = await IntegrationEndpointsHost.StartAsync(
+            "Host=127.0.0.1;Port=1;Database=str;Username=str;Password=str;Timeout=2", _time, plc: _status,
+            rejections: _rejections);
+        _client = _host.Client;
     }
 
-    public async Task DisposeAsync()
-    {
-        _client.Dispose();
-        await _app.DisposeAsync();
-        Directory.Delete(_root, recursive: true);
-    }
+    public async Task DisposeAsync() => await _host.DisposeAsync();
 
     private Task<HttpResponseMessage> PostAsync(string body) =>
         _client.PostAsync(Path, new StringContent(body, Encoding.UTF8, "application/json"));
@@ -148,6 +129,11 @@ public sealed class PlcHeartbeatEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains(reason, await ErrorOf(response));
         Assert.Empty(_status.Snapshot());
+        // Queda a la vista en la vista Técnico, sin el salto de línea que traía.
+        var rejection = Assert.Single(_rejections.Snapshot());
+        Assert.Equal("POST /integrations/plc/v1/heartbeat", rejection.Endpoint);
+        Assert.Contains(reason, rejection.Reason);
+        Assert.DoesNotContain('\n', rejection.Station ?? "");
     }
 
     [Fact]

@@ -11,7 +11,8 @@ namespace Str.Infrastructure.Messaging;
 /// Toma un mensaje pendiente a la vez. El handler y el marcado como procesado
 /// van en la misma transacción: o se aplica todo o nada.
 /// </summary>
-public sealed class InboxProcessor(IServiceScopeFactory scopes, ILogger<InboxProcessor> log) : BackgroundService
+public sealed class InboxProcessor(
+    IServiceScopeFactory scopes, ILogger<InboxProcessor> log, InboxSignal? signal = null) : BackgroundService
 {
     internal const int MaxAttempts = 10;
 
@@ -22,7 +23,11 @@ public sealed class InboxProcessor(IServiceScopeFactory scopes, ILogger<InboxPro
             try
             {
                 var worked = await ProcessOneAsync(ct);
-                if (!worked) await Task.Delay(TimeSpan.FromSeconds(1), ct);
+                if (!worked)
+                {
+                    if (signal is null) await Task.Delay(TimeSpan.FromSeconds(1), ct);
+                    else await signal.WaitAsync(TimeSpan.FromSeconds(1), ct);
+                }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
             catch (Exception ex)

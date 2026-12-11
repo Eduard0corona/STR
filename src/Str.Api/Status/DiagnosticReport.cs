@@ -13,6 +13,7 @@ namespace Str.Api.Status;
 public sealed class DiagnosticReport(
     SystemStatus status,
     StatusQueries queries,
+    TraceabilityQueries traceability,
     SizerConnectionStatus sizer,
     ILogger<DiagnosticReport> log)
 {
@@ -52,6 +53,24 @@ public sealed class DiagnosticReport(
         if (s.PlcHeartbeats.Count == 0) text.AppendLine("Ninguno: el PLC todavía no manda latido, o no ha llegado ninguno desde que STR arrancó.");
         foreach (var h in s.PlcHeartbeats)
             text.AppendLine($"- {h.Station}: {Utc(h.ReceivedAt)}.");
+
+        Section(text, $"Requests del PLC rechazados (los {FailedLimit} más recientes en esta corrida)");
+        if (s.PlcRejections.Count == 0) text.AppendLine("Ninguno.");
+        foreach (var r in s.PlcRejections.Take(FailedLimit))
+            text.AppendLine($"- {Utc(r.At)} {r.StatusCode} {r.Endpoint}" +
+                (r.Station is null ? "" : $", estación {r.Station}") +
+                (r.RequestId is null ? "" : $", id {r.RequestId}") + $": {Shorten(r.Reason)}");
+
+        Section(text, $"Pesos sin lectura (los {FailedLimit} más recientes sin ligar)");
+        await AppendFromDatabase(text, async () =>
+        {
+            var unlinked = await traceability.UnlinkedWeightsAsync(FailedLimit, ct);
+            if (unlinked.Total == 0) text.AppendLine("Ninguno.");
+            else text.AppendLine($"{unlinked.Total} en total.");
+            foreach (var w in unlinked.Weights)
+                text.AppendLine($"- {w.Station}, {w.NetWeightKg.ToString(CultureInfo.InvariantCulture)} kg, pesado {Utc(w.WeighedAt)}" +
+                    (w.ReadRequestId is null ? "" : $", lectura {w.ReadRequestId}") + $": {w.Reason}");
+        });
 
         Section(text, "Recuperación del Sizer (cursor y último recibido por tipo de evento)");
         await AppendFromDatabase(text, async () =>

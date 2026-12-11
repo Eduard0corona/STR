@@ -133,7 +133,7 @@ public sealed class TraceabilityServiceTests(PostgresFixture pg) : IAsyncLifetim
         await Read("L-001", 0);
         await Read("L-001", 1);
 
-        await Act(s => s.OnInboundBinWeighedAsync(In, 410.5m, T0.AddMinutes(2), Ct));
+        await Act(s => s.OnInboundBinWeighedAsync(In, 410.5m, T0.AddMinutes(2), $"{In}:peso-{Guid.NewGuid()}", Ct));
 
         var bins = await Query(db => db.InboundBins.OrderBy(b => b.Id).ToListAsync(Ct));
         Assert.Equal(410.5m, bins[0].NetWeightKg);
@@ -145,11 +145,118 @@ public sealed class TraceabilityServiceTests(PostgresFixture pg) : IAsyncLifetim
     {
         await Read("NO-EXISTE");
 
-        await Act(s => s.OnInboundBinWeighedAsync(In, 410.5m, T0, Ct));
+        await Act(s => s.OnInboundBinWeighedAsync(In, 410.5m, T0, $"{In}:peso-{Guid.NewGuid()}", Ct));
 
         var bin = await Query(db => db.InboundBins.SingleAsync(Ct));
         Assert.Null(bin.NetWeightKg);
         Assert.Contains("warning", _notifier.Queued);
+    }
+
+    [Fact]
+    public async Task A_weight_with_no_reading_to_take_it_is_kept_as_a_weight_without_reading()
+    {
+        // Antes se descartaba sin dejar rastro.
+        await Read("NO-EXISTE");
+
+        await Act(s => s.OnInboundBinWeighedAsync(In, 410.5m, T0.AddMinutes(1), "recepcion:77", Ct));
+
+        var weight = await Query(db => db.UnlinkedWeights.SingleAsync(Ct));
+        Assert.Equal((In, 410.5m, T0.AddMinutes(1), "recepcion:77"), (weight.Station, weight.NetWeightKg, weight.WeighedAt, weight.SourceKey));
+        Assert.Null(weight.ReadRequestId);
+        Assert.Equal(UnlinkedWeight.NoReadingAvailable, weight.Reason);
+        Assert.Null(weight.LinkedAt);
+    }
+
+    [Fact]
+    public async Task The_same_event_leaves_at_most_one_weight_without_reading()
+    {
+        // El inbox ya lo evita; el índice UNIQUE es la última defensa.
+        await Act(s => s.OnInboundBinWeighedAsync(In, 410.5m, T0, "recepcion:77", Ct));
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => Act(s => s.OnInboundBinWeighedAsync(In, 410.5m, T0, "recepcion:77", Ct)));
+        Assert.Equal(1, await Query(db => db.UnlinkedWeights.CountAsync(Ct)));
+    }
+
+    // ---------- Recepción con el contrato v1: el peso trae el id de su lectura ----------
+
+    private Task ReadV1(string code, string requestId, int minute = 0) =>
+        Act(s => s.OnLotCodeReadAsync(In, code, T0.AddMinutes(minute), requestId, Ct));
+
+    private Task WeighV1(string readRequestId, decimal kg, string weightId, int minute = 1) =>
+        Act(s => s.OnInboundWeightForReadAsync(In, readRequestId, kg, T0.AddMinutes(minute), $"v1:{In}:{weightId}", Ct));
+
+    [Fact]
+    public async Task A_weight_goes_to_its_own_reading_even_in_review_and_not_to_the_oldest()
+    {
+        await Register("L-001");
+        await ReadV1("L-001", "R-1");
+        await ReadV1("NO-EXISTE", "R-2", 1);
+
+        await WeighV1("R-2", 380m, "W-2");
+
+        var bins = await Query(db => db.InboundBins.OrderBy(b => b.Id).ToListAsync(Ct));
+        Assert.Equal("R-1", bins[0].RequestId);
+        Assert.Null(bins[0].NetWeightKg);
+        Assert.Equal(InboundBinStatus.PendingReview, bins[1].Status);
+        Assert.Equal(380m, bins[1].NetWeightKg);
+        Assert.Empty(await Query(db => db.UnlinkedWeights.ToListAsync(Ct)));
+
+        // Liberado, conserva su peso y queda en su lote.
+        await Act(s => s.ReleaseInboundBinAsync(bins[1].Id, "ana", T0.AddMinutes(5), Ct));
+        var released = await Query(db => db.InboundBins.SingleAsync(b => b.Id == bins[1].Id, Ct));
+        Assert.Equal((InboundBinStatus.Released, 380m), (released.Status, released.NetWeightKg));
+    }
+
+    [Fact]
+    public async Task A_weight_that_arrives_before_its_reading_waits_and_is_linked_when_the_reading_comes()
+    {
+        await Register("L-001");
+        await WeighV1("R-1", 401.2m, "W-1", minute: 1);
+        await WeighV1("R-1", 399m, "W-1b", minute: 2);
+
+        var waiting = await Query(db => db.UnlinkedWeights.OrderBy(w => w.Id).ToListAsync(Ct));
+        Assert.All(waiting, w => Assert.Equal(UnlinkedWeight.ReadingNotYetReceived, w.Reason));
+        Assert.All(waiting, w => Assert.Equal("R-1", w.ReadRequestId));
+
+        // Una lectura de otra estación con el mismo id no se lleva el peso: el id es único por estación.
+        await Act(s => s.OnLotCodeReadAsync("otra-estacion", "L-001", T0.AddMinutes(2), "R-1", Ct));
+        Assert.Equal(2, await Query(db => db.UnlinkedWeights.CountAsync(w => w.LinkedAt == null, Ct)));
+
+        await ReadV1("L-001", "R-1", 3);
+
+        var bin = await Query(db => db.InboundBins.SingleAsync(b => b.Station == In, Ct));
+        Assert.Equal((401.2m, T0.AddMinutes(1)), (bin.NetWeightKg, bin.WeighedAt));
+        var weights = await Query(db => db.UnlinkedWeights.OrderBy(w => w.Id).ToListAsync(Ct));
+        // El primero queda ligado, con la constancia; el segundo sería un repesaje y sigue sin bin.
+        Assert.Equal((bin.Id, T0.AddMinutes(3)), (weights[0].LinkedInboundBinId, weights[0].LinkedAt));
+        Assert.Null(weights[1].LinkedAt);
+        Assert.Equal(UnlinkedWeight.ReadingAlreadyWeighed, weights[1].Reason);
+    }
+
+    [Fact]
+    public async Task A_second_weight_for_the_same_reading_does_not_replace_the_first()
+    {
+        await Register("L-001");
+        await ReadV1("L-001", "R-1");
+        await WeighV1("R-1", 401.2m, "W-1");
+
+        await WeighV1("R-1", 380m, "W-2", minute: 2);
+
+        Assert.Equal(401.2m, (await Query(db => db.InboundBins.SingleAsync(Ct))).NetWeightKg);
+        var second = await Query(db => db.UnlinkedWeights.SingleAsync(Ct));
+        Assert.Equal((380m, UnlinkedWeight.ReadingAlreadyWeighed), (second.NetWeightKg, second.Reason));
+    }
+
+    [Fact]
+    public async Task Two_readings_with_the_same_id_and_station_are_refused_by_the_database()
+    {
+        // El inbox ya lo evita con la clave «v1:estación:id»; el índice UNIQUE es la última defensa.
+        await Register("L-001");
+        await ReadV1("L-001", "R-1");
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => ReadV1("L-001", "R-1", 1));
+        await Act(s => s.OnLotCodeReadAsync("otra-estacion", "L-001", T0, "R-1", Ct));
+        Assert.Equal(2, await Query(db => db.InboundBins.CountAsync(Ct)));
     }
 
     // ---------- Activación en el Sizer ----------

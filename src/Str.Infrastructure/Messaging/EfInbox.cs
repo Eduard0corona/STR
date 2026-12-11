@@ -77,6 +77,13 @@ public sealed class EfInbox(StrDbContext db) : IInbox
             .ToList();
     }
 
+    public async Task<InboxEntry?> FindAsync(string source, string messageKey, CancellationToken ct)
+    {
+        var x = await db.Inbox.AsNoTracking().FirstOrDefaultAsync(m => m.Source == source && m.MessageKey == messageKey, ct);
+        return x is null ? null : new InboxEntry(
+            x.Id, x.EventType, x.SourceSequence, x.ReceivedAt, x.ProcessedAt, x.Attempts, x.LastError, StateOf(x), x.Payload);
+    }
+
     // El mismo criterio que InboxProcessor: tras MaxAttempts intentos el mensaje ya no se vuelve a tomar.
     private static InboxState StateOf(InboxMessage m) =>
         m.ProcessedAt is not null ? InboxState.Processed

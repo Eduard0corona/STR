@@ -47,6 +47,16 @@ export type OutboundBin = {
 /** Todas las lecturas en revisión, de la más vieja a la más nueva; `bins` trae como máximo las 100 primeras. */
 export type PendingReview = { total: number; bins: Omit<InboundBin, "reviewedBy">[] };
 
+/** Un peso de recepción que no quedó en ningún bin. readRequestId: la lectura que dice el PLC (contrato v1). */
+export type UnlinkedWeight = {
+  id: number;
+  station: string;
+  netWeightKg: number;
+  weighedAt: string;
+  readRequestId: string | null;
+  reason: string;
+};
+
 export type OutboxMessage = {
   id: number;
   destination: string;
@@ -67,6 +77,8 @@ export type Overview = {
   activeLots: Lot[];
   inboundBins: InboundBin[];
   pendingReview: PendingReview;
+  /** Los pesos sin lectura que siguen sin ligarse: el total y los 50 más recientes. */
+  unlinkedWeights: { total: number; weights: UnlinkedWeight[] };
   packs: Pack[];
   outboundBins: OutboundBin[];
   outbox: OutboxMessage[];
@@ -258,6 +270,16 @@ export type ConfigSection = { title: string; items: { key: string; label: string
 /** El último latido de una estación del PLC en esta corrida de STR. */
 export type PlcHeartbeat = { station: string; receivedAt: string };
 
+/** Un request del PLC que STR rechazó (400 o 409) en esta corrida. */
+export type PlcRejection = {
+  at: string;
+  endpoint: string;
+  statusCode: number;
+  station: string | null;
+  requestId: string | null;
+  reason: string;
+};
+
 export type SystemStatus = {
   checkedAt: string;
   run: { startedAt: string; version: string; environment: string };
@@ -267,6 +289,8 @@ export type SystemStatus = {
   config: ConfigSection[];
   /** Vacío hasta que llega el primer latido; se vacía al reiniciar STR. */
   plcHeartbeats: PlcHeartbeat[];
+  /** Los 20 más recientes; se vacía al reiniciar STR. */
+  plcRejections: PlcRejection[];
 };
 
 export const getStatus = () => getJson<SystemStatus>("/api/status");

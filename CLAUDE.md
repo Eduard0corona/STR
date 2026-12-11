@@ -37,7 +37,7 @@ la API no arranca. Si cambia el modelo:
 | `Str.Application` | `TraceabilityService` (reglas) y puertos (`IInbox`, `IOutbox`, `ISizerGateway`, `IErpPublisher`, `IRealtimeNotifier`, `IStrDbContext`) | Domain |
 | `Str.Infrastructure` | EF Core, tablas de inbox y outbox, `InboxProcessor`, `OutboxDispatcher` | Application |
 | `Str.Integrations.Sizer` | Cliente de la Web API del Sizer, parseo de eventos, claves de idempotencia | Application |
-| `Str.Integrations.Plc` | Contrato provisional del PLC por HTTP | Application |
+| `Str.Integrations.Plc` | Contratos del PLC por HTTP: el provisional y lo construido del v1 | Application |
 | `Str.Integrations.Erp` | Adaptadores de ERP; hoy solo uno que escribe al log | Application |
 | `Str.Api` | Endpoints, hub de SignalR, workers, composición | todos |
 | `web` | Dashboard y simulador de la línea | API |
@@ -113,7 +113,7 @@ marcados en el código como `PROVISIONAL` o `PENDIENTE`. No tratarlos como defin
 | Consecutivo del PLC | Cada request trae un id único (confirmado); clave `station:eventId`. Falta saber si se reinicia (M3) |
 | Validación de lote | Contra los lotes registrados en STR |
 | Código de lote en el Sizer | Campo `Name` del lote |
-| Bin de entrada | Una lectura = un bin; el peso va a la lectura más antigua sin peso |
+| Bin de entrada | Una lectura = un bin. Contrato provisional: el peso va a la lectura más antigua sin peso; v1: a su lectura |
 | Bin de salida | Se liga con el pack más antiguo sin bin de la salida que manda el PLC. **Ya no se sostiene:** el PLC solo mandará el código del bin (11 de diciembre); falta cómo saber la salida (M6) |
 | Cierre de lote | Al llegar `BatchChange` de un lote se cierran los demás activos |
 | Salidas que llenan bins | `Traceability:BinOutletIds` |
@@ -145,7 +145,7 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (233 pruebas). Usa Testcontainers y necesita Docker.
+- `dotnet test Str.slnx` pasa completo (259 pruebas). Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
 - El dashboard consulta la trazabilidad por bin de salida o por lote (ADR 0013). Es por lote, no por bin de entrada:
@@ -159,10 +159,18 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
   que `SizerCallGate`, el worker de suscripción y el endpoint del callback registran en `SizerConnectionStatus`. Si el
   callback funciona se sabe por el callback, no por el inbox, que también recibe lo que trae la recuperación. Las corridas quedan en
   `service_runs`, y la trazabilidad de un lote avisa si STR no corrió mientras estaba en la línea.
-- Del contrato v1 del PLC (ADR 0019) solo está construido el latido, `POST /integrations/plc/v1/heartbeat`. Guarda en
-  memoria el último de cada estación (`PlcConnectionStatus`, como `SizerConnectionStatus`) y no pasa por el inbox: no
-  cambia la trazabilidad. Si una estación deja de mandarlo por más de `Plc:HeartbeatTimeoutSeconds` (30 s), la vista
-  Técnico pone al PLC en rojo. Hasta el primer latido, del PLC solo se sabe cuándo llegó su último evento.
+- Del contrato v1 del PLC (ADR 0019) están construidos, antes de que el mecatrónico lo valide, la recepción y el
+  latido; falta el bin de salida (M6) y el modo sin STR. La lectura (`POST /integrations/plc/v1/reception/reads`) entra
+  al inbox con la clave `v1:estación:requestId`, despierta al `InboxProcessor` (`IInboxSignal`) y espera hasta
+  `Plc:DecisionWaitMilliseconds` (3 s) para contestar `valid` o `review`; si no alcanza, `202`, y el PLC consulta el
+  estado. El bin guarda el `requestId` (`UNIQUE (station, request_id)`), y el peso que trae ese id queda en su bin,
+  esté como esté. Un id repetido con otro contenido responde `409`.
+- Un peso que no queda en ningún bin se guarda en `unlinked_weights` (clave única por evento) y se ve en «Pesos sin
+  lectura», en la vista Técnico; si su lectura llega después, se liga. Los requests del PLC rechazados (`400`, `409`)
+  se guardan en memoria (`PlcRejections`) y se ven en la vista Técnico y en el diagnóstico.
+- El latido, `POST /integrations/plc/v1/heartbeat`, guarda en memoria el último de cada estación
+  (`PlcConnectionStatus`, como `SizerConnectionStatus`) y no pasa por el inbox: no cambia la trazabilidad. Si una
+  estación deja de mandarlo por más de `Plc:HeartbeatTimeoutSeconds` (30 s), la vista Técnico pone al PLC en rojo.
 - La recuperación de eventos del Sizer lleva su propio cursor por tipo de evento (`inbox_recovery_cursors`, ADR 0017):
   hasta dónde no hay huecos. Empieza antes de la primera suscripción en el último id del Sizer, sin traer el
   historial, y avanza con lo que trae `GetEvents` y con lo que el callback entregó seguido. Con el callback bloqueado
@@ -180,7 +188,8 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
 - Antes de salir a producción hay que quitar el panel «Simulador de la línea». En planta lo que manda se liga con los
   packs, bins y pesos reales, así que no se usa en cuanto pase fruta. Antes de quitarlo hace falta otra forma de
   registrar lotes (E1, E8). Detalle en `docs/despliegue.md`, «Pendiente».
-- Defecto conocido, sin corregir: el peso de entrada no se liga a su propia lectura. Va a la lectura validada o
+- Defecto conocido, sin corregir en el contrato provisional (el v1 lo corrige si el PLC manda el id de la lectura con
+  el peso): el peso de entrada no se liga a su propia lectura. Va a la lectura validada o
   liberada más antigua sin peso de la estación, y se salta las que están en revisión. Con el bin A en revisión:
   si ya se leyó un bin válido B, el peso de A cae en B, y el de B cae en A si ya se liberó o se descarta. Si no,
   el peso de A se descarta, y si A se libera, el peso del siguiente bin cae en A. El mecatrónico respondió que el PLC
