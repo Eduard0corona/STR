@@ -159,6 +159,18 @@ public static class Endpoints
         // PLC: lee la base de STR y lo que STR registró de sus propias llamadas, así que el dashboard puede refrescarlo.
         app.MapGet("/api/status", async (SystemStatus status, CancellationToken ct) => Results.Ok(await status.BuildAsync(ct)));
 
+        // Lo mismo en texto, con lo que registró del Sizer y los eventos sin procesar, para copiarlo y mandarlo a
+        // soporte. Tampoco llama al Sizer ni lleva secretos.
+        app.MapGet("/api/diagnostics", async (bool? download, DiagnosticReport report, HttpContext http, TimeProvider time,
+            CancellationToken ct) =>
+        {
+            var text = await report.BuildAsync(ct);
+            if (download == true)
+                http.Response.Headers.ContentDisposition =
+                    $"attachment; filename=\"str-diagnostico-{time.GetUtcNow():yyyyMMdd-HHmm}.txt\"";
+            return Results.Text(text, "text/plain; charset=utf-8");
+        });
+
         // Lo que mandó el Sizer, leído del inbox. No llama al Sizer, así que el dashboard puede refrescarlo seguido.
         app.MapGet("/api/sizer-events", async (string? type, int? limit, SizerEventsQuery query, CancellationToken ct) =>
             Results.Ok(await query.LatestAsync(type, limit ?? SizerEventsQuery.DefaultLimit, ct)));

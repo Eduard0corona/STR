@@ -39,6 +39,7 @@ builder.Services.AddScoped<TraceabilityService>();
 builder.Services.AddScoped<IInboxHandler, SizerInboxHandler>();
 builder.Services.AddScoped<SizerEventsQuery>();
 builder.Services.AddScoped<SystemStatus>();
+builder.Services.AddScoped<DiagnosticReport>();
 builder.Services.AddScoped<SizerEventIngestor>();
 builder.Services.AddScoped<SizerEventRecovery>();
 var sizerOptions = sizerSection.Get<SizerOptions>() ?? new SizerOptions();

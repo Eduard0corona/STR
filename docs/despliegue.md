@@ -123,6 +123,9 @@ Luego comprueba como en la primera instalación.
 
 ## 5. Operación
 
+Qué hacer cuando algo falla, por síntoma, y qué mandar a soporte: [operacion.md](operacion.md). Aquí va lo que se hace
+en el servidor.
+
 - **Salud:** la vista Técnico muestra cada componente en verde, amarillo, rojo o gris, y la pestaña lleva una insignia
   si alguno pide atención. También lista cuándo no estuvo corriendo STR en los últimos 30 días: lo que mandó el PLC en
   esos huecos pudo no llegar, según si el PLC reenvía lo que no pudo entregar (pregunta M4; ADR 0016).

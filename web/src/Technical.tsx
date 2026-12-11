@@ -1,4 +1,5 @@
 import type { Overview, SystemStatus } from "./api";
+import { DiagnosticsPanel } from "./Diagnostics";
 import { ConfigPanel, DowntimePanel, HealthPanel } from "./Health";
 import { pretty, when } from "./format";
 import SizerEvents from "./SizerEvents";
@@ -10,6 +11,7 @@ export default function Technical({ data, active, status, statusError }: Props) 
   return (
     <>
       <HealthPanel status={status} error={statusError} />
+      <DiagnosticsPanel />
 
       {/* La salud no depende del overview: si la base no responde, el overview falla y la salud sigue ahí. */}
       {data && (

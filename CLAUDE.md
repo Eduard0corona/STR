@@ -139,7 +139,7 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (210 pruebas). Usa Testcontainers y necesita Docker.
+- `dotnet test Str.slnx` pasa completo (213 pruebas). Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
 - El dashboard consulta la trazabilidad por bin de salida o por lote (ADR 0013). Es por lote, no por bin de entrada:
@@ -158,6 +158,9 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
   historial, y avanza con lo que trae `GetEvents` y con lo que el callback entregó seguido. Con el callback bloqueado
   los eventos entran igual, y al volver el callback no se pierde el hueco. Si `Sizer:CallbackUrl` apunta a localhost
   y el Sizer está en otra máquina, la vista Técnico lo marca en rojo mientras no llegue nada por el callback.
+- «Copiar diagnóstico», en la vista Técnico, junta en un texto la salud, lo que STR registró del Sizer, los cursores
+  de la recuperación, los eventos sin procesar, los huecos y la configuración sin secretos (`GET /api/diagnostics`,
+  ADR 0018). La guía de fallas por síntoma está en `docs/operacion.md`.
 - El panel «Eventos del Sizer», en la vista Técnico, muestra lo que mandó el Sizer, tal como llegó, y qué hizo STR con
   cada evento. Lee el inbox (`GET /api/sizer-events`), no llama al Sizer, y solo consulta mientras su vista está abierta.
 - En planta corre como servicio de systemd; la API autocontenida sirve también el dashboard (`Web:Root`) y la base se
