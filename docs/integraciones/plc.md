@@ -7,7 +7,8 @@ quedan preguntas abiertas (M1 a M12 en [preguntas-abiertas.md](../preguntas-abie
 La propuesta de estados de la recepción para revisar con el mecatrónico está en [plc-estados.md](plc-estados.md).
 Cuando se defina el protocolo real, solo cambia el proyecto `Str.Integrations.Plc`.
 La propuesta de contrato definitivo, para validar con el mecatrónico, está en [plc-contrato-v1.md](plc-contrato-v1.md)
-(ADR 0019). Mientras no se construya, el simulador y las pruebas usan el contrato de abajo.
+(ADR 0019). De ella ya está el latido, `POST /integrations/plc/v1/heartbeat` (sección 6). Mientras no se construya lo
+demás, el simulador y las pruebas usan el contrato de abajo.
 
 ## Contrato provisional
 

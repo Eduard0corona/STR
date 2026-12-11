@@ -11,6 +11,7 @@ using Str.Application.Traceability;
 using Str.Infrastructure.Monitoring;
 using Str.Infrastructure.Persistence;
 using Str.Infrastructure.Queries;
+using Str.Integrations.Plc;
 using Str.Integrations.Sizer;
 
 namespace Str.Tests;
@@ -37,9 +38,11 @@ public sealed class SystemStatusTests
         var status = new SystemStatus(
             new StatusQueries(db),
             new SizerConnectionStatus(time),
+            new PlcConnectionStatus(time),
             new ServiceRunRecorder(
                 services.GetRequiredService<IServiceScopeFactory>(), time, NullLogger<ServiceRunRecorder>.Instance),
             Options.Create(sizer),
+            Options.Create(new PlcOptions()),
             new TraceabilityOptions(),
             new ConfigurationBuilder().Build(),
             new Env(),

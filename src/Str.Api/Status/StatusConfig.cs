@@ -1,6 +1,7 @@
 using Npgsql;
 using Str.Application.Traceability;
 using Str.Infrastructure.Monitoring;
+using Str.Integrations.Plc;
 using Str.Integrations.Sizer;
 
 namespace Str.Api.Status;
@@ -17,7 +18,7 @@ public sealed record ConfigSection(string Title, IReadOnlyList<ConfigItem> Items
 public static class StatusConfig
 {
     public static IReadOnlyList<ConfigSection> Build(
-        SizerOptions sizer, TraceabilityOptions trace, IConfiguration config, IHostEnvironment env)
+        SizerOptions sizer, PlcOptions plc, TraceabilityOptions trace, IConfiguration config, IHostEnvironment env)
     {
         var (server, database) = Database(config.GetConnectionString("Str"));
         var webRoot = config[DashboardFiles.RootKey];
@@ -33,6 +34,10 @@ public static class StatusConfig
                 new("Sizer:Events", "Eventos", sizer.Events.Length == 0 ? "ninguno" : string.Join(", ", sizer.Events.Distinct())),
                 new("Sizer:ResubscribeMinutes", "Repetir la suscripción cada", $"{sizer.ResubscribeMinutes} min"),
                 new("Sizer:MinSecondsBetweenCalls", "Pausa mínima entre llamadas", $"{sizer.MinSecondsBetweenCalls} s"),
+            ]),
+            new("PLC",
+            [
+                new("Plc:HeartbeatTimeoutSeconds", "Sin comunicación si no llega latido en", $"{plc.HeartbeatTimeoutSeconds} s"),
             ]),
             new("Trazabilidad",
             [

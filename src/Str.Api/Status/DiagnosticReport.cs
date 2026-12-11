@@ -48,6 +48,11 @@ public sealed class DiagnosticReport(
             : "- Suscripciones: " + string.Join("; ", snapshot.Subscriptions.Select(
                 x => $"{x.EventName} {(x.Accepted ? "aceptada" : "rechazada")} {Utc(x.At)}")) + ".");
 
+        Section(text, "PLC, último latido por estación en esta corrida");
+        if (s.PlcHeartbeats.Count == 0) text.AppendLine("Ninguno: el PLC todavía no manda latido, o no ha llegado ninguno desde que STR arrancó.");
+        foreach (var h in s.PlcHeartbeats)
+            text.AppendLine($"- {h.Station}: {Utc(h.ReceivedAt)}.");
+
         Section(text, "Recuperación del Sizer (cursor y último recibido por tipo de evento)");
         await AppendFromDatabase(text, async () =>
         {

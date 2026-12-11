@@ -53,6 +53,27 @@ public static class Endpoints
                 ? Results.Ok(new { accepted = true, duplicate = result.Duplicate })
                 : Results.BadRequest(new { accepted = false, error = result.Error });
         });
+
+        // Latido del PLC (contrato v1, ADR 0019). No es un evento: no cambia la trazabilidad y repetirlo no duplica
+        // nada, así que no pasa por el inbox. Solo dice que la comunicación con esa estación está viva.
+        app.MapPost("/integrations/plc/v1/heartbeat", async (HttpRequest request, PlcConnectionStatus status,
+            TimeProvider time, ILoggerFactory logs, CancellationToken ct) =>
+        {
+            var parsed = PlcHeartbeatParser.Parse(await ReadBodyAsync(request, ct));
+            if (parsed.Error is not null) return Results.BadRequest(new { error = parsed.Error });
+            if (!status.HeartbeatReceived(parsed.Station!))
+            {
+                logs.CreateLogger("Str.Api.PlcHeartbeat").LogWarning(
+                    "Latido rechazado de la estación {Station}: ya hay {Max} estaciones registradas", parsed.Station,
+                    PlcConnectionStatus.MaxStations);
+                return Results.BadRequest(new
+                {
+                    error = $"STR ya registra el latido de {PlcConnectionStatus.MaxStations} estaciones y no acepta otra " +
+                        "hasta que se reinicie.",
+                });
+            }
+            return Results.Ok(new { serverTime = time.GetUtcNow() });
+        });
     }
 
     // Acciones de operador. PENDIENTE: usuarios y roles; por ahora el nombre llega en la petición.

@@ -255,6 +255,9 @@ export type ComponentHealth = {
 
 export type ConfigSection = { title: string; items: { key: string; label: string; value: string }[] };
 
+/** El último latido de una estación del PLC en esta corrida de STR. */
+export type PlcHeartbeat = { station: string; receivedAt: string };
+
 export type SystemStatus = {
   checkedAt: string;
   run: { startedAt: string; version: string; environment: string };
@@ -262,6 +265,8 @@ export type SystemStatus = {
   /** null si la base no respondió: no se sabe si hubo huecos. */
   downtime: Downtime[] | null;
   config: ConfigSection[];
+  /** Vacío hasta que llega el primer latido; se vacía al reiniciar STR. */
+  plcHeartbeats: PlcHeartbeat[];
 };
 
 export const getStatus = () => getJson<SystemStatus>("/api/status");

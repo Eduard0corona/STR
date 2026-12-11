@@ -25,13 +25,19 @@ export function HealthPanel({ status, error }: { status: SystemStatus | null; er
                       {c.key === "str" ? "Desde" : "Último"}: {when(c.lastActivityAt)}
                     </small>
                   )}
+                  {c.key === "plc" && status.plcHeartbeats.length > 0 && (
+                    <small className="wrap">
+                      Último latido:{" "}
+                      {status.plcHeartbeats.map((h) => `${h.station} ${when(h.receivedAt)}`).join(" · ")}
+                    </small>
+                  )}
                 </li>
               );
             })}
           </ul>
           <p className="hint">
-            Del PLC solo se sabe cuándo llegó su último evento: sin un latido, una línea parada y un PLC sin comunicación se
-            ven igual. Revisado a las {when(status.checkedAt)}.
+            El PLC tiene comunicación mientras llegue su latido. Si todavía no lo manda, solo se sabe cuándo llegó su último
+            evento, y una línea parada y un PLC sin comunicación se ven igual. Revisado a las {when(status.checkedAt)}.
           </p>
         </>
       )}

@@ -13,19 +13,23 @@ public sealed record RunInfo(DateTimeOffset StartedAt, string Version, string En
 /// Null si la base no respondió: no se sabe si hubo huecos, que no es lo mismo que no haberlos. Con eso el técnico
 /// decide si pueden faltar lecturas o pesos de un periodo.
 /// </param>
+/// <param name="PlcHeartbeats">El último latido de cada estación del PLC en esta corrida; no depende de la base.</param>
 public sealed record StatusResponse(
     DateTimeOffset CheckedAt,
     RunInfo Run,
     IReadOnlyList<ComponentHealth> Components,
     IReadOnlyList<Downtime>? Downtime,
-    IReadOnlyList<ConfigSection> Config);
+    IReadOnlyList<ConfigSection> Config,
+    IReadOnlyList<PlcHeartbeat> PlcHeartbeats);
 
 /// <summary>Arma GET /api/status: la salud de cada componente, los huecos en que STR no corrió y su configuración.</summary>
 public sealed class SystemStatus(
     StatusQueries queries,
     SizerConnectionStatus sizer,
+    PlcConnectionStatus plc,
     ServiceRunRecorder run,
     IOptions<SizerOptions> sizerOptions,
+    IOptions<PlcOptions> plcOptions,
     TraceabilityOptions trace,
     IConfiguration config,
     IHostEnvironment env,
@@ -42,6 +46,7 @@ public sealed class SystemStatus(
     {
         var now = time.GetUtcNow();
         var options = sizerOptions.Value;
+        var heartbeats = plc.Snapshot();
         var components = new List<ComponentHealth>
         {
             new("str", "STR", HealthState.Ok, "Corriendo.", run.StartedAt),
@@ -66,7 +71,8 @@ public sealed class SystemStatus(
                 sizerActivity,
                 run.StartedAt,
                 SizerCallbackAddress.IsLocalWhileSizerIsRemote(options.BaseUrl, options.CallbackUrl))));
-            components.Add(HealthRules.Plc(plcActivity));
+            components.Add(HealthRules.Plc(new PlcHealthInput(
+                plcActivity, heartbeats, now, TimeSpan.FromSeconds(plcOptions.Value.HeartbeatTimeoutSeconds))));
             components.Add(HealthRules.Erp(outbox, trace.ErpDestination));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -85,6 +91,7 @@ public sealed class SystemStatus(
             new RunInfo(run.StartedAt, run.Version, env.EnvironmentName),
             components,
             downtime,
-            StatusConfig.Build(options, trace, config, env));
+            StatusConfig.Build(options, plcOptions.Value, trace, config, env),
+            heartbeats);
     }
 }

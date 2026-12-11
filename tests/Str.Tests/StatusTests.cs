@@ -9,6 +9,7 @@ using Str.Api.Status;
 using Str.Application.Traceability;
 using Str.Infrastructure.Persistence;
 using Str.Infrastructure.Queries;
+using Str.Integrations.Plc;
 using Str.Integrations.Sizer;
 
 namespace Str.Tests;
@@ -314,13 +315,70 @@ public sealed class HealthRulesTests
         Assert.All(new[] { auth, unreachable, wrapped, other }, h => Assert.DoesNotContain("10.0.0.5", h.Message));
     }
 
+    private static readonly TimeSpan PlcTimeout = TimeSpan.FromSeconds(30);
+
+    private static ComponentHealth Plc(
+        DateTimeOffset? lastEvent = null, int retrying = 0, int abandoned = 0, params (string Station, int SecondsAgo)[] beats) =>
+        HealthRules.Plc(new PlcHealthInput(
+            new SourceActivity("plc", lastEvent, retrying + abandoned, retrying, abandoned),
+            beats.Select(b => new PlcHeartbeat(b.Station, Start.AddSeconds(-b.SecondsAgo))).ToList(),
+            Start,
+            PlcTimeout));
+
     [Fact]
-    public void The_plc_is_off_until_its_first_event_and_reports_failures()
+    public void Without_a_heartbeat_the_plc_is_off_until_its_first_event_and_reports_failures()
     {
-        Assert.Equal(HealthState.Off, HealthRules.Plc(new SourceActivity("plc", null, 0, 0, 0)).State);
-        Assert.Equal(HealthState.Ok, HealthRules.Plc(new SourceActivity("plc", Start, 0, 0, 0)).State);
-        Assert.Equal(HealthState.Warn, HealthRules.Plc(new SourceActivity("plc", Start, 1, 1, 0)).State);
-        Assert.Equal(HealthState.Bad, HealthRules.Plc(new SourceActivity("plc", Start, 2, 1, 1)).State);
+        Assert.Equal(HealthState.Off, Plc().State);
+        Assert.Equal(HealthState.Warn, Plc(Start, retrying: 1).State);
+        Assert.Equal(HealthState.Bad, Plc(Start, retrying: 1, abandoned: 1).State);
+
+        var events = Plc(Start);
+        Assert.Equal(HealthState.Ok, events.State);
+        // Sin latido no se puede afirmar que haya comunicación: el dashboard lo dice.
+        Assert.Contains("Todavía no llega ningún latido", events.Message);
+    }
+
+    [Fact]
+    public void A_recent_heartbeat_means_communication_even_without_events()
+    {
+        var h = Plc(beats: ("plc", 4));
+
+        Assert.Equal(HealthState.Ok, h.State);
+        Assert.Contains("Con comunicación: último latido hace 4 s.", h.Message);
+        Assert.Contains("Todavía no llega ningún evento", h.Message);
+        Assert.Equal(Start.AddSeconds(-4), h.LastActivityAt);
+    }
+
+    [Fact]
+    public void A_heartbeat_older_than_the_timeout_is_a_lost_connection_even_with_events()
+    {
+        var h = Plc(Start, beats: ("plc", 31));
+
+        Assert.Equal(HealthState.Bad, h.State);
+        Assert.Contains("No llega el latido del PLC (plc) desde hace 31 s", h.Message);
+        Assert.Contains("Plc:HeartbeatTimeoutSeconds", h.Message);
+        Assert.Equal(Start.AddSeconds(-31), h.LastActivityAt);
+        // Justo en el límite todavía cuenta como comunicación.
+        Assert.Equal(HealthState.Ok, Plc(beats: ("plc", 30)).State);
+    }
+
+    [Fact]
+    public void Only_the_silent_stations_are_named_and_the_lost_connection_goes_before_abandoned_events()
+    {
+        var one = Plc(beats: [("binfiller-3", 5), ("recepcion-1", 120)]);
+        Assert.Equal(HealthState.Bad, one.State);
+        Assert.Contains("No llega el latido de recepcion-1 desde hace 2 min", one.Message);
+        Assert.DoesNotContain("binfiller-3", one.Message);
+
+        var two = Plc(beats: [("binfiller-3", 40), ("recepcion-1", 120)]);
+        Assert.Contains("de binfiller-3 (hace 40 s), recepcion-1 (hace 2 min)", two.Message);
+
+        // Con la comunicación viva, los eventos abandonados siguen en rojo.
+        var abandoned = Plc(Start, abandoned: 2, beats: ("plc", 3));
+        Assert.Equal(HealthState.Bad, abandoned.State);
+        Assert.Contains("2 eventos del PLC se abandonaron", abandoned.Message);
+        var lostFirst = Plc(Start, abandoned: 2, beats: ("plc", 60));
+        Assert.Contains("No llega el latido", lostFirst.Message);
     }
 
     [Fact]
@@ -349,7 +407,8 @@ public sealed class StatusConfigTests
     }
 
     private static string Json(IConfiguration config, SizerOptions? sizer = null, TraceabilityOptions? trace = null) =>
-        JsonSerializer.Serialize(StatusConfig.Build(sizer ?? new SizerOptions(), trace ?? new TraceabilityOptions(), config, new Env()));
+        JsonSerializer.Serialize(StatusConfig.Build(
+            sizer ?? new SizerOptions(), new PlcOptions(), trace ?? new TraceabilityOptions(), config, new Env()));
 
     private static IConfiguration Config(params (string Key, string Value)[] values) =>
         new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build();
@@ -381,12 +440,14 @@ public sealed class StatusConfigTests
     public void Empty_bin_outlets_read_as_all_and_flags_read_as_yes_or_no()
     {
         var sections = StatusConfig.Build(
-            new SizerOptions { SubscribeOnStartup = true }, new TraceabilityOptions(), Config(), new Env());
+            new SizerOptions { SubscribeOnStartup = true }, new PlcOptions { HeartbeatTimeoutSeconds = 45 },
+            new TraceabilityOptions(), Config(), new Env());
         var items = sections.SelectMany(s => s.Items).ToDictionary(i => i.Key + "|" + i.Label, i => i.Value);
 
         Assert.Equal("todas", items["Traceability:BinOutletIds|Salidas que llenan bins"]);
         Assert.Equal("sí", items["Sizer:SubscribeOnStartup|Suscribirse al arrancar"]);
         Assert.Equal("no", items["Traceability:ActivateBatchesInSizer|Activar lotes en el Sizer"]);
+        Assert.Equal("45 s", items["Plc:HeartbeatTimeoutSeconds|Sin comunicación si no llega latido en"]);
     }
 }
 
