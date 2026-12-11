@@ -193,7 +193,8 @@ Está en [`docs/`](docs/README.md): arquitectura, flujo, glosario, decisiones y 
 2. Usuarios, roles y auditoría. Peso manual del bin de salida.
 3. Peso de entrada con su bin en revisión: el peso va a la lectura validada más antigua sin peso, no a la suya.
    Si ya se leyó otro bin válido, cae en ese; si no, se descarta. Los pesos que siguen pueden caer en el bin
-   equivocado o perderse. Se resuelve cuando el mecatrónico diga si el PLC espera la validación de STR.
+   equivocado o perderse. El mecatrónico respondió que el PLC detiene el bin hasta que STR valida; falta confirmar el
+   orden de lectura, validación y peso, y qué pasa con un bin en revisión (M5, M12).
 4. Evento abandonado cuando el Sizer falla o no responde: con `Traceability:ActivateBatchesInSizer` encendida, un
    evento que activa un lote se abandona tras 10 intentos (unos 3 min si el Sizer no contesta) y el peso de ese bin
    puede caer en otro. Los reintentos ya respetan los 5 s entre llamadas al Sizer (`SizerCallGate`, ADR 0014), pero

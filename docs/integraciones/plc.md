@@ -1,7 +1,9 @@
 # Integración con el PLC Rochin
 
-**Estado: provisional.** El protocolo real no está definido (preguntas M1 a M12 en
-[preguntas-abiertas.md](../preguntas-abiertas.md)). Para simular el flujo se usa HTTP con JSON.
+**Estado: provisional.** El mecatrónico confirmó el 11 de diciembre que el PLC le manda requests a una API REST de
+STR (Modbus TCP como segunda opción), cada uno con un id único; que detiene el bin hasta que STR valida, con 5 s para
+responder; y que en la salida solo manda el código del bin. Los campos de este contrato siguen siendo provisionales y
+quedan preguntas abiertas (M1 a M12 en [preguntas-abiertas.md](../preguntas-abiertas.md)).
 La propuesta de estados de la recepción para revisar con el mecatrónico está en [plc-estados.md](plc-estados.md).
 Cuando se defina el protocolo real, solo cambia el proyecto `Str.Integrations.Plc`.
 
@@ -30,7 +32,7 @@ Cuando se defina el protocolo real, solo cambia el proyecto `Str.Integrations.Pl
 | `lotCode` | `LotCodeRead` | Obligatorio. Código leído en recepción; si llega vacío, el bin queda en revisión. |
 | `weightKg` | los dos pesajes | Peso neto en kilogramos. Obligatorio en `InboundBinWeighed`. En `OutboundBinWeighed` es opcional: sin él, el bin se liga pero no se envía al ERP. |
 | `binCode` | `OutboundBinWeighed` | Obligatorio. Código único del bin de salida. |
-| `outletId` | `OutboundBinWeighed` | Obligatorio. Salida del Sizer que llenó el bin. **Supuesto por confirmar (M6).** |
+| `outletId` | `OutboundBinWeighed` | Obligatorio. Salida del Sizer que llenó el bin. **Ya no se sostiene:** el PLC solo mandará el código del bin (11 de diciembre); falta cómo saber la salida (M6). |
 | `occurredAt` | todos | Opcional. Si falta, se usa la hora de recepción. |
 
 Respuestas:
@@ -42,7 +44,8 @@ Respuestas:
 ## Idempotencia
 
 La clave del inbox es `station:eventId`. Reenviar el mismo evento no crea nada.
-Si el PLC real no puede dar un consecutivo (M3), la clave tendrá que armarse con código, estación
+El PLC manda un id único en cada request (11 de diciembre). Falta saber si se reinicia (M3): si se reiniciara, un
+evento nuevo con un id ya usado se tomaría por repetido. Si no pudiera dar un id estable, la clave tendrá que armarse con código, estación
 y una ventana de tiempo, que es más frágil.
 
 ## Qué hace STR con cada evento
