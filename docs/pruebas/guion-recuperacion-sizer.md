@@ -11,7 +11,7 @@ Qué se comprueba:
 | B | Al abrir el callback no se pierde ningún evento del hueco | El BLOCKER que corrigió el PR #16 |
 | C | Con el callback bien, STR no le pide al Sizer lo que ya llegó | El MAJOR del PR #16; cuida al Sizer |
 | D | Si `GetEvents` incluye sus extremos (T2) | Pregunta abierta desde el 3 de diciembre |
-| E | Un evento de lote traído por `GetEvents` trae `BatchGuid` (y `Stage`) | Supuesto del ADR 0014 |
+| E | Un evento de lote trae el mismo `BatchGuid` (y `Stage`) por el callback y por `GetEvents` | Supuesto del ADR 0014 |
 
 Tiempo: una hora, más o menos.
 
@@ -123,6 +123,8 @@ docker compose exec postgres psql -U str -d str_prueba -c "SELECT event_type, la
 
 ## D. T2: ¿`GetEvents` incluye sus extremos?
 
+Antes de detener STR, haz los pasos 1 y 2 de E: necesitan STR corriendo y el callback abierto.
+
 Con STR **detenido** (Ctrl+C), para no encimar llamadas al Sizer, que atiende una a la vez. Deja al menos 5 s entre
 una llamada y otra.
 
@@ -140,33 +142,34 @@ envuelto en un objeto, copia lo que responda tal cual.
 
 **Captura:** `$last`, `$from` y `t2-getevents.json`.
 
-## E. Un evento de lote por `GetEvents`
+## E. Un evento de lote por las dos vías
 
-1. En el simulador, cambia de lote para que salgan `BatchChangeStarted`, `BatchChange` y `BatchStageChanged`.
-2. Con STR detenido, y 5 s entre llamadas, pide cada uno por `GetEvents` alrededor de su último id:
+Se compara el mismo evento de lote tal como llega por el callback y tal como lo devuelve `GetEvents`. Las claves de
+los eventos de lote usan `BatchGuid` (y `Stage` en `BatchStageChanged`): si llegan igual por las dos vías, la clave
+coincide y no se procesa dos veces (ADR 0014).
+
+1. **Con STR corriendo y el callback abierto** (después de C, antes de D), cambia de lote en el simulador para que
+   salgan `BatchChangeStarted`, `BatchChange` y `BatchStageChanged`.
+2. En «Eventos del Sizer», abre el `BatchChange` y un `BatchStageChanged` y guarda su cuerpo tal como llegó, con su
+   `Id`. Esa es la versión del callback.
+3. Sigue con D (STR detenido). En la misma ventana, con 5 s entre llamadas, pide esos mismos eventos por `GetEvents`,
+   con los `Id` que anotaste:
 
    ```powershell
-   foreach ($e in "BatchChange", "BatchStageChanged") {
-     $last = Invoke-RestMethod "http://172.16.50.177:8001/SizerEventService/api/GetLastEventId?event=$e"
-     Start-Sleep -Seconds 6
-     Invoke-RestMethod "http://172.16.50.177:8001/SizerEventService/api/GetEvents?event=$e&from=$($last - 1)&to=$last" |
+   $ids = @{ "BatchChange" = 0; "BatchStageChanged" = 0 }   # pon aquí los Id del paso 2
+   foreach ($e in $ids.Keys) {
+     $id = $ids[$e]
+     Invoke-RestMethod "http://172.16.50.177:8001/SizerEventService/api/GetEvents?event=$e&from=$id&to=$id" |
        ConvertTo-Json -Depth 6 | Tee-Object -FilePath "e-$e.json"
      Start-Sleep -Seconds 6
    }
    ```
 
-**Esperado:** en `EventArgs`, `BatchGuid` con un GUID que no esté en ceros, y en `BatchStageChanged` también `Stage`.
-Con eso las claves de los eventos de lote coinciden por callback y por recuperación (ADR 0014).
+**Esperado:** en cada par, el mismo `BatchGuid` (y no en ceros) y, en `BatchStageChanged`, el mismo `Stage`. Puede
+cambiar `EventTime`, que por `GetEvents` viene sin fracción de segundo; por eso no está en la clave. Si la respuesta
+viene vacía porque `GetEvents` no incluye sus extremos, repite con `from=$($id - 1)&to=$($id + 1)` y anótalo en T2.
 
-3. Arranca STR otra vez y revisa que cada evento de lote quede una sola vez en el inbox:
-
-   ```powershell
-   docker compose exec postgres psql -U str -d str_prueba -c "SELECT event_type, source_sequence, count(*) FROM inbox_messages WHERE source = 'sizer' AND event_type LIKE 'Batch%' GROUP BY 1, 2 HAVING count(*) > 1;"
-   ```
-
-   Debe responder sin filas.
-
-**Captura:** `e-BatchChange.json`, `e-BatchStageChanged.json` y la consulta.
+**Captura:** el cuerpo de cada evento según el panel, `e-BatchChange.json` y `e-BatchStageChanged.json`.
 
 ## Al terminar
 
