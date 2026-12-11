@@ -192,8 +192,13 @@ viene vacía porque `GetEvents` no incluye sus extremos, repite con `from=$($id 
 
 ```powershell
 Remove-NetFirewallRule -DisplayName "STR prueba bloqueo" -ErrorAction SilentlyContinue
-Remove-Item Env:Sizer__ResubscribeMinutes, Env:ConnectionStrings__Str
+Remove-Item Env:Sizer__ResubscribeMinutes, Env:ConnectionStrings__Str, Env:Sizer__SubscribeOnStartup, `
+  Env:Sizer__CallbackUrl, Env:Sizer__BaseUrl -ErrorAction SilentlyContinue
 ```
+
+O, más simple, cierra esa ventana de PowerShell: las variables viven solo ahí. Si queda abierta con
+`Sizer__SubscribeOnStartup` en `true` y alguien vuelve a arrancar STR en ella, se suscribe al Sizer contra la base de
+desarrollo.
 
 La base `str_prueba` puede quedarse para revisar después, o borrarse con
 `docker compose exec postgres dropdb -U str str_prueba`.
