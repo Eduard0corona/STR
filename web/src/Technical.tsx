@@ -48,8 +48,9 @@ export default function Technical({ data, active, status, statusError }: Props) 
         ) : (
           <>
             <p className="hint">
-              Pesos de recepción que no quedaron en ningún bin. No se descartan: si su lectura llega después, se ligan solos
-              y dejan esta lista. Anota la hora y la estación para revisarlos con la línea.
+              Pesos de recepción que no quedaron en ningún bin. Solo los que esperan su lectura («Su lectura todavía no
+              llega») se ligan solos cuando llega y dejan esta lista. Los demás no se mueven: anota la hora y la estación y
+              revísalos con la línea.
             </p>
             <div className="table-wrap">
               <table>
