@@ -109,12 +109,12 @@ marcados en el código como `PROVISIONAL` o `PENDIENTE`. No tratarlos como defin
 
 | Tema | Supuesto |
 |---|---|
-| Protocolo del PLC | HTTP con JSON a `POST /integrations/plc/events` |
-| Consecutivo del PLC | Cada evento trae `eventId`; clave `station:eventId` |
+| Protocolo del PLC | API REST de STR a la que el PLC manda sus requests (confirmado el 11 de diciembre); los campos de `POST /integrations/plc/events` siguen provisionales |
+| Consecutivo del PLC | Cada request trae un id único (confirmado); clave `station:eventId`. Falta saber si se reinicia (M3) |
 | Validación de lote | Contra los lotes registrados en STR |
 | Código de lote en el Sizer | Campo `Name` del lote |
 | Bin de entrada | Una lectura = un bin; el peso va a la lectura más antigua sin peso |
-| Bin de salida | El PLC manda la salida; se liga con el pack más antiguo sin bin de esa salida |
+| Bin de salida | Se liga con el pack más antiguo sin bin de la salida que manda el PLC. **Ya no se sostiene:** el PLC solo mandará el código del bin (11 de diciembre); falta cómo saber la salida (M6) |
 | Cierre de lote | Al llegar `BatchChange` de un lote se cierran los demás activos |
 | Salidas que llenan bins | `Traceability:BinOutletIds` |
 | Operador | Sin usuarios ni roles todavía |
@@ -123,9 +123,11 @@ marcados en el código como `PROVISIONAL` o `PENDIENTE`. No tratarlos como defin
 
 No resolverlas por cuenta propia. Si una tarea depende de alguna, detente y pregunta.
 
-- **Mecatrónico (PLC):** protocolo real; si manda consecutivo por evento; qué hace si STR no responde;
-  si STR está en el ciclo de control (el PLC espera la validación); si manda la salida del Sizer con el código del bin;
-  si puede mandar un latido; si la línea sigue sin STR; los estados de la recepción (`docs/integraciones/plc-estados.md`).
+- **Mecatrónico (PLC):** marca y modelo; si el id único de cada request se reinicia; si reenvía solo lo que guarda en
+  CSV o hay que importarlo; qué espera en la respuesta de la validación, qué hace si STR no responde en 5 s y cómo se
+  entera de un bin liberado; cómo sabe STR la salida de un bin de salida, si el PLC solo manda su código (la más
+  importante); qué es «Route 200»; cada cuánto manda el latido; cómo se avisa el modo sin STR; los estados de la
+  recepción (`docs/integraciones/plc-estados.md`).
 - **Encargado:** validar contra el lote del Sizer o contra el ERP; si la pantalla de liberación es de STR o del panel de Rochin;
   si se permite el peso manual; si se permite repesar; si los bins se reutilizan con el mismo código;
   quién crea los lotes en el Sizer; en qué campo va el código del ERP; destino y formato del ERP (SAP, Oracle o ambos);
@@ -135,6 +137,10 @@ No resolverlas por cuenta propia. Si una tarea depende de alguna, detente y preg
 
 Respuestas ya recibidas: el peso llega neto desde automatización; los bins de salida traen código único desde vacíos;
 un lote inválido se rechaza a mano o se libera con validación visual y un botón; Pack Printing es de la etapa 2.
+Del mecatrónico (11 de diciembre): el PLC le manda requests a una API REST de STR (Modbus TCP como segunda opción),
+cada uno con un id único; si STR no responde, guarda en un CSV; detiene el bin hasta que STR valida y le da 5 s; en la
+salida solo manda el código del bin, y el `PackComplete` lo recibe STR del Sizer; manda un latido por la API; en una
+emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiertas.md`.
 
 ## Estado actual
 
@@ -173,8 +179,9 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
 - Defecto conocido, sin corregir: el peso de entrada no se liga a su propia lectura. Va a la lectura validada o
   liberada más antigua sin peso de la estación, y se salta las que están en revisión. Con el bin A en revisión:
   si ya se leyó un bin válido B, el peso de A cae en B, y el de B cae en A si ya se liberó o se descarta. Si no,
-  el peso de A se descarta, y si A se libera, el peso del siguiente bin cae en A. Depende de si el PLC espera la
-  validación de STR, pregunta abierta con el mecatrónico.
+  el peso de A se descarta, y si A se libera, el peso del siguiente bin cae en A. El mecatrónico respondió que el PLC
+  detiene el bin hasta que STR valida (11 de diciembre); falta confirmar el orden de lectura, validación y peso, y qué
+  pasa con un bin en revisión (M5, M12), antes de corregirlo.
 - Pendiente de diseño, sin corregir: con `Traceability:ActivateBatchesInSizer` encendida, si el Sizer falla o no
   responde al activar un lote, el evento se reintenta cada 2 s y se abandona tras `InboxProcessor.MaxAttempts` (10).
   Los reintentos ya respetan los 5 s entre llamadas al Sizer (`SizerCallGate`), pero siguen siendo llamadas en ciclo y

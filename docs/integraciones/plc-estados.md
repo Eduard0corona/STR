@@ -8,6 +8,15 @@ La idea es recorrer el diagrama con el mecatrónico y confirmar, en cada cambio,
 inicia, qué evento manda el PLC y si el bin espera detenido. Lo que conteste se copia textual en
 [preguntas-abiertas.md](../preguntas-abiertas.md), y el contrato de [plc.md](plc.md) se ajusta en el mismo cambio.
 
+## Lo que ya respondió el mecatrónico (11 de diciembre)
+
+- **Cambio 1:** el PLC detiene el bin hasta que STR valida.
+- **Cambio 2:** el PLC manda el código leído en un request a una API REST de STR, con un id único.
+- **Cambio 6:** STR tiene 5 s para responder.
+- **Sin respuesta todavía:** los demás cambios. Sobre todo, qué espera el PLC en la respuesta (válido, inválido, en
+  revisión), qué hace si STR no responde a tiempo, cómo suelta un bin en revisión y si el peso trae el identificador
+  de su lectura (M5, M12).
+
 ## Diagrama
 
 Cada cambio lleva un número para ubicarlo en la tabla.

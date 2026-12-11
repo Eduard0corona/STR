@@ -6,20 +6,20 @@ Las respuestas se copian textuales, con fecha y quién respondió. No resolver p
 
 ### Para el mecatrónico (PLC Rochin)
 
+Respondió el 11 de diciembre de 2026 (abajo, en «Respondidas»). M2, M7 y M8 quedaron cerradas; lo que sigue es lo que
+faltó en las demás.
+
 | # | Pregunta | Por qué importa |
 |---|---|---|
-| M1 | ¿Qué marca y modelo de PLC es, y con qué protocolo hablará con STR (OPC UA, Modbus TCP, MQTT, otro)? | Define el adaptador real. |
-| M2 | ¿El PLC empuja los eventos o STR lo consulta? | Define quién inicia la comunicación. |
-| M3 | ¿Puede mandar un id o consecutivo por cada evento? | Sin él, la clave de idempotencia es más frágil. |
-| M4 | ¿Qué hace el PLC si STR no responde: guarda y reenvía, o pierde el dato? | Define si puede haber huecos. |
-| M5 | ¿El PLC detiene el bin hasta que STR valida? ¿En cuánto tiempo debe responder STR? | Si es así, STR está en el ciclo de control. Si no, el peso puede llegar con el bin en revisión y caer en otro bin (defecto conocido, README «Pendientes»). |
-| M6 | En la salida, ¿manda la salida del Sizer junto con el código del bin? | Sin ese dato no se puede ligar el bin con su pack. **La más importante.** |
-| M7 | ¿El Pack complete lo recibe el PLC, STR o ambos? ¿El Sizer puede mandarlo por Modbus? | El diagrama original lo deja como duda. |
-| M8 | ¿Qué operación hay entre el Sizer y el PLC en los bin fillers ("bin listo", "bin lleno")? | En el diagrama original está vacía. |
-| M9 | ¿Puede darnos un PLC de pruebas o un mapa de registros? | Para sustituir el simulador. |
-| M10 | ¿El PLC puede mandar un latido cada cierto tiempo, aunque no pasen bins? ¿Cada cuánto? | Sin eventos, una línea parada y un PLC sin comunicación se ven igual (ADR 0016). |
-| M11 | Si STR cae, ¿el PLC puede seguir trabajando sin STR? ¿Avisa cuándo entra y cuándo sale de ese modo? | Para que el periodo sin trazabilidad quede registrado. Se complementa con E12. |
-| M12 | ¿Los estados de la recepción de [integraciones/plc-estados.md](integraciones/plc-estados.md) corresponden a lo que hace la línea? ¿Qué evento manda el PLC en cada cambio y quién lo inicia? | Junta M1, M4 y M5, y define qué manda el PLC cuando falla una lectura o un pesaje y si el peso puede traer el identificador de su lectura. |
+| M1 | ¿Qué marca y modelo es el PLC? El protocolo ya está: API REST, y Modbus TCP como segunda opción. | Define el adaptador si se usa Modbus. |
+| M3 | El id único de cada request: ¿es un consecutivo o un identificador como un GUID? ¿Es único por estación o en todo el PLC? ¿Se reinicia, por ejemplo al reiniciar el PLC? | La clave del inbox es `station:eventId`: si el id se reinicia, un evento nuevo se tomaría por repetido y se perdería. |
+| M4 | Lo que guarda en el CSV cuando STR no responde: ¿el PLC lo reenvía solo cuando STR vuelve, o alguien tiene que importar el archivo? ¿Con el mismo id único y en el mismo orden? | Si lo reenvía con el mismo id, el inbox descarta lo repetido. Si hay que importarlo, STR necesita una forma de cargarlo. |
+| M5 | El PLC detiene el bin y espera 5 s. ¿Qué espera en la respuesta: válido, inválido, en revisión? ¿Qué hace con el bin si STR no responde a tiempo? Con un bin en revisión, ¿cómo se entera de que el operador lo liberó o lo rechazó: vuelve a consultar a STR, cada cuánto? ¿El peso llega siempre después de la validación? | Hoy STR solo confirma que recibió el evento: la validación tiene que ir en la respuesta. Y el defecto conocido del peso depende del orden lectura, validación y peso. |
+| M6 | En la salida el PLC solo manda el código del bin. ¿Dice también la estación o el lector donde se leyó? Si cada bin filler tiene su lector, STR puede saber la salida por configuración. | Sin la salida, STR no sabe con qué pack ligar el bin: hoy lo liga con el pack más antiguo sin bin de esa salida. **La más importante.** |
+| M9 | Para probar: una PC con dos conexiones de red, una a la red de trazabilidad y otra a la del PLC. ¿Es para las pruebas o también para el servidor de STR en planta? ¿Qué es «Route 200»? ¿Nos pueden dar el mapa de registros o un PLC de pruebas? | Para probar contra el PLC real y saber cómo va conectado el servidor. |
+| M10 | El latido por API REST: ¿cada cuánto y qué datos trae? | Para distinguir una línea parada de un PLC sin comunicación (ADR 0016). |
+| M11 | En una emergencia la línea podría seguir sin STR: ¿quién lo decide y cómo se entera STR de cuándo entró y salió de ese modo? | Para que el periodo sin trazabilidad quede registrado. Se complementa con E12. |
+| M12 | ¿Los estados de la recepción de [integraciones/plc-estados.md](integraciones/plc-estados.md) corresponden a lo que hace la línea? ¿Qué evento manda el PLC en cada cambio y quién lo inicia? | Define qué manda el PLC cuando falla una lectura o un pesaje y si el peso puede traer el identificador de su lectura. |
 
 ### Para el encargado
 
@@ -101,6 +101,44 @@ Resumen propio de lo que se vio; detalle y payloads en
 - **T3.** Volver a suscribirse con el mismo `callbackUri` no duplicó las entregas. Solo se vio con `PackComplete`.
 - **T4.** `ChangeBatch` con solo `Name` y `AvoidLayoutChange = true` fue aceptado y respondió el id del lote nuevo.
   El `BatchChange` siguiente trajo ese mismo id.
+
+### 11 de diciembre de 2026 — Mecatrónico
+
+Junta del 11 de diciembre. Preguntas M1 a M11; M12 (los estados de la recepción) quedó sin responder.
+
+**M1. ¿Qué marca y modelo de PLC es, y con qué protocolo hablará con STR: OPC UA, Modbus TCP, MQTT u otro?**
+> API REST y como segunda opcion Modbus TCP.
+
+**M2. ¿El PLC manda los eventos por su cuenta, o STR tiene que consultarlo?**
+> PLC va consultar STR tiene que tener API para que PLC le mande los request.
+
+**M3. ¿Puede mandar un número consecutivo en cada evento?**
+> Id único en cada request
+
+**M4. Si STR no responde, ¿el PLC guarda los eventos y los reenvía, o se pierden?**
+> Si, en un archivo CSV
+
+**M5. ¿El PLC detiene el bin hasta que STR valida el lote? Si es así, ¿en cuánto tiempo tiene que responder STR?**
+> Si, 5 segundos.
+
+**M6. En la salida, ¿el PLC manda la salida del Sizer junto con el código del bin?**
+> Solo te mandaría el código del bin (PLC) y Toca a STR cachar Pack complete.
+
+**M7. El aviso de pack completo, ¿lo recibe el PLC, STR o ambos? ¿El Sizer se lo puede mandar al PLC por Modbus?**
+> Lo recibe STR.
+
+**M8. ¿Qué señales se intercambian el Sizer y el PLC en los bin fillers, como «bin listo» o «bin lleno»?**
+> no le compete a STR
+
+**M9. ¿Nos puede dar un PLC de pruebas o el mapa de registros?**
+> PC que tenga dos conexiones de red independientes. conexión trazabilidad y otra para PLC
+> Route 200
+
+**M10. ¿El PLC puede mandar un latido cada cierto tiempo, aunque no pasen bins?**
+> Si , por api rest
+
+**M11. Si STR cae, ¿el PLC puede seguir trabajando sin STR y avisar cuándo entra y sale de ese modo?**
+> En un caso de emergencia, se podría.
 
 ## Lo que la API del Sizer sí respondió
 
