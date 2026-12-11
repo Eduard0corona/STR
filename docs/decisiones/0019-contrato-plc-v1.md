@@ -27,6 +27,10 @@ Proponer al mecatrónico el contrato de [plc-contrato-v1.md](../integraciones/pl
   el operador lo libera o lo rechaza.
 - **El peso trae el `requestId` de su lectura** (`readRequestId`). Así cae en su bin aunque ese bin esté en revisión o
   haya otro esperando, y desaparece el defecto del peso.
+- **Un peso cuya lectura todavía no está queda pendiente de ligar.** Pasa si el CSV no se reenvía en orden, o si la
+  lectura respondió `503` y el peso no. El inbox procesa por orden de llegada, así que hoy ese peso se descartaría.
+  Con este contrato se guarda con su `readRequestId` y se aplica cuando llega la lectura; si nunca llega, queda
+  visible como peso sin lectura. Un segundo peso para la misma lectura sería un repesaje, pregunta abierta (E5).
 - **El bin de salida se liga por estación.** El PLC manda la estación (el lector del bin filler) y el código del bin; la
   salida del Sizer sale de la configuración, porque nada de la planta va fijo en el código.
 - **Un `requestId` repetido devuelve la misma respuesta.** La clave del inbox es `station:requestId`, como hoy
@@ -53,6 +57,8 @@ con un índice `UNIQUE (station, request_id)`: un bin por lectura, y la segunda 
 
 - Si el mensaje se procesó a tiempo, responde `200` con la decisión.
 - Si no, responde `202`: el mensaje ya está guardado y se va a procesar. El PLC deja el bin detenido y consulta el estado.
+- La consulta del estado sale del inbox y del bin: si el mensaje ya se procesó, la decisión del bin; si agotó sus
+  intentos (`InboxProcessor.MaxAttempts`, 10), `failed`, porque el `InboxProcessor` ya no lo toma; si no, `pending`.
 - Si el request repite un `requestId`, el inbox lo reconoce como duplicado y el endpoint responde la decisión ya
   guardada, o espera igual si todavía no se procesa.
 
@@ -81,6 +87,12 @@ endpoint espera el resultado.
   esa bandera (README); este contrato lo vuelve más urgente, pero no lo resuelve.
 - Lo que el PLC reenvía desde el CSV llega tarde. Una lectura reenviada describe un bin que ya pasó, y su decisión no
   detiene nada. Qué hacer con un bin que entró sin validar es pregunta del encargado (E12).
+- Una lectura abandonada tras sus 10 intentos no se reprocesa. El bin no existe en Operación, así que no se puede
+  liberar ni rechazar, y reenviar el mismo `requestId` solo repite `failed`. El PLC recibe `failed` en lugar de un
+  `pending` sin fin, y la salida es sacar el bin a mano o volver a leerlo, con otro `requestId`, cuando STR funcione.
+  Reprocesar desde el dashboard es el mismo pendiente de diseño de los eventos abandonados (README), que depende de
+  quién crea los lotes en el Sizer y de qué pasa con la línea si STR cae (E8, E12). Con
+  `Traceability:ActivateBatchesInSizer` encendida, basta con que el Sizer falle 10 veces al activar el lote del bin.
 - El bin de entrada lleva una columna nueva (`request_id`) con su índice único, y hace falta una migración. Los bins
   que ya existen se quedan sin ella.
 - El contrato provisional se queda mientras lo use el simulador. Cuando el nuevo esté listo, el simulador pasa a `v1`

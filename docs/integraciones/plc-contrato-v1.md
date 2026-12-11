@@ -104,11 +104,17 @@ Respuesta `200`:
 | `released` | El operador lo liberó: suelta el bin. |
 | `rejected` | El operador lo rechazó: el bin se saca a mano. |
 | `valid` | Era válido desde el principio. |
-| `pending` | STR lo guardó pero no ha decidido; pasa solo si respondió `202`. |
+| `pending` | STR lo guardó pero todavía no decide: la lectura espera en la cola o se está reintentando. Pasa solo si respondió `202`. Sigue esperando. |
+| `failed` | STR no pudo procesar la lectura tras sus reintentos y no la va a procesar. No suelta el bin. |
 
 `404` si STR no tiene esa lectura.
 
-**Por confirmar:** proponemos consultar cada 2 segundos mientras el bin está en revisión.
+Con `failed` la lectura no llegó a STR: el bin no aparece en la pantalla de Operación para liberarlo o rechazarlo.
+El operador lo saca a mano o, cuando STR vuelva a funcionar, lo hace leer otra vez. Esa segunda lectura lleva otro
+`requestId` y se procesa como nueva; reenviar el mismo `requestId` solo repite `failed`.
+
+**Por confirmar:** proponemos consultar cada 2 segundos mientras el bin está en revisión o en `pending`, y qué hace la
+línea con un bin en `failed`.
 
 ## 3. Peso de un bin de entrada
 
@@ -130,6 +136,10 @@ Respuesta `200`:
 | `netWeightKg` | sí | Neto: la tara la hace automatización. |
 
 Respuesta `200`: `{ "requestId": "W-000123", "accepted": true, "duplicate": false }`. No hay que esperar nada más.
+
+Si STR todavía no tiene la lectura (porque llegó después, o se quedó en el CSV y el peso no), acepta el peso igual y lo
+deja pendiente de ligar. Cuando llega la lectura, el peso queda en su bin. Si la lectura nunca llega o termina en
+`failed`, el peso no se pierde: aparece en el dashboard como peso sin lectura.
 
 **Por confirmar:** que el PLC pueda mandar el `requestId` de la lectura junto con el peso. Si no puede, STR usaría la
 regla de hoy (la lectura más antigua sin peso de la estación), que es la que da el defecto conocido del peso.
