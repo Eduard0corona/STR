@@ -19,18 +19,27 @@ Tiempo: una hora, más o menos.
 
 En la laptop, con STR actualizado a `main`:
 
-1. **Una base de prueba vacía,** para probar la instalación nueva sin tocar la base de desarrollo:
+1. **La IP de la laptop en la red del simulador.** La laptop la toma por DHCP y cambia: el 3 de diciembre era
+   172.16.50.182 y el 8, 172.16.50.130. Con una IP equivocada el callback no llega y el paso B parecería una falla de
+   STR. Búscala con `ipconfig`: es la «Dirección IPv4» del adaptador conectado a la red del Sizer (172.16.50.x).
+
+   ```powershell
+   ipconfig
+   $ip = "172.16.50.130"   # pon aquí la que dio ipconfig
+   ```
+
+2. **Una base de prueba vacía,** para probar la instalación nueva sin tocar la base de desarrollo:
 
    ```powershell
    docker compose exec postgres createdb -U str str_prueba
    ```
 
-2. **La configuración de la prueba,** en la misma ventana donde vas a arrancar STR:
+3. **La configuración de la prueba,** en la misma ventana donde vas a arrancar STR:
 
    ```powershell
    $env:ConnectionStrings__Str = "Host=localhost;Port=5432;Database=str_prueba;Username=str;Password=str_dev"
    $env:Sizer__BaseUrl = "http://172.16.50.177:8001/"
-   $env:Sizer__CallbackUrl = "http://172.16.50.130:5080/integrations/sizer/events"
+   $env:Sizer__CallbackUrl = "http://$($ip):5080/integrations/sizer/events"
    $env:Sizer__SubscribeOnStartup = "true"
    $env:Sizer__ResubscribeMinutes = "2"
    ```
@@ -38,9 +47,9 @@ En la laptop, con STR actualizado a `main`:
    `ResubscribeMinutes` en 2 es solo para no esperar 10 minutos en cada paso. **Solo con el simulador, nunca con el
    Sizer real.** La base `str_prueba` y estas variables viven solo en esa ventana; no cambian `appsettings.json`.
 
-3. **El simulador del Sizer** corriendo, con un lote y fruta, de modo que se completen packs.
+4. **El simulador del Sizer** corriendo, con un lote y fruta, de modo que se completen packs.
 
-4. Para seguir el log, arranca STR como siempre, guardándolo también en un archivo:
+5. Para seguir el log, arranca STR como siempre, guardándolo también en un archivo:
 
    ```powershell
    dotnet run --project src/Str.Api *>&1 | Tee-Object -FilePath prueba-str.log
@@ -70,7 +79,8 @@ docker compose exec postgres psql -U str -d str_prueba -c "SELECT event_type, la
    New-NetFirewallRule -DisplayName "STR prueba bloqueo" -Direction Inbound -Protocol TCP -LocalPort 5080 -Action Block
    ```
 
-2. Arranca STR (paso 0.4). En el log, para cada uno de los 4 eventos debe salir, en este orden: `GetLastEventId`,
+2. Arranca STR (paso 0.5). En «Configuración» de la vista Técnico, la dirección de STR vista desde el Sizer debe
+   tener la IP del paso 0.1. En el log, para cada uno de los 4 eventos debe salir, en este orden: `GetLastEventId`,
    `Subscribe` y otra vez `GetLastEventId`, con al menos 5 s entre llamadas.
 3. Revisa el cursor: las 4 filas, con `last_sequence` igual al último id que tenía el Sizer.
 4. En la vista Técnico, la tarjeta del Sizer en amarillo: «Suscrito, pero no ha llegado ningún evento por el
