@@ -31,6 +31,14 @@ Proponer al mecatrónico el contrato de [plc-contrato-v1.md](../integraciones/pl
   salida del Sizer sale de la configuración, porque nada de la planta va fijo en el código.
 - **Un `requestId` repetido devuelve la misma respuesta.** La clave del inbox es `station:requestId`, como hoy
   `station:eventId`. Lo que el PLC reenvía desde su CSV no crea nada nuevo.
+- **Un `requestId` repetido con otro contenido se rechaza.** Falta saber si el id del PLC se reinicia (M3). Si se
+  reiniciara, un bin nuevo llegaría con un id ya usado: el inbox lo tomaría por duplicado, se perdería la lectura y
+  STR contestaría la decisión del bin anterior, que pudo ser `valid`. Para que eso no pase, ante un duplicado STR
+  compara los campos del request con los del mensaje que ya guardó en el inbox, sin `resent`; los campos y no el
+  texto, que puede cambiar de orden o de espacios. Si coinciden, es un reenvío y responde lo mismo. Si no, responde
+  `409`, no procesa nada y lo deja visible en la vista Técnico. Por eso `occurredAt` pasa a ser obligatoria: es lo que
+  distingue un reenvío de un bin nuevo del mismo lote. El índice `UNIQUE (station, request_id)` se queda: si el id se
+  reinicia, la solución es que el PLC lo haga irrepetible (con la fecha o un número de arranque), no debilitar la clave.
 - **El modo sin STR es un evento.** El PLC avisa cuándo entra y cuándo sale (`POST /line-mode`), y el aviso pasa por el
   inbox como cualquier otro. Junto con `service_runs` (ADR 0016) queda el periodo sin trazabilidad.
 - **El latido no es un evento.** `POST /heartbeat` solo actualiza en memoria la hora del último latido por estación,
@@ -77,7 +85,8 @@ endpoint espera el resultado.
   que ya existen se quedan sin ella.
 - El contrato provisional se queda mientras lo use el simulador. Cuando el nuevo esté listo, el simulador pasa a `v1`
   y el provisional se quita.
-- **Por confirmar con el mecatrónico** (detalle en el contrato): si `valid` y `review` le bastan; qué hace si STR no
-  responde en 5 s; cada cuánto consulta un bin en revisión; si puede mandar `readRequestId` con el peso; cómo se sabe
-  de qué bin filler viene un bin de salida (M6); cada cuánto manda el latido; si reenvía el CSV solo y en orden, y si
-  marca lo reenviado; quién decide entrar al modo sin STR; y si su red está aislada o hace falta una clave.
+- **Por confirmar con el mecatrónico** (detalle en el contrato): si el `requestId` se reinicia y cuándo (M3); si
+  `valid` y `review` le bastan; qué hace si STR no responde en 5 s; cada cuánto consulta un bin en revisión; si puede
+  mandar `readRequestId` con el peso; cómo se sabe de qué bin filler viene un bin de salida (M6); cada cuánto manda el
+  latido; si reenvía el CSV solo y en orden, y si marca lo reenviado; quién decide entrar al modo sin STR; y si su red
+  está aislada o hace falta una clave.

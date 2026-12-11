@@ -13,10 +13,17 @@ falta acordar.
   una conexión a la red de trazabilidad y otra a la del PLC (M9); escucha en las dos.
 - **Cada request lleva un `requestId` único** (M3). Si el PLC manda dos veces el mismo `requestId` desde la misma
   estación, STR no lo procesa otra vez y responde lo mismo que la primera vez. Por eso un reenvío nunca duplica nada.
+- **Un `requestId` repetido tiene que traer el mismo contenido.** STR compara el request repetido con el que guardó,
+  sin contar `resent`. Si es igual, es un reenvío. Si cambia algo, por ejemplo `occurredAt` o el código, no es un
+  reenvío sino un id usado dos veces: STR responde `409`, no procesa nada y lo marca en la vista Técnico. Así un id
+  repetido nunca suelta un bin con la decisión de otro.
+  **Por confirmar (M3):** si el `requestId` se reinicia (por ejemplo tras un corte de energía) y cuándo. Si se
+  reinicia, cada bin nuevo con un id ya usado caería en el `409` y quedaría detenido. Para evitarlo, el id tendría
+  que llevar algo que no se repita, como la fecha o un número de arranque del PLC (`20261211-000123`).
 - **`station`** dice qué lector o equipo manda el request (por ejemplo `recepcion-1` o `binfiller-3`). La lista de
   estaciones se acuerda con el mecatrónico y se configura en STR.
-- **`occurredAt`** es la hora del evento en el PLC, en ISO 8601 con zona (`2026-12-11T08:15:30-07:00`). Si no viene,
-  STR usa la hora en que lo recibió.
+- **`occurredAt`** es la hora del evento en el PLC, en ISO 8601 con zona (`2026-12-11T08:15:30-07:00`). Es obligatoria
+  en todo request con `requestId`: con ella se distingue un reenvío de un id usado dos veces.
 - **Pesos** en kilogramos netos, como número (`381.2`).
 - Si STR no responde, el PLC guarda el request en su CSV y lo reenvía después con el mismo `requestId` (M4).
   **Por confirmar:** que el reenvío sea automático, en el mismo orden, y que lleve `"resent": true`.
@@ -28,6 +35,7 @@ falta acordar.
 | `200` | STR lo guardó y, si aplica, ya decidió. | Sigue. |
 | `202` | STR lo guardó, pero no alcanzó a decidir a tiempo. | Deja el bin detenido y consulta el estado ([2](#2-estado-de-una-lectura-en-revisión)). |
 | `400` | El request está mal formado: falta un campo o un valor no sirve. El cuerpo dice cuál. | No lo reenvía igual: es un error de programación. Si era una lectura, deja el bin detenido, como en revisión. |
+| `409` | El `requestId` ya se usó con otro contenido. STR no procesó nada. | Igual que con `400`. |
 | `503`, error de red o sin respuesta | STR no pudo guardarlo. | Lo guarda en el CSV y lo reenvía con el mismo `requestId`. |
 
 Toda respuesta de error trae `{ "error": "…" }` en español.
@@ -53,7 +61,7 @@ normalmente en menos de uno.
 | `requestId` | sí | Único por estación. |
 | `station` | sí | |
 | `lotCode` | sí | El código leído. Si el lector no pudo leer, va vacío (`""`) y el bin queda en revisión. |
-| `occurredAt` | no | |
+| `occurredAt` | sí | |
 | `resent` | no | `true` si viene del CSV: el bin ya no está detenido y la respuesta solo informa. |
 
 Respuesta `200`:
