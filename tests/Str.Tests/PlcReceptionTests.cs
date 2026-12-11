@@ -250,6 +250,27 @@ public sealed class PlcReceptionEndpointTests(PostgresFixture pg) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task A_weight_id_reused_with_another_reading_or_weight_is_refused()
+    {
+        // Si el PLC reiniciara su numeración (M3), un peso nuevo llegaría con el id de uno anterior: tomarlo por
+        // reenvío lo daría por entregado sin guardarlo.
+        await RegisterLot("L-1");
+        var client = await Start();
+        await Post(client, Reads, Read("R-2", "L-1"));
+        Assert.Equal(HttpStatusCode.OK, (await Post(client, Weights, Weight("W-2", "R-2", 380.5m))).StatusCode);
+
+        var otherReading = await Post(client, Weights, Weight("W-2", "R-7", 380.5m));
+        var otherWeight = await Post(client, Weights, Weight("W-2", "R-2", 400m));
+
+        Assert.Equal(HttpStatusCode.Conflict, otherReading.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, otherWeight.StatusCode);
+        Assert.Equal(2, _rejections.Snapshot().Count(r => r.Endpoint == PlcReception.WeightsEndpoint && r.StatusCode == 409));
+        await WaitUntil(async () => await Query(db => db.Inbox.AllAsync(m => m.ProcessedAt != null, Ct)));
+        Assert.Equal(380.5m, (await Query(db => db.InboundBins.SingleAsync(Ct))).NetWeightKg);
+        Assert.Empty(await Query(db => db.UnlinkedWeights.ToListAsync(Ct)));
+    }
+
+    [Fact]
     public async Task A_weight_that_arrives_before_its_reading_is_linked_when_the_reading_comes()
     {
         await RegisterLot("L-1");
