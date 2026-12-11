@@ -71,7 +71,7 @@ STR (M5) o si el peso puede traer el identificador de su lectura (M12).
 
 | Lo que dice la tarjeta | Qué pasa | Qué hacer |
 |---|---|---|
-| «N envíos a … están fallando y se reintentan. Último error: …» | El ERP no recibe. STR guarda los envíos y reintenta cada vez más espaciado, hasta cada 10 minutos. No se pierden ni se duplican. | Revisar que el ERP esté disponible. Si el error sigue, copiar el diagnóstico y avisar. |
+| «N envíos a … están fallando y se reintentan. Último error: …» | El ERP no recibe. STR guarda los envíos y reintenta cada vez más espaciado, hasta cada 10 minutos. No se pierden. Un envío puede llegar dos veces si la base falla justo después de mandarlo; cada uno lleva su clave de idempotencia para que el ERP descarte el repetido, y si el ERP lo hace está pendiente (E10, E11). | Revisar que el ERP esté disponible. Si el error sigue, copiar el diagnóstico y avisar. |
 | «N envíos en cola…» | Hay envíos esperando turno. | Nada, si baja solo. |
 
 Hoy el único destino es `log`: los envíos se escriben en el log del servidor; el adaptador real depende de E10.
