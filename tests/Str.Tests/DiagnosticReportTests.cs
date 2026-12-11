@@ -124,13 +124,16 @@ public sealed class DiagnosticReportTests(PostgresFixture pg) : IAsyncLifetime
             // Todavía no se intenta: está en cola, no fallando.
             db.Inbox.Add(Message("en-cola", 200, attempts: 0));
             await db.SaveChangesAsync(Ct);
+            // El Sizer reinició su numeración: el fallido más reciente trae un consecutivo bajo y va primero.
+            db.Inbox.Add(Message("falla-tras-reinicio", 1, attempts: 1));
+            await db.SaveChangesAsync(Ct);
         }
 
         await using var read = pg.CreateContext();
         var failed = await new StatusQueries(read).FailedAsync(DiagnosticReport.FailedLimit, Ct);
 
         Assert.Equal(
-            Enumerable.Range(2, DiagnosticReport.FailedLimit).Reverse().Select(i => (long?)i),
+            new long?[] { 1, 11, 10, 9, 8, 7, 6, 5, 4, 3 },
             failed.Select(m => m.Sequence));
     }
 
