@@ -79,20 +79,27 @@ docker compose exec postgres psql -U str -d str_prueba -c "SELECT event_type, la
    New-NetFirewallRule -DisplayName "STR prueba bloqueo" -Direction Inbound -Protocol TCP -LocalPort 5080 -Action Block
    ```
 
-2. Arranca STR (paso 0.5). En «Configuración» de la vista Técnico, la dirección de STR vista desde el Sizer debe
+2. **Pausa el simulador** para que no se completen packs mientras STR se suscribe. Si siguen saliendo, la primera
+   sincronización ya recupera algunos y el cursor avanza antes de que lo veas; STR funciona bien, pero no se puede
+   comparar con el punto de partida.
+3. Arranca STR (paso 0.5). En «Configuración» de la vista Técnico, la dirección de STR vista desde el Sizer debe
    tener la IP del paso 0.1. En el log, para cada uno de los 4 eventos debe salir, en este orden: `GetLastEventId`,
-   `Subscribe` y otra vez `GetLastEventId`, con al menos 5 s entre llamadas.
-3. Revisa el cursor: las 4 filas, con `last_sequence` igual al último id que tenía el Sizer.
-4. En la vista Técnico, la tarjeta del Sizer en amarillo: «Suscrito, pero no ha llegado ningún evento por el
+   `Subscribe` y otra vez `GetLastEventId`, con al menos 5 s entre llamadas. Con el simulador pausado no debe salir
+   `GetEvents` en esta primera sincronización; si sale, con «Recuperados …», es que se completó algún pack mientras
+   tanto, y también es correcto.
+4. Cuando terminen las 4 suscripciones (alrededor de un minuto), revisa el cursor: las 4 filas, con `last_sequence`
+   igual al último id que tenía el Sizer. **Anota el de `PackComplete`**: es el punto de partida.
+5. En la vista Técnico, la tarjeta del Sizer en amarillo: «Suscrito, pero no ha llegado ningún evento por el
    callback».
-5. Espera dos sincronizaciones (unos 4 minutos) con el simulador completando packs.
+6. Reanuda el simulador y espera dos sincronizaciones (unos 4 minutos) con packs completándose.
 
 **Esperado:**
 - En el log, `Recuperados N eventos PackComplete del Sizer` en las sincronizaciones después de la primera.
 - En «Eventos del Sizer» aparecen esos `PackComplete`.
 - La tarjeta dice que los eventos solo llegan por la recuperación.
 - La consulta de huecos: `count = max - min + 1`.
-- El primer `PackComplete` guardado es el siguiente al `last_sequence` inicial: no entró el historial.
+- El primer `PackComplete` guardado es el siguiente al punto de partida que anotaste en el paso 4: no entró el
+  historial.
 
 **Captura:** las líneas del arranque, la tarjeta, el resultado de las tres consultas.
 
