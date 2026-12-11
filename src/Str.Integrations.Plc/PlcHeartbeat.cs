@@ -86,6 +86,7 @@ public sealed class PlcHeartbeatRequest
     public DateTimeOffset? SentAt { get; set; }
 }
 
+/// <summary>Station va como llegó, también con Error: así el rechazo dice qué estación mandó el latido mal formado.</summary>
 public sealed record PlcHeartbeatParse(string? Station, string? Error);
 
 public static class PlcHeartbeatParser
@@ -103,7 +104,6 @@ public static class PlcHeartbeatParser
         }
 
         if (request is null) return new PlcHeartbeatParse(null, "Cuerpo vacío.");
-        var error = PlcIds.Check("station", request.Station);
-        return error is null ? new PlcHeartbeatParse(request.Station, null) : new PlcHeartbeatParse(null, error);
+        return new PlcHeartbeatParse(request.Station, PlcIds.Check("station", request.Station));
     }
 }

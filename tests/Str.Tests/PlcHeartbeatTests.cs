@@ -129,11 +129,19 @@ public sealed class PlcHeartbeatEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains(reason, await ErrorOf(response));
         Assert.Empty(_status.Snapshot());
-        // Queda a la vista en la vista Técnico, sin el salto de línea que traía.
+        // Queda a la vista en la vista Técnico, con la estación que trajo, sin caracteres de control.
         var rejection = Assert.Single(_rejections.Snapshot());
         Assert.Equal("POST /integrations/plc/v1/heartbeat", rejection.Endpoint);
         Assert.Contains(reason, rejection.Reason);
-        Assert.DoesNotContain('\n', rejection.Station ?? "");
+        Assert.DoesNotContain(rejection.Station ?? "", char.IsControl);
+    }
+
+    [Fact]
+    public async Task A_refused_station_is_shown_as_it_came_without_its_line_break()
+    {
+        await PostAsync("""{"station":"plc\n"}""");
+
+        Assert.Equal("plc?", Assert.Single(_rejections.Snapshot()).Station);
     }
 
     [Fact]
