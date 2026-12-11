@@ -78,6 +78,8 @@ public sealed class DiagnosticReportTests(PostgresFixture pg) : IAsyncLifetime
             var inbox = new EfInbox(db);
             await inbox.TryStartRecoveryCursorAsync("sizer", "PackComplete", 10, Ct);
             await inbox.TryAddAsync("sizer", "PackComplete:a:11", "PackComplete", "{}", 11, Ct);
+            // El Sizer reinició su numeración: el último recibido es el 3, aunque el 11 sea mayor.
+            await inbox.TryAddAsync("sizer", "PackComplete:b:3", "PackComplete", "{}", 3, Ct);
             db.Inbox.Add(new InboxMessage
             {
                 Source = "sizer", MessageKey = "BatchChange:12:b", EventType = "BatchChange", Payload = "{}",
@@ -100,7 +102,7 @@ public sealed class DiagnosticReportTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Contains("- Sizer: atención. 1 eventos del Sizer están reintentando.", text);
         Assert.Contains("Suscripciones: PackComplete aceptada", text);
         Assert.Contains("- PackComplete: cursor 10", text);
-        Assert.Contains("último recibido 11", text);
+        Assert.Contains("último recibido 3.", text);
         // El error queda en una línea y cortado: el texto tiene que caber en un mensaje.
         Assert.Contains("sizer BatchChange 12, recibido 2026-12-10 08:00:00 UTC, 3 intentos: línea 1 línea 2 x", text);
         Assert.Contains("…", text);
