@@ -363,6 +363,17 @@ public sealed class HealthRulesTests
     }
 
     [Fact]
+    public void A_silent_station_stays_red_however_long_ago_it_went_quiet()
+    {
+        // No caduca: un PLC sin comunicación toda la noche no puede amanecer en verde. Una estación que ya no existe
+        // se limpia al reiniciar STR (docs/operacion.md).
+        var h = Plc(Start.AddHours(-12), beats: [("plc", 3), ("prueba", 12 * 3600)]);
+
+        Assert.Equal(HealthState.Bad, h.State);
+        Assert.Contains("No llega el latido de prueba desde hace 12 h", h.Message);
+    }
+
+    [Fact]
     public void Only_the_silent_stations_are_named_and_the_lost_connection_goes_before_abandoned_events()
     {
         var one = Plc(beats: [("binfiller-3", 5), ("recepcion-1", 120)]);

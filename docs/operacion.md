@@ -64,9 +64,9 @@ STR (M5) o si el peso puede traer el identificador de su lectura (M12).
 
 | Lo que dice la tarjeta | Qué pasa | Qué hacer |
 |---|---|---|
-| «No llega el latido de … desde hace …», en rojo | Esa estación del PLC mandaba latido y dejó de llegar por más de `Plc:HeartbeatTimeoutSeconds`: STR no tiene comunicación con ella. Lo que mande mientras tanto debería quedar en el CSV del PLC (M4). | Revisar la red entre el PLC y STR (cable, switch, la PC con dos redes) y que el PLC siga corriendo. Al volver el latido, la tarjeta se pone verde sola. |
-| «Todavía no llega ningún evento ni latido del PLC», en gris | No ha llegado nada desde que arrancó STR. | Si la línea trabaja, revisar la comunicación con el PLC. |
-| «Recibiendo eventos. Todavía no llega ningún latido…» | El PLC manda eventos pero no latido. Así no se distingue una línea parada de un PLC sin comunicación. | Si el PLC ya debería mandar latido, revisar con el mecatrónico la dirección y la estación que usa. |
+| «No llega el latido de … desde hace …», en rojo | Esa estación del PLC mandaba latido y dejó de llegar por más de `Plc:HeartbeatTimeoutSeconds`: STR no tiene comunicación con ella. Lo que mande mientras tanto debería quedar en el CSV del PLC (M4). | Revisar la red entre el PLC y STR (cable, switch, la PC con dos redes) y que el PLC siga corriendo. Al volver el latido de esa estación, la tarjeta se pone verde sola. Si la estación ya no existe (un latido de prueba, un nombre que cambió), sigue en rojo hasta reiniciar STR (`sudo systemctl restart str-api`): el rojo no caduca, para que un PLC sin comunicación toda la noche no amanezca en verde. |
+| «Todavía no llega ningún evento ni latido del PLC», en gris | Nunca ha llegado un evento del PLC, y ningún latido desde que arrancó STR. | Si la línea trabaja, revisar la comunicación con el PLC. |
+| «Recibiendo eventos. Todavía no llega ningún latido…» | Ya llegó algún evento del PLC (la hora del último está abajo), pero ningún latido desde que arrancó STR. Así no se distingue una línea parada de un PLC sin comunicación. Justo después de reiniciar STR se ve así hasta el primer latido. | Si el PLC ya debería mandar latido, revisar con el mecatrónico la dirección y la estación que usa. |
 | «N eventos del PLC están reintentando» o «…se abandonaron…» | Como en el Sizer. | Igual que en el Sizer. |
 
 ## El ERP

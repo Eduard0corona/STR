@@ -66,8 +66,9 @@ public sealed record PlcHeartbeatParse(string? Station, string? Error);
 public static partial class PlcHeartbeatParser
 {
     // El nombre de la estación sale en la vista Técnico, en el diagnóstico y en el log: solo letras, números y . _ -,
-    // como «plc», «recepcion-1» o «binfiller-3».
-    [GeneratedRegex("^[A-Za-z0-9._-]{1,64}$")]
+    // como «plc», «recepcion-1» o «binfiller-3». Termina en \z y no en $: en .NET, $ también acepta un salto de línea
+    // al final, y «plc\n» pasaría como otra estación.
+    [GeneratedRegex(@"^[A-Za-z0-9._-]{1,64}\z")]
     private static partial Regex StationPattern();
 
     public static PlcHeartbeatParse Parse(string body)

@@ -213,7 +213,8 @@ hay 32 estaciones con latido y llega otra: el tope evita que la red llene la mem
 Si una estación que ya mandó latido deja de mandarlo por más de `Plc:HeartbeatTimeoutSeconds` (30 s por omisión), la
 vista Técnico pone al PLC en rojo y dice cuál. Mientras no llegue el primer latido, STR se comporta como antes: solo
 sabe cuándo llegó el último evento. El último latido de cada estación vive en memoria: al reiniciar STR se vacía, y
-cada estación vuelve a aparecer con su siguiente latido.
+cada estación vuelve a aparecer con su siguiente latido. Una estación que deja de mandarlo sigue en rojo hasta que
+vuelve o hasta reiniciar STR, así que los latidos de prueba deben usar el nombre de una estación real.
 
 **Por confirmar:** proponemos un latido cada 10 segundos, y que lo mande cada estación que hable con STR o solo una
 (`plc`).

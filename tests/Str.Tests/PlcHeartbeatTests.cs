@@ -138,6 +138,9 @@ public sealed class PlcHeartbeatEndpointTests : IAsyncLifetime
     [InlineData("""{"station":"recepción 1"}""", "station lleva de 1 a 64 caracteres")]
     [InlineData("""{"station":"<b>plc</b>"}""", "station lleva de 1 a 64 caracteres")]
     [InlineData("""{"station":"plc","sentAt":"ayer"}""", "JSON inválido")]
+    // En .NET, «$» también acepta un salto de línea al final: «plc\n» sería otra estación y rompería el diagnóstico.
+    [InlineData("""{"station":"plc\n"}""", "station lleva de 1 a 64 caracteres")]
+    [InlineData("""{"station":"plc\r\n"}""", "station lleva de 1 a 64 caracteres")]
     public async Task A_malformed_heartbeat_is_refused_with_the_reason_and_records_nothing(string body, string reason)
     {
         var response = await PostAsync(body);
@@ -145,6 +148,20 @@ public sealed class PlcHeartbeatEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains(reason, await ErrorOf(response));
         Assert.Empty(_status.Snapshot());
+    }
+
+    [Fact]
+    public async Task A_station_name_can_have_up_to_64_characters()
+    {
+        var longest = new string('a', 64);
+
+        var accepted = await PostAsync($$"""{"station":"{{longest}}"}""");
+        var tooLong = await PostAsync($$"""{"station":"{{longest}}b"}""");
+
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+        Assert.Contains("station lleva de 1 a 64 caracteres", await ErrorOf(tooLong));
+        Assert.Equal(longest, Assert.Single(_status.Snapshot()).Station);
     }
 
     [Fact]
