@@ -184,7 +184,7 @@ public sealed class PlcReception(
     {
         try
         {
-            var value = JsonSerializer.Deserialize<T>(body, PlcJson.Options);
+            var value = JsonSerializer.Deserialize<T>(body, PlcJson.V1Options);
             return value is null ? (null, "Cuerpo vacío.") : (value, null);
         }
         catch (JsonException ex)

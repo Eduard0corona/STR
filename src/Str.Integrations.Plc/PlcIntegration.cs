@@ -40,6 +40,12 @@ public sealed record PlcIngestResult(bool Accepted, bool Duplicate, string? Erro
 public static class PlcJson
 {
     public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
+
+    /// <summary>Las del contrato v1: además, toda hora tiene que traer su zona (<see cref="PlcZonedTimeConverter"/>).</summary>
+    public static readonly JsonSerializerOptions V1Options = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new PlcZonedTimeConverter() },
+    };
 }
 
 public sealed class PlcEventIngestor(IInbox inbox)
@@ -90,14 +96,14 @@ public sealed class PlcInboxHandler(TraceabilityService traceability) : IInboxHa
         // Contrato v1: el endpoint ya validó cada campo antes de guardarlo en el inbox.
         if (item.EventType == PlcV1EventTypes.ReceptionRead)
         {
-            var read = JsonSerializer.Deserialize<PlcReadRequest>(item.Payload, PlcJson.Options)
+            var read = JsonSerializer.Deserialize<PlcReadRequest>(item.Payload, PlcJson.V1Options)
                 ?? throw new InvalidOperationException("Lectura de PLC vacía.");
             return traceability.OnLotCodeReadAsync(
                 read.Station!, read.LotCode!, read.OccurredAt!.Value.ToUniversalTime(), read.RequestId, ct);
         }
         if (item.EventType == PlcV1EventTypes.ReceptionWeight)
         {
-            var weight = JsonSerializer.Deserialize<PlcWeightRequest>(item.Payload, PlcJson.Options)
+            var weight = JsonSerializer.Deserialize<PlcWeightRequest>(item.Payload, PlcJson.V1Options)
                 ?? throw new InvalidOperationException("Peso de PLC vacío.");
             return traceability.OnInboundWeightForReadAsync(
                 weight.Station!, weight.ReadRequestId!, weight.NetWeightKg!.Value,

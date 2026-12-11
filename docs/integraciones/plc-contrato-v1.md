@@ -27,7 +27,8 @@ solo cambia el proyecto `Str.Integrations.Plc`.
 - **`station`** dice qué lector o equipo manda el request (por ejemplo `recepcion-1` o `binfiller-3`). La lista de
   estaciones se acuerda con el mecatrónico y se configura en STR.
 - **`occurredAt`** es la hora del evento en el PLC, en ISO 8601 con zona (`2026-12-11T08:15:30-07:00`). Es obligatoria
-  en todo request con `requestId`: con ella se distingue un reenvío de un id usado dos veces.
+  en todo request con `requestId`: con ella se distingue un reenvío de un id usado dos veces. Sin zona, STR responde
+  `400`: la tomaría como hora del servidor y la lectura quedaría corrida.
 - **Pesos** en kilogramos netos, como número (`381.2`).
 - Si STR no responde, el PLC guarda el request en su CSV y lo reenvía después con el mismo `requestId` (M4).
   **Por confirmar:** que el reenvío sea automático, en el mismo orden, y que lleve `"resent": true`.
