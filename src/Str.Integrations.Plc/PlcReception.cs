@@ -85,7 +85,8 @@ public sealed class PlcReception(
         while (true)
         {
             var entry = await inbox.FindAsync(PlcEventIngestor.Source, key, ct);
-            if (entry?.State == InboxState.Processed && await FindBinAsync(station, requestId, ct) is { } bin)
+            var bin = entry?.State == InboxState.Processed ? await FindBinAsync(station, requestId, ct) : null;
+            if (bin is not null)
                 return new PlcReply(200, new
                 {
                     requestId,
@@ -94,7 +95,17 @@ public sealed class PlcReception(
                     lotCode = bin.LotCode,
                     reason = bin.Status == InboundBinStatus.Validated ? null : bin.ReviewReason,
                 });
-            if (entry is null || entry.State == InboxState.Abandoned || time.GetUtcNow() >= deadline) break;
+            // Agotó sus intentos (o se procesó sin dejar bin): STR ya no la va a decidir. Un reenvío desde el CSV no
+            // puede recibir «pending», o el PLC dejaría el bin detenido esperando algo que no va a llegar.
+            if (entry?.State is InboxState.Abandoned or InboxState.Processed)
+                return new PlcReply(200, new
+                {
+                    requestId,
+                    decision = "failed",
+                    lotCode = request.LotCode,
+                    reason = "STR no pudo procesar la lectura tras sus reintentos.",
+                });
+            if (entry is null || time.GetUtcNow() >= deadline) break;
             await Task.Delay(PollInterval, time, ct);
         }
         return new PlcReply(202, new { requestId, status = "pending" });

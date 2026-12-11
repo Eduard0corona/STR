@@ -86,6 +86,7 @@ Respuesta `200`:
 |---|---|
 | `valid` | Suelta el bin. |
 | `review` | Deja el bin detenido: el operador lo libera con validación visual o lo rechaza y lo saca a mano. El PLC consulta el estado (2) hasta que cambie. |
+| `failed` | Solo en un reenvío de una lectura que STR ya no pudo procesar tras sus reintentos: no suelta el bin y lo trata como en la sección 2. |
 
 Motivos de `review` hoy: «Código vacío», «Lote no registrado», «Lote ya cerrado».
 

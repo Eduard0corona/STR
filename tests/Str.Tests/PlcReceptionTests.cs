@@ -210,6 +210,11 @@ public sealed class PlcReceptionEndpointTests(PostgresFixture pg) : IAsyncLifeti
             await db.Database.ExecuteSqlInterpolatedAsync(
                 $"UPDATE inbox_messages SET attempts = {InboxProcessor.MaxAttempts}", Ct);
         Assert.Equal("failed", await Text(await Status(client, "R-1"), "status"));
+
+        // Reenviada desde el CSV: repite failed y no un pending que dejaría el bin esperando.
+        var resent = await Post(client, Reads, Read("R-1", "L-1", resent: true));
+        Assert.Equal(HttpStatusCode.OK, resent.StatusCode);
+        Assert.Equal("failed", await Text(resent, "decision"));
     }
 
     [Fact]
