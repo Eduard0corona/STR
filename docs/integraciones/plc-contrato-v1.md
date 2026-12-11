@@ -34,11 +34,13 @@ falta acordar.
 |---|---|---|
 | `200` | STR lo guardó y, si aplica, ya decidió. | Sigue. |
 | `202` | STR lo guardó, pero no alcanzó a decidir a tiempo. | Deja el bin detenido y consulta el estado ([2](#2-estado-de-una-lectura-en-revisión)). |
-| `400` | El request está mal formado: falta un campo o un valor no sirve. El cuerpo dice cuál. | No lo reenvía igual: es un error de programación. Si era una lectura, deja el bin detenido, como en revisión. |
-| `409` | El `requestId` ya se usó con otro contenido. STR no procesó nada. | Igual que con `400`. |
+| `400` | El request está mal formado: falta un campo o un valor no sirve. El cuerpo dice cuál. STR no guardó nada. | No lo reenvía igual: es un error de programación. Si era una lectura, no suelta el bin y lo trata como `failed` (sección 2). |
+| `409` | El `requestId` ya se usó con otro contenido. STR no procesó nada. | Igual que con `400`, y no consulta el estado: ese `requestId` es de otra lectura, y la consulta daría el estado de aquella. |
 | `503`, error de red o sin respuesta | STR no pudo guardarlo. | Lo guarda en el CSV y lo reenvía con el mismo `requestId`. |
 
-Toda respuesta de error trae `{ "error": "…" }` en español.
+Toda respuesta de error trae `{ "error": "…" }` en español. STR deja en su log y en la vista Técnico cada request
+rechazado con `400` o `409`, con su estación, su `requestId` y el motivo, para que un peso o una lectura rechazados no
+se pierdan sin rastro.
 
 ## 1. Lectura de lote en recepción
 
@@ -107,7 +109,7 @@ Respuesta `200`:
 | `pending` | STR lo guardó pero todavía no decide: la lectura espera en la cola o se está reintentando. Pasa solo si respondió `202`. Sigue esperando. |
 | `failed` | STR no pudo procesar la lectura tras sus reintentos y no la va a procesar. No suelta el bin. |
 
-`404` si STR no tiene esa lectura.
+`404` si STR no tiene esa lectura, por ejemplo porque recibió `400`. El PLC la trata como `failed`.
 
 Con `failed` la lectura no llegó a STR: el bin no aparece en la pantalla de Operación para liberarlo o rechazarlo.
 El operador lo saca a mano o, cuando STR vuelva a funcionar, lo hace leer otra vez. Esa segunda lectura lleva otro
