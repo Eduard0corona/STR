@@ -52,9 +52,14 @@ builder.Services.Configure<HostOptions>(o =>
 });
 builder.Services.AddHostedService<SizerSubscriptionWorker>();
 
-// PLC (contrato provisional por HTTP)
+// PLC (contrato provisional por HTTP, y el latido del contrato v1)
 builder.Services.AddScoped<IInboxHandler, PlcInboxHandler>();
 builder.Services.AddScoped<PlcEventIngestor>();
+var plcSection = builder.Configuration.GetSection(PlcOptions.SectionName);
+if ((plcSection.Get<PlcOptions>() ?? new PlcOptions()).HeartbeatTimeoutSeconds < 1)
+    throw new InvalidOperationException("Plc:HeartbeatTimeoutSeconds tiene que ser de al menos 1 segundo");
+builder.Services.Configure<PlcOptions>(plcSection);
+builder.Services.AddSingleton(sp => new PlcConnectionStatus(sp.GetRequiredService<TimeProvider>()));
 
 var app = builder.Build();
 

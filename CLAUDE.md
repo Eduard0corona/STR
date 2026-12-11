@@ -145,7 +145,7 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (213 pruebas). Usa Testcontainers y necesita Docker.
+- `dotnet test Str.slnx` pasa completo (233 pruebas). Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
 - El dashboard consulta la trazabilidad por bin de salida o por lote (ADR 0013). Es por lote, no por bin de entrada:
@@ -159,6 +159,10 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
   que `SizerCallGate`, el worker de suscripción y el endpoint del callback registran en `SizerConnectionStatus`. Si el
   callback funciona se sabe por el callback, no por el inbox, que también recibe lo que trae la recuperación. Las corridas quedan en
   `service_runs`, y la trazabilidad de un lote avisa si STR no corrió mientras estaba en la línea.
+- Del contrato v1 del PLC (ADR 0019) solo está construido el latido, `POST /integrations/plc/v1/heartbeat`. Guarda en
+  memoria el último de cada estación (`PlcConnectionStatus`, como `SizerConnectionStatus`) y no pasa por el inbox: no
+  cambia la trazabilidad. Si una estación deja de mandarlo por más de `Plc:HeartbeatTimeoutSeconds` (30 s), la vista
+  Técnico pone al PLC en rojo. Hasta el primer latido, del PLC solo se sabe cuándo llegó su último evento.
 - La recuperación de eventos del Sizer lleva su propio cursor por tipo de evento (`inbox_recovery_cursors`, ADR 0017):
   hasta dónde no hay huecos. Empieza antes de la primera suscripción en el último id del Sizer, sin traer el
   historial, y avanza con lo que trae `GetEvents` y con lo que el callback entregó seguido. Con el callback bloqueado

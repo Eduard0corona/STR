@@ -1,8 +1,9 @@
 # Contrato STR–PLC, versión 1 (propuesta)
 
 **Estado: propuesta para validar con el mecatrónico.** Sale de sus respuestas del 11 de diciembre de 2026
-([preguntas-abiertas.md](../preguntas-abiertas.md)) y del [ADR 0019](../decisiones/0019-contrato-plc-v1.md). Todavía no
-está implementada: hoy STR recibe el contrato provisional de [plc.md](plc.md). Lo marcado **Por confirmar** es lo que
+([preguntas-abiertas.md](../preguntas-abiertas.md)) y del [ADR 0019](../decisiones/0019-contrato-plc-v1.md). De esta
+versión, STR ya recibe el latido (6); lo demás todavía no está implementado, y STR recibe el contrato provisional de
+[plc.md](plc.md). Lo marcado **Por confirmar** es lo que
 falta acordar.
 
 ## Cómo se habla
@@ -190,7 +191,7 @@ y cuándo sale. Si STR está caído, el aviso va al CSV y llega con el reenvío.
 
 ## 6. Latido
 
-Para distinguir una línea parada de un PLC sin comunicación (M10).
+**Ya está en STR.** Para distinguir una línea parada de un PLC sin comunicación (M10).
 
 `POST /integrations/plc/v1/heartbeat`
 
@@ -201,8 +202,22 @@ Para distinguir una línea parada de un PLC sin comunicación (M10).
 Respuesta `200`: `{ "serverTime": "2026-12-11T17:00:10Z" }`. No lleva `requestId` y no se reenvía desde el CSV: solo
 dice que la comunicación está viva.
 
-**Por confirmar:** proponemos un latido cada 10 segundos. Si STR no recibe ninguno en 30 segundos, la vista Técnico
-muestra al PLC sin comunicación.
+| Campo | Obligatorio | Notas |
+|---|---|---|
+| `station` | sí | De 1 a 64 caracteres: letras sin acentos, números, punto, guion o guion bajo (`plc`, `recepcion-1`). Cada estación que mande latido se vigila por separado. |
+| `sentAt` | no | La hora del PLC. STR valida el formato, pero cuenta el latido desde que le llega. |
+
+Responde `400` con `{ "error": "…" }` si falta `station` o no cumple el formato, si el JSON no es válido, o si ya
+hay 32 estaciones con latido y llega otra: el tope evita que la red llene la memoria de STR, y se reinicia con STR.
+
+Si una estación que ya mandó latido deja de mandarlo por más de `Plc:HeartbeatTimeoutSeconds` (30 s por omisión), la
+vista Técnico pone al PLC en rojo y dice cuál. Mientras no llegue el primer latido, STR se comporta como antes: solo
+sabe cuándo llegó el último evento. El último latido de cada estación vive en memoria: al reiniciar STR se vacía, y
+cada estación vuelve a aparecer con su siguiente latido. Una estación que deja de mandarlo sigue en rojo hasta que
+vuelve o hasta reiniciar STR, así que los latidos de prueba deben usar el nombre de una estación real.
+
+**Por confirmar:** proponemos un latido cada 10 segundos, y que lo mande cada estación que hable con STR o solo una
+(`plc`).
 
 ## Fuera de esta versión
 

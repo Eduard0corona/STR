@@ -47,7 +47,9 @@ public sealed class SizerCallbackEndpointTests(PostgresFixture pg) : IAsyncLifet
             .AddScoped<IInbox>(sp => new EfInbox(sp.GetRequiredService<StrDbContext>()))
             .AddScoped<SizerEventIngestor>()
             .AddScoped<PlcEventIngestor>()
-            .AddSingleton(_status);
+            .AddSingleton(_status)
+            .AddSingleton(new PlcConnectionStatus(_time))
+            .AddSingleton<TimeProvider>(_time);
         _app = builder.Build();
         Endpoints.MapIntegrations(_app);
         await _app.StartAsync();

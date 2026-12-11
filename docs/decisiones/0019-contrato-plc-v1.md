@@ -1,6 +1,7 @@
 # 0019. Contrato STR–PLC, versión 1
 
-**Estado:** propuesta (11 de diciembre de 2026). Falta que el mecatrónico la valide; no está implementada.
+**Estado:** propuesta (11 de diciembre de 2026). Falta que el mecatrónico la valide. Solo el latido está implementado
+(11 de diciembre): el mecatrónico ya confirmó que lo manda por la API (M10), y no depende de lo demás.
 
 ## Contexto
 El 11 de diciembre el mecatrónico respondió casi todas las preguntas del PLC ([preguntas-abiertas.md](../preguntas-abiertas.md)):
@@ -47,7 +48,8 @@ Proponer al mecatrónico el contrato de [plc-contrato-v1.md](../integraciones/pl
   inbox como cualquier otro. Junto con `service_runs` (ADR 0016) queda el periodo sin trazabilidad.
 - **El latido no es un evento.** `POST /heartbeat` solo actualiza en memoria la hora del último latido por estación,
   como el callback del Sizer actualiza `SizerConnectionStatus`. No cambia la trazabilidad y repetirlo no duplica nada,
-  así que no pasa por el inbox ni se guarda en la base.
+  así que no pasa por el inbox ni se guarda en la base. La vista Técnico y el diagnóstico (ADR 0018) muestran el último
+  latido de cada estación, y el PLC sale en rojo si una deja de mandarlo por más de `Plc:HeartbeatTimeoutSeconds`.
 
 ### Cómo responde STR en menos de 5 segundos
 El endpoint de la lectura guarda el mensaje en el inbox, como hoy, y despierta al `InboxProcessor` en vez de esperar su

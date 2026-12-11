@@ -12,6 +12,7 @@ using Str.Infrastructure.Messaging;
 using Str.Infrastructure.Monitoring;
 using Str.Infrastructure.Persistence;
 using Str.Infrastructure.Queries;
+using Str.Integrations.Plc;
 using Str.Integrations.Sizer;
 
 namespace Str.Tests;
@@ -41,7 +42,7 @@ public sealed class DiagnosticReportTests(PostgresFixture pg) : IAsyncLifetime
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
-    private async Task<string> Report(StrDbContext db, SizerConnectionStatus sizer)
+    private async Task<string> Report(StrDbContext db, SizerConnectionStatus sizer, PlcConnectionStatus? plc = null)
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -59,9 +60,11 @@ public sealed class DiagnosticReportTests(PostgresFixture pg) : IAsyncLifetime
         var status = new SystemStatus(
             queries,
             sizer,
+            plc ?? new PlcConnectionStatus(_time),
             new ServiceRunRecorder(
                 services.GetRequiredService<IServiceScopeFactory>(), _time, NullLogger<ServiceRunRecorder>.Instance),
             options,
+            Options.Create(new PlcOptions()),
             new TraceabilityOptions(),
             config,
             new Env(),
@@ -92,15 +95,19 @@ public sealed class DiagnosticReportTests(PostgresFixture pg) : IAsyncLifetime
         sizer.CallSucceeded("Subscribe");
         sizer.Subscribed("PackComplete", accepted: true);
         sizer.CallbackReceived();
+        var plc = new PlcConnectionStatus(_time);
+        plc.HeartbeatReceived("recepcion-1");
 
         await using var read = pg.CreateContext();
-        var text = await Report(read, sizer);
+        var text = await Report(read, sizer, plc);
 
         Assert.Contains("Diagnóstico de STR", text);
         Assert.Contains("- Base de datos: bien.", text);
         // El evento que sigue reintentando pone al Sizer en atención.
         Assert.Contains("- Sizer: atención. 1 eventos del Sizer están reintentando.", text);
         Assert.Contains("Suscripciones: PackComplete aceptada", text);
+        Assert.Contains("- PLC: bien. Con comunicación: último latido hace 0 s.", text);
+        Assert.Contains("- recepcion-1: 2026-12-10 08:00:00 UTC.", text);
         Assert.Contains("- PackComplete: cursor 10", text);
         Assert.Contains("último recibido 3.", text);
         // El error queda en una línea y cortado: el texto tiene que caber en un mensaje.

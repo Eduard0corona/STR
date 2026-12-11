@@ -1,6 +1,7 @@
 using System.Net.Sockets;
 using Npgsql;
 using Str.Infrastructure.Queries;
+using Str.Integrations.Plc;
 using Str.Integrations.Sizer;
 
 namespace Str.Api.Status;
@@ -21,11 +22,21 @@ public sealed record SizerHealthInput(
     DateTimeOffset RunStartedAt,
     bool CallbackIsLocalWhileSizerIsRemote = false);
 
+/// <param name="Activity">Los eventos del PLC en el inbox; null si la base no respondió.</param>
+/// <param name="Heartbeats">El último latido de cada estación en esta corrida de STR; vacío hasta que llega el primero.</param>
+/// <param name="Timeout">Sin latido en este tiempo, la estación se da por sin comunicación (Plc:HeartbeatTimeoutSeconds).</param>
+public sealed record PlcHealthInput(
+    SourceActivity? Activity,
+    IReadOnlyList<PlcHeartbeat> Heartbeats,
+    DateTimeOffset Now,
+    TimeSpan Timeout);
+
 /// <summary>
 /// Cómo se ve cada componente en el dashboard. Solo usa lo que STR ya sabe (su base y lo que registró de sus llamadas
-/// al Sizer y del callback): calcular la salud nunca llama al Sizer, que atiende una petición a la vez. Del PLC solo se
-/// sabe cuándo llegó su último evento: sin un latido (pregunta M10), una línea parada y un PLC sin comunicación se ven
-/// igual. Los problemas de conexión van antes que los eventos abandonados, para que uno viejo no los tape.
+/// al Sizer y del callback): calcular la salud nunca llama al Sizer, que atiende una petición a la vez. Del PLC se sabe
+/// cuándo llegó su último evento y, si ya lo manda, su último latido: solo con el latido se distingue una línea parada
+/// de un PLC sin comunicación. Los problemas de conexión van antes que los eventos abandonados, para que uno viejo no
+/// los tape.
 /// </summary>
 public static class HealthRules
 {
@@ -95,19 +106,63 @@ public static class HealthRules
         return new(key, name, HealthState.Ok, $"Suscrito a {subs.Count} eventos y recibiendo por el callback.", latest);
     }
 
-    public static ComponentHealth Plc(SourceActivity a)
+    public static ComponentHealth Plc(PlcHealthInput i)
     {
         const string key = "plc", name = "PLC";
+        var a = i.Activity;
+        var beats = i.Heartbeats;
+        DateTimeOffset? lastBeat = beats.Count == 0 ? null : beats.Max(b => b.ReceivedAt);
+
+        // Una estación que dejó de mandar latido es un problema de conexión: va antes que los eventos abandonados.
+        var silent = beats.Where(b => i.Now - b.ReceivedAt > i.Timeout).ToList();
+        if (silent.Count > 0)
+        {
+            var who = silent.Count == 1
+                ? (beats.Count == 1 ? $"del PLC ({silent[0].Station})" : $"de {silent[0].Station}") +
+                  $" desde hace {Ago(i.Now - silent[0].ReceivedAt)}"
+                : "de " + string.Join(", ", silent.Select(b => $"{b.Station} (hace {Ago(i.Now - b.ReceivedAt)})"));
+            return new(key, name, HealthState.Bad,
+                $"No llega el latido {who}: sin comunicación con STR. Revisa la red entre el PLC y STR. " +
+                $"Se da por perdida tras {(int)i.Timeout.TotalSeconds} s sin latido (Plc:HeartbeatTimeoutSeconds).",
+                silent.Max(b => b.ReceivedAt));
+        }
+
+        if (a is null)
+            return lastBeat is { } alive
+                ? new(key, name, HealthState.Ok,
+                    $"Con comunicación: último latido hace {Ago(i.Now - alive)}. Los eventos no se pueden consultar: la base no responde.",
+                    alive)
+                : WithoutDatabase(key, name);
+
         if (a.Abandoned > 0)
             return new(key, name, HealthState.Bad,
                 $"{a.Abandoned} eventos del PLC se abandonaron sin procesarse en el último día. Están en «Eventos que no se pudieron procesar».",
-                a.LastReceivedAt);
+                Latest(a.LastReceivedAt, lastBeat));
         if (a.Retrying > 0)
-            return new(key, name, HealthState.Warn, $"{a.Retrying} eventos del PLC están reintentando.", a.LastReceivedAt);
+            return new(key, name, HealthState.Warn, $"{a.Retrying} eventos del PLC están reintentando.",
+                Latest(a.LastReceivedAt, lastBeat));
+
+        if (lastBeat is { } beat)
+            return new(key, name, HealthState.Ok,
+                $"Con comunicación: último latido hace {Ago(i.Now - beat)}." +
+                (a.LastReceivedAt is null ? " Todavía no llega ningún evento." : " Recibiendo eventos."),
+                Latest(a.LastReceivedAt, beat));
+
         if (a.LastReceivedAt is null)
-            return new(key, name, HealthState.Off, "Todavía no llega ningún evento del PLC.", null);
-        return new(key, name, HealthState.Ok, "Recibiendo eventos.", a.LastReceivedAt);
+            return new(key, name, HealthState.Off, "Todavía no llega ningún evento ni latido del PLC.", null);
+        return new(key, name, HealthState.Ok,
+            "Recibiendo eventos. Todavía no llega ningún latido: una línea parada y un PLC sin comunicación se ven igual.",
+            a.LastReceivedAt);
     }
+
+    private static DateTimeOffset? Latest(DateTimeOffset? a, DateTimeOffset? b) =>
+        a is null ? b : b is null ? a : a > b ? a : b;
+
+    /// <summary>Un tiempo transcurrido corto y legible: «45 s», «3 min», «2 h».</summary>
+    internal static string Ago(TimeSpan t) =>
+        t.TotalSeconds < 90 ? $"{Math.Max(0, (int)t.TotalSeconds)} s"
+        : t.TotalMinutes < 90 ? $"{(int)t.TotalMinutes} min"
+        : $"{(int)t.TotalHours} h";
 
     public static ComponentHealth Erp(OutboxActivity o, string destination)
     {
