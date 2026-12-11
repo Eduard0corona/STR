@@ -4,7 +4,9 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Str.Application.Abstractions;
 using Str.Application.Traceability;
+using Str.Infrastructure;
 using Str.Domain.Traceability;
 using Str.Infrastructure.Messaging;
 using Str.Infrastructure.Persistence;
@@ -109,6 +111,22 @@ public sealed class PlcReceptionEndpointTests(PostgresFixture pg) : IAsyncLifeti
         Assert.Equal((Station, "R-000123", InboundBinStatus.Validated), (bin.Station, bin.RequestId, bin.Status));
         Assert.Equal(new DateTimeOffset(2026, 12, 11, 15, 15, 30, TimeSpan.Zero), bin.ReadAt);
         Assert.Equal("valid", await Text(await Status(client, "R-000123"), "status"));
+    }
+
+    [Fact]
+    public async Task The_read_wakes_the_inbox_processor_instead_of_waiting_for_its_next_round()
+    {
+        // Sin el aviso, el procesador ocioso duerme hasta 1 s: con una espera de 700 ms, la segunda lectura, que llega
+        // cuando ya se durmió, contestaría 202. Es lo que deja margen dentro de los 5 s que da el PLC.
+        await RegisterLot("L-1");
+        var client = await Start(waitMs: 700);
+        Assert.Equal(HttpStatusCode.OK, (await Post(client, Reads, Read("R-1", "L-1"))).StatusCode);
+        await Task.Delay(100, Ct);
+
+        var second = await Post(client, Reads, Read("R-2", "L-1", "2026-12-11T08:16:30-07:00"));
+
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Equal("valid", await Text(second, "decision"));
     }
 
     [Fact]
@@ -255,6 +273,8 @@ public sealed class PlcReceptionEndpointTests(PostgresFixture pg) : IAsyncLifeti
     [InlineData(Reads, """{"requestId":"R-1","station":"recepción 1","lotCode":"L-1","occurredAt":"2026-12-11T08:15:30-07:00"}""", "station lleva de 1 a 64")]
     [InlineData(Reads, """{"requestId":"R-1","station":"recepcion-1","occurredAt":"2026-12-11T08:15:30-07:00"}""", "Falta lotCode.")]
     [InlineData(Reads, """{"requestId":"R-1","station":"recepcion-1","lotCode":"L-1"}""", "Falta occurredAt.")]
+    [InlineData(Reads, """{"requestId":"R-1","station":"recepcion-1","lotCode":"L-1\u0000","occurredAt":"2026-12-11T08:15:30-07:00"}""", "caracteres de control")]
+    [InlineData(Reads, """{"requestId":"R-1","station":"recepcion-1","lotCode":"L-1\n","occurredAt":"2026-12-11T08:15:30-07:00"}""", "caracteres de control")]
     [InlineData(Weights, """{"requestId":"W-1","station":"recepcion-1","netWeightKg":380,"occurredAt":"2026-12-11T08:15:41-07:00"}""", "Falta readRequestId.")]
     [InlineData(Weights, """{"requestId":"W-1","station":"recepcion-1","readRequestId":"R-1","netWeightKg":0,"occurredAt":"2026-12-11T08:15:41-07:00"}""", "mayor que 0")]
     [InlineData(Weights, """{"requestId":"W-1","station":"recepcion-1","readRequestId":"R-1","occurredAt":"2026-12-11T08:15:41-07:00"}""", "Falta netWeightKg.")]
@@ -294,6 +314,61 @@ public sealed class PlcReceptionEndpointTests(PostgresFixture pg) : IAsyncLifeti
         var rejection = Assert.Single(_rejections.Snapshot());
         Assert.Equal(("POST /integrations/plc/events", "recepcion-1", "7"), (rejection.Endpoint, rejection.Station, rejection.RequestId));
         Assert.Contains("type debe ser uno de", rejection.Reason);
+    }
+}
+
+/// <summary>
+/// Con la base caída, el contrato promete 503 y no un 500 sin cuerpo: con 503 el PLC guarda el request en su CSV y lo
+/// reenvía. La base de este host apunta a un puerto donde nadie escucha.
+/// </summary>
+public sealed class PlcReceptionWithoutDatabaseTests : IAsyncLifetime
+{
+    private IntegrationEndpointsHost _host = null!;
+
+    public async Task InitializeAsync() =>
+        _host = await IntegrationEndpointsHost.StartAsync(
+            "Host=127.0.0.1;Port=1;Database=str;Username=str;Password=str;Timeout=2", TimeProvider.System);
+
+    public async Task DisposeAsync() => await _host.DisposeAsync();
+
+    [Theory]
+    [InlineData("/integrations/plc/v1/reception/reads", """{"requestId":"R-1","station":"recepcion-1","lotCode":"L-1","occurredAt":"2026-12-11T08:15:30-07:00"}""")]
+    [InlineData("/integrations/plc/v1/reception/weights", """{"requestId":"W-1","station":"recepcion-1","readRequestId":"R-1","netWeightKg":380,"occurredAt":"2026-12-11T08:15:41-07:00"}""")]
+    public async Task A_valid_request_that_cannot_be_stored_is_answered_503_to_be_resent(string path, string body)
+    {
+        var response = await _host.Client.PostAsync(path, new StringContent(body, Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Contains("mismo requestId", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task The_status_query_is_answered_503_too()
+    {
+        var response = await _host.Client.GetAsync("/integrations/plc/v1/reception/reads/recepcion-1/R-1");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+}
+
+/// <summary>El aviso al procesador tiene que llegar al mismo objeto que el procesador espera.</summary>
+public sealed class InboxSignalRegistrationTests
+{
+    [Fact]
+    public async Task The_signal_the_endpoints_use_is_the_one_the_inbox_processor_waits_on()
+    {
+        await using var services = new ServiceCollection()
+            .AddInfrastructure("Host=127.0.0.1;Port=1;Database=str;Username=str;Password=str")
+            .BuildServiceProvider();
+
+        var signal = services.GetRequiredService<InboxSignal>();
+        Assert.Same(signal, services.GetRequiredService<IInboxSignal>());
+
+        // Un aviso despierta al que espera; varios seguidos cuentan como uno.
+        signal.Notify();
+        signal.Notify();
+        Assert.True(await signal.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
+        Assert.False(await signal.WaitAsync(TimeSpan.FromMilliseconds(50), CancellationToken.None));
     }
 }
 

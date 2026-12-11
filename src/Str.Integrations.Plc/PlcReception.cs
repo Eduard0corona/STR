@@ -65,6 +65,8 @@ public sealed class PlcReception(
             ?? PlcIds.Check("station", request.Station)
             ?? (request.LotCode is null ? "Falta lotCode." : null)
             ?? (request.LotCode!.Length > 100 ? "lotCode lleva a lo más 100 caracteres." : null)
+            // PostgreSQL no guarda el carácter nulo: la lectura fallaría en cada intento y detendría la cola del inbox.
+            ?? (request.LotCode.Any(char.IsControl) ? "lotCode no puede llevar caracteres de control." : null)
             ?? (request.OccurredAt is null ? "Falta occurredAt." : null);
         if (error is not null || request is null)
             return Reject(ReadsEndpoint, 400, request?.Station, request?.RequestId, error ?? "Cuerpo vacío.");

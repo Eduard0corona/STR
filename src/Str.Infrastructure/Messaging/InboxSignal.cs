@@ -23,6 +23,6 @@ public sealed class InboxSignal : IInboxSignal
         }
     }
 
-    /// <summary>Espera un aviso o el tiempo indicado, lo que pase primero.</summary>
-    public Task WaitAsync(TimeSpan timeout, CancellationToken ct) => _signal.WaitAsync(timeout, ct);
+    /// <summary>Espera un aviso o el tiempo indicado, lo que pase primero. Devuelve true si llegó un aviso.</summary>
+    public Task<bool> WaitAsync(TimeSpan timeout, CancellationToken ct) => _signal.WaitAsync(timeout, ct);
 }

@@ -248,6 +248,35 @@ public sealed class TraceabilityServiceTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task A_weight_of_the_provisional_contract_never_takes_a_reading_of_the_v1()
+    {
+        // Las dos conviven en la misma estación mientras el simulador siga con el contrato provisional.
+        await Register("L-001");
+        await ReadV1("L-001", "R-1");
+        await Read("L-001", 1);
+
+        await Act(s => s.OnInboundBinWeighedAsync(In, 500m, T0.AddMinutes(2), "recepcion:9", Ct));
+        await WeighV1("R-1", 480m, "W-1", minute: 3);
+
+        var bins = await Query(db => db.InboundBins.OrderBy(b => b.Id).ToListAsync(Ct));
+        Assert.Equal(("R-1", 480m), (bins[0].RequestId, bins[0].NetWeightKg));
+        Assert.Equal(((string?)null, 500m), (bins[1].RequestId, bins[1].NetWeightKg));
+        Assert.Empty(await Query(db => db.UnlinkedWeights.ToListAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task A_provisional_weight_with_only_v1_readings_left_is_kept_without_reading()
+    {
+        await Register("L-001");
+        await ReadV1("L-001", "R-1");
+
+        await Act(s => s.OnInboundBinWeighedAsync(In, 500m, T0.AddMinutes(2), "recepcion:9", Ct));
+
+        Assert.Null((await Query(db => db.InboundBins.SingleAsync(Ct))).NetWeightKg);
+        Assert.Equal(UnlinkedWeight.NoReadingAvailable, (await Query(db => db.UnlinkedWeights.SingleAsync(Ct))).Reason);
+    }
+
+    [Fact]
     public async Task Two_readings_with_the_same_id_and_station_are_refused_by_the_database()
     {
         // El inbox ya lo evita con la clave «v1:estación:id»; el índice UNIQUE es la última defensa.

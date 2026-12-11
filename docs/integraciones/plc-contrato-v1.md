@@ -67,7 +67,7 @@ responde `202`. En una prueba local respondió en 0.1 a 0.25 s.
 |---|---|---|
 | `requestId` | sí | Único por estación. |
 | `station` | sí | |
-| `lotCode` | sí | El código leído. Si el lector no pudo leer, va vacío (`""`) y el bin queda en revisión. |
+| `lotCode` | sí | El código leído, de a lo más 100 caracteres y sin caracteres de control. Si el lector no pudo leer, va vacío (`""`) y el bin queda en revisión. |
 | `occurredAt` | sí | |
 | `resent` | no | `true` si viene del CSV: el bin ya no está detenido y la respuesta solo informa. |
 

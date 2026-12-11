@@ -86,13 +86,15 @@ public sealed class TraceabilityService(
     /// <summary>
     /// Contrato provisional: el peso va a la lectura validada o liberada más antigua sin peso de la estación, y se salta
     /// las que están en revisión (defecto conocido, README «Pendientes»). Si no hay ninguna, queda como peso sin lectura.
+    /// Nunca toma una lectura del contrato v1: esa espera el peso que trae su id, y si este se la llevara, el peso bueno
+    /// se quedaría sin bin y el lote cargaría uno ajeno.
     /// </summary>
     /// <param name="sourceKey">La clave del evento en el inbox: el peso sin lectura se guarda una sola vez por evento.</param>
     public async Task OnInboundBinWeighedAsync(
         string station, decimal netWeightKg, DateTimeOffset at, string sourceKey, CancellationToken ct)
     {
         var bin = await db.InboundBins
-            .Where(b => b.Station == station && b.NetWeightKg == null
+            .Where(b => b.Station == station && b.NetWeightKg == null && b.RequestId == null
                 && (b.Status == InboundBinStatus.Validated || b.Status == InboundBinStatus.Released))
             .OrderBy(b => b.Id)
             .FirstOrDefaultAsync(ct);

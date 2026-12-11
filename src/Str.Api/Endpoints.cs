@@ -57,13 +57,16 @@ public static class Endpoints
 
         // Contrato v1 (ADR 0019). La lectura espera a que el InboxProcessor la procese para contestar la decisión.
         app.MapPost("/integrations/plc/v1/reception/reads", async (HttpRequest request, PlcReception reception,
-            CancellationToken ct) => Reply(await reception.ReadAsync(await ReadBodyAsync(request, ct), ct)));
+            ILogger<PlcReception> log, CancellationToken ct) =>
+            await PlcReplyAsync(async () => await reception.ReadAsync(await ReadBodyAsync(request, ct), ct), log, ct));
 
         app.MapGet("/integrations/plc/v1/reception/reads/{station}/{requestId}", async (string station, string requestId,
-            PlcReception reception, CancellationToken ct) => Reply(await reception.ReadStatusAsync(station, requestId, ct)));
+            PlcReception reception, ILogger<PlcReception> log, CancellationToken ct) =>
+            await PlcReplyAsync(() => reception.ReadStatusAsync(station, requestId, ct), log, ct));
 
         app.MapPost("/integrations/plc/v1/reception/weights", async (HttpRequest request, PlcReception reception,
-            CancellationToken ct) => Reply(await reception.WeightAsync(await ReadBodyAsync(request, ct), ct)));
+            ILogger<PlcReception> log, CancellationToken ct) =>
+            await PlcReplyAsync(async () => await reception.WeightAsync(await ReadBodyAsync(request, ct), ct), log, ct));
 
         // Latido del PLC (contrato v1, ADR 0019). No es un evento: no cambia la trazabilidad y repetirlo no duplica
         // nada, así que no pasa por el inbox. Solo dice que la comunicación con esa estación está viva.
@@ -82,7 +85,23 @@ public static class Endpoints
         });
     }
 
-    private static IResult Reply(PlcReply reply) => Results.Json(reply.Body, statusCode: reply.StatusCode);
+    // El contrato promete 503 cuando STR no pudo atender el request (la base caída, por ejemplo): el PLC lo guarda en su
+    // CSV y lo reenvía con el mismo requestId, que el inbox reconoce si alcanzó a entrar. Un 500 sin cuerpo podría
+    // tomarse por un request mal formado, que el PLC no reenvía, y el evento se perdería.
+    private static async Task<IResult> PlcReplyAsync(Func<Task<PlcReply>> call, ILogger log, CancellationToken ct)
+    {
+        try
+        {
+            var reply = await call();
+            return Results.Json(reply.Body, statusCode: reply.StatusCode);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            log.LogError(ex, "No se pudo atender un request del contrato v1 del PLC");
+            return Results.Json(new { error = "STR no pudo atender el request. Reenvíalo con el mismo requestId." },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+    }
 
     // Acciones de operador. PENDIENTE: usuarios y roles; por ahora el nombre llega en la petición.
     private static void MapOperator(WebApplication app)
