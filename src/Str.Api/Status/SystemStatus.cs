@@ -47,6 +47,7 @@ public sealed class SystemStatus(
         var now = time.GetUtcNow();
         var options = sizerOptions.Value;
         var heartbeats = plc.Snapshot();
+        var heartbeatTimeout = TimeSpan.FromSeconds(plcOptions.Value.HeartbeatTimeoutSeconds);
         var components = new List<ComponentHealth>
         {
             new("str", "STR", HealthState.Ok, "Corriendo.", run.StartedAt),
@@ -71,8 +72,7 @@ public sealed class SystemStatus(
                 sizerActivity,
                 run.StartedAt,
                 SizerCallbackAddress.IsLocalWhileSizerIsRemote(options.BaseUrl, options.CallbackUrl))));
-            components.Add(HealthRules.Plc(new PlcHealthInput(
-                plcActivity, heartbeats, now, TimeSpan.FromSeconds(plcOptions.Value.HeartbeatTimeoutSeconds))));
+            components.Add(HealthRules.Plc(new PlcHealthInput(plcActivity, heartbeats, now, heartbeatTimeout)));
             components.Add(HealthRules.Erp(outbox, trace.ErpDestination));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -82,7 +82,8 @@ public sealed class SystemStatus(
             downtime = null;
             components.Add(HealthRules.Database(ex));
             components.Add(HealthRules.WithoutDatabase("sizer", "Sizer"));
-            components.Add(HealthRules.WithoutDatabase("plc", "PLC"));
+            // El latido vive en memoria: si la red de planta se cae con la base, el aviso del PLC tiene que seguir.
+            components.Add(HealthRules.Plc(new PlcHealthInput(null, heartbeats, now, heartbeatTimeout)));
             components.Add(HealthRules.WithoutDatabase("erp", "ERP"));
         }
 

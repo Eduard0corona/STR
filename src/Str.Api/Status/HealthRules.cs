@@ -22,10 +22,11 @@ public sealed record SizerHealthInput(
     DateTimeOffset RunStartedAt,
     bool CallbackIsLocalWhileSizerIsRemote = false);
 
+/// <param name="Activity">Los eventos del PLC en el inbox; null si la base no respondió.</param>
 /// <param name="Heartbeats">El último latido de cada estación en esta corrida de STR; vacío hasta que llega el primero.</param>
 /// <param name="Timeout">Sin latido en este tiempo, la estación se da por sin comunicación (Plc:HeartbeatTimeoutSeconds).</param>
 public sealed record PlcHealthInput(
-    SourceActivity Activity,
+    SourceActivity? Activity,
     IReadOnlyList<PlcHeartbeat> Heartbeats,
     DateTimeOffset Now,
     TimeSpan Timeout);
@@ -125,6 +126,13 @@ public static class HealthRules
                 $"Se da por perdida tras {(int)i.Timeout.TotalSeconds} s sin latido (Plc:HeartbeatTimeoutSeconds).",
                 silent.Max(b => b.ReceivedAt));
         }
+
+        if (a is null)
+            return lastBeat is { } alive
+                ? new(key, name, HealthState.Ok,
+                    $"Con comunicación: último latido hace {Ago(i.Now - alive)}. Los eventos no se pueden consultar: la base no responde.",
+                    alive)
+                : WithoutDatabase(key, name);
 
         if (a.Abandoned > 0)
             return new(key, name, HealthState.Bad,

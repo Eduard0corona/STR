@@ -363,6 +363,25 @@ public sealed class HealthRulesTests
     }
 
     [Fact]
+    public void Without_the_database_the_heartbeat_still_tells_whether_the_plc_is_reachable()
+    {
+        ComponentHealth WithoutDb(params (string Station, int SecondsAgo)[] beats) => HealthRules.Plc(new PlcHealthInput(
+            null, beats.Select(b => new PlcHeartbeat(b.Station, Start.AddSeconds(-b.SecondsAgo))).ToList(), Start, PlcTimeout));
+
+        var silent = WithoutDb(("recepcion-1", 300));
+        Assert.Equal(HealthState.Bad, silent.State);
+        Assert.Contains("No llega el latido del PLC (recepcion-1) desde hace 5 min", silent.Message);
+
+        var alive = WithoutDb(("recepcion-1", 4));
+        Assert.Equal(HealthState.Ok, alive.State);
+        Assert.Contains("la base no responde", alive.Message);
+
+        var none = WithoutDb();
+        Assert.Equal(HealthState.Off, none.State);
+        Assert.Equal("Sin datos: la base no responde.", none.Message);
+    }
+
+    [Fact]
     public void A_silent_station_stays_red_however_long_ago_it_went_quiet()
     {
         // No caduca: un PLC sin comunicación toda la noche no puede amanecer en verde. Una estación que ya no existe

@@ -31,14 +31,15 @@ public sealed class SystemStatusTests
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
-    internal static async Task<StatusResponse> Build(StrDbContext db, SizerOptions sizer)
+    internal static async Task<StatusResponse> Build(
+        StrDbContext db, SizerOptions sizer, PlcConnectionStatus? plc = null, FakeTimeProvider? clock = null)
     {
-        var time = new FakeTimeProvider(T0);
+        var time = clock ?? new FakeTimeProvider(T0);
         await using var services = new ServiceCollection().BuildServiceProvider();
         var status = new SystemStatus(
             new StatusQueries(db),
             new SizerConnectionStatus(time),
-            new PlcConnectionStatus(time),
+            plc ?? new PlcConnectionStatus(time),
             new ServiceRunRecorder(
                 services.GetRequiredService<IServiceScopeFactory>(), time, NullLogger<ServiceRunRecorder>.Instance),
             Options.Create(sizer),
@@ -66,6 +67,26 @@ public sealed class SystemStatusTests
         Assert.Equal(HealthState.Bad, response.Components.Single(c => c.Key == "database").State);
         Assert.All(response.Components.Where(c => c.Key is "sizer" or "plc" or "erp"),
             c => Assert.Equal(HealthState.Off, c.State));
+    }
+
+    [Fact]
+    public async Task Without_the_database_a_silent_plc_station_still_turns_the_plc_red()
+    {
+        // La red de planta se cae y con ella la base y el PLC: el aviso del latido no puede desaparecer.
+        var options = new DbContextOptionsBuilder<StrDbContext>()
+            .UseNpgsql("Host=127.0.0.1;Port=1;Database=str;Username=str;Password=str;Timeout=2").Options;
+        await using var db = new StrDbContext(options);
+        var time = new FakeTimeProvider(T0);
+        var plc = new PlcConnectionStatus(time);
+        plc.HeartbeatReceived("recepcion-1");
+        time.Advance(TimeSpan.FromMinutes(5));
+
+        var response = await Build(db, new SizerOptions(), plc, time);
+
+        var health = response.Components.Single(c => c.Key == "plc");
+        Assert.Equal(HealthState.Bad, health.State);
+        Assert.Contains("No llega el latido del PLC (recepcion-1)", health.Message);
+        Assert.Equal([new PlcHeartbeat("recepcion-1", T0)], response.PlcHeartbeats);
     }
 }
 
