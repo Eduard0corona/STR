@@ -104,8 +104,9 @@ public sealed class DiagnosticReportTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Contains("- PackComplete: cursor 10", text);
         Assert.Contains("último recibido 3.", text);
         // El error queda en una línea y cortado: el texto tiene que caber en un mensaje.
-        Assert.Contains("sizer BatchChange 12, recibido 2026-12-10 08:00:00 UTC, 3 intentos: línea 1 línea 2 x", text);
-        Assert.Contains("…", text);
+        // «línea 1 línea 2 » son 16 caracteres: el resto, hasta ErrorLength, son x, y luego el corte.
+        Assert.Contains("sizer BatchChange 12, recibido 2026-12-10 08:00:00 UTC, 3 intentos: línea 1 línea 2 "
+            + new string('x', DiagnosticReport.ErrorLength - 16) + "…" + Environment.NewLine, text);
         Assert.DoesNotContain("FIN", text);
         Assert.DoesNotContain("sizer PackComplete 11", text);
         Assert.Contains("Sin huecos registrados.", text);
