@@ -145,6 +145,53 @@ public sealed class InboxTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(0, await db.Inbox.CountAsync(Ct));
     }
 
+    // Lo que la base no puede guardar se rechaza al entrar: en el inbox fallaría en cada intento y detendría la cola.
+    [Theory]
+    [InlineData("""{"eventId":"1","type":"LotCodeRead","station":"recepcion","lotCode":"L-1\u0000"}""", "lotCode no puede llevar caracteres de control.")]
+    [InlineData("""{"eventId":"1","type":"LotCodeRead","station":"recepcion","lotCode":"L-1\n"}""", "lotCode no puede llevar caracteres de control.")]
+    [InlineData("""{"eventId":"1","type":"OutboundBinWeighed","station":"salida","binCode":"B\u0000","outletId":1}""", "binCode no puede llevar caracteres de control.")]
+    [InlineData("""{"eventId":"1\u0000","type":"LotCodeRead","station":"recepcion","lotCode":"L"}""", "eventId no puede llevar caracteres de control.")]
+    [InlineData("""{"eventId":"1","type":"LotCodeRead","station":"recep\tcion","lotCode":"L"}""", "station no puede llevar caracteres de control.")]
+    public async Task Plc_event_with_characters_the_database_cannot_store_is_rejected(string body, string reason)
+    {
+        await using var db = pg.CreateContext();
+
+        var result = await new PlcEventIngestor(new EfInbox(db)).IngestAsync(body, Ct);
+
+        Assert.False(result.Accepted);
+        Assert.Equal(reason, result.Error);
+        Assert.Equal(0, await db.Inbox.CountAsync(Ct));
+    }
+
+    [Theory]
+    [InlineData("station", 50)]
+    [InlineData("lotCode", 100)]
+    [InlineData("binCode", 100)]
+    [InlineData("eventId", 149)]
+    public async Task Plc_event_with_a_value_longer_than_its_column_is_rejected_and_one_that_fits_is_stored(
+        string field, int maxLength)
+    {
+        static string Body(string field, string value) => System.Text.Json.JsonSerializer.Serialize(
+            new Dictionary<string, object>
+            {
+                ["eventId"] = field == "eventId" ? value : "1",
+                ["type"] = field == "binCode" ? "OutboundBinWeighed" : "LotCodeRead",
+                ["station"] = field == "station" ? value : "recepcion",
+                ["lotCode"] = field == "lotCode" ? value : "L",
+                ["binCode"] = field == "binCode" ? value : "B",
+                ["outletId"] = 1,
+            });
+        await using var db = pg.CreateContext();
+        var ingestor = new PlcEventIngestor(new EfInbox(db));
+
+        var tooLong = await ingestor.IngestAsync(Body(field, new string('x', maxLength + 1)), Ct);
+        var fits = await ingestor.IngestAsync(Body(field, new string('x', maxLength)), Ct);
+
+        Assert.Equal($"{field} lleva a lo más {maxLength} caracteres.", tooLong.Error);
+        Assert.True(fits.Accepted);
+        Assert.Equal(1, await db.Inbox.CountAsync(Ct));
+    }
+
     [Fact]
     public async Task Sizer_pack_resent_with_another_event_id_is_stored_once()
     {
