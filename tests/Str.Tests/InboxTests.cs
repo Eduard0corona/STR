@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Str.Application.Abstractions;
+using Str.Application.Traceability;
 using Str.Infrastructure.Messaging;
 using Str.Integrations.Plc;
 using Str.Integrations.Sizer;
@@ -143,6 +145,87 @@ public sealed class InboxTests(PostgresFixture pg) : IAsyncLifetime
         Assert.False(result.Accepted);
         Assert.NotNull(result.Error);
         Assert.Equal(0, await db.Inbox.CountAsync(Ct));
+    }
+
+    // Lo que la base no puede guardar se rechaza al entrar: en el inbox fallaría en cada intento y detendría la cola.
+    [Theory]
+    [InlineData("""{"eventId":"1","type":"LotCodeRead","station":"recepcion","lotCode":"L-1\u0000"}""", "lotCode no puede llevar caracteres de control.")]
+    [InlineData("""{"eventId":"1","type":"LotCodeRead","station":"recepcion","lotCode":"L-1\n"}""", "lotCode no puede llevar caracteres de control.")]
+    [InlineData("""{"eventId":"1","type":"OutboundBinWeighed","station":"salida","binCode":"B\u0000","outletId":1}""", "binCode no puede llevar caracteres de control.")]
+    [InlineData("""{"eventId":"1\u0000","type":"LotCodeRead","station":"recepcion","lotCode":"L"}""", "eventId no puede llevar caracteres de control.")]
+    [InlineData("""{"eventId":"1","type":"LotCodeRead","station":"recep\tcion","lotCode":"L"}""", "station no puede llevar caracteres de control.")]
+    public async Task Plc_event_with_characters_the_database_cannot_store_is_rejected(string body, string reason)
+    {
+        await using var db = pg.CreateContext();
+
+        var result = await new PlcEventIngestor(new EfInbox(db)).IngestAsync(body, Ct);
+
+        Assert.False(result.Accepted);
+        Assert.Equal(reason, result.Error);
+        Assert.Equal(0, await db.Inbox.CountAsync(Ct));
+    }
+
+    // Lo que se acepta en el límite tiene que poder procesarse y guardarse: si un límite y su columna dejaran de
+    // coincidir, el evento aceptado fallaría en cada intento. Por eso se procesa con el handler real y se guarda.
+    [Theory]
+    [InlineData("station", 50, "OutboundBinWeighed")]
+    [InlineData("lotCode", 100, "LotCodeRead")]
+    [InlineData("binCode", 100, "OutboundBinWeighed")]
+    [InlineData("eventId", 149, "LotCodeRead")]
+    public async Task Plc_event_with_a_value_longer_than_its_column_is_rejected_and_one_that_fits_is_stored(
+        string field, int maxLength, string type)
+    {
+        // Con eventId, la estación también va al máximo: así la clave «station:eventId» llega a sus 200 caracteres.
+        string Body(string value) => System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["eventId"] = field == "eventId" ? value : "1",
+            ["type"] = type,
+            ["station"] = field == "station" ? value : field == "eventId" ? new string('s', 50) : "recepcion",
+            ["lotCode"] = field == "lotCode" ? value : "L",
+            ["binCode"] = field == "binCode" ? value : "B",
+            ["outletId"] = 1,
+        });
+        await using var db = pg.CreateContext();
+        var ingestor = new PlcEventIngestor(new EfInbox(db));
+
+        var tooLong = await ingestor.IngestAsync(Body(new string('x', maxLength + 1)), Ct);
+        var fits = await ingestor.IngestAsync(Body(new string('x', maxLength)), Ct);
+
+        Assert.Equal($"{field} lleva a lo más {maxLength} caracteres.", tooLong.Error);
+        Assert.True(fits.Accepted);
+        await ProcessTheOnlyPlcMessage();
+    }
+
+    [Theory]
+    [InlineData("InboundBinWeighed")]
+    [InlineData("OutboundBinWeighed")]
+    public async Task Plc_weight_that_does_not_fit_its_column_is_rejected_and_the_largest_that_fits_is_stored(string type)
+    {
+        string Body(string weight) =>
+            $$"""{"eventId":"1","type":"{{type}}","station":"recepcion","binCode":"B","outletId":1,"weightKg":{{weight}}}""";
+        await using var db = pg.CreateContext();
+        var ingestor = new PlcEventIngestor(new EfInbox(db));
+
+        var tooBig = await ingestor.IngestAsync(Body("1e10"), Ct);
+        var negative = await ingestor.IngestAsync(Body("-1e10"), Ct);
+        var fits = await ingestor.IngestAsync(Body("999999999.999"), Ct);
+
+        Assert.StartsWith("weightKg no cabe", tooBig.Error);
+        Assert.StartsWith("weightKg no cabe", negative.Error);
+        Assert.True(fits.Accepted);
+        await ProcessTheOnlyPlcMessage();
+    }
+
+    // Lo mismo que hace el InboxProcessor con un mensaje: el handler del PLC y un SaveChanges, que falla si algo no cabe.
+    private async Task ProcessTheOnlyPlcMessage()
+    {
+        await using var db = pg.CreateContext();
+        var message = await db.Inbox.SingleAsync(Ct);
+        var handler = new PlcInboxHandler(new TraceabilityService(
+            db, new EfOutbox(db), new FakeSizerGateway(), new RecordingNotifier(), new TraceabilityOptions()));
+        await handler.HandleAsync(new InboxItem(
+            message.Id, message.Source, message.MessageKey, message.EventType, message.Payload, message.ReceivedAt), Ct);
+        await db.SaveChangesAsync(Ct);
     }
 
     [Fact]
