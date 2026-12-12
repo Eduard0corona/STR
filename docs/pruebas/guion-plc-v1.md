@@ -61,12 +61,17 @@ Con STR actualizado a `main`.
    $env:Traceability__ActivateBatchesInSizer = "false"
    ```
 
-5. **El firewall de Windows** deja entrar al puerto 5080 desde la red del PLC. En una ventana de PowerShell como
-   administrador:
+5. **El firewall de Windows** deja entrar al puerto 5080 solo desde la máquina que hace de PLC. Con su IP en la red
+   del PLC (`ipconfig` en esa máquina), en una ventana de PowerShell como administrador:
 
    ```powershell
-   New-NetFirewallRule -DisplayName "STR prueba PLC" -Direction Inbound -Protocol TCP -LocalPort 5080 -Action Allow
+   New-NetFirewallRule -DisplayName "STR prueba PLC" -Direction Inbound -Protocol TCP -LocalPort 5080 `
+     -RemoteAddress IP-DEL-PLC -Action Allow
    ```
+
+   Sin `-RemoteAddress`, cualquier equipo de la otra red de la PC llegaría a STR sin contraseña, incluido el
+   simulador, que existe en desarrollo. Si la máquina que hace de PLC es esta misma PC, sáltate este paso y usa
+   `http://localhost:5080` como `$str`: el firewall no filtra `localhost`.
 
 6. **Arranca STR**, guardando el log también en un archivo:
 
