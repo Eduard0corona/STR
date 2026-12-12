@@ -37,30 +37,38 @@ Con STR actualizado a `main`.
    ipconfig
    ```
 
-2. **Una base de prueba vacía:**
+2. **El dashboard compilado,** desde la carpeta del repositorio. STR lo sirve en el mismo puerto 5080 si se le dice
+   dónde está (paso 4); sin eso, `http://localhost:5080` no abre ninguna vista.
+
+   ```powershell
+   cd web; npm install; npm run build; cd ..
+   ```
+
+3. **Una base de prueba vacía:**
 
    ```powershell
    docker compose exec postgres createdb -U str str_plc
    ```
 
-3. **La configuración de la prueba,** en la misma ventana donde vas a arrancar STR. Vive solo en esa ventana; no cambia
-   `appsettings.json`.
+4. **La configuración de la prueba,** en la misma ventana donde vas a arrancar STR, desde la carpeta del repositorio.
+   Vive solo en esa ventana; no cambia `appsettings.json`.
 
    ```powershell
    $env:ConnectionStrings__Str = "Host=localhost;Port=5432;Database=str_plc;Username=str;Password=str_dev"
    $env:Urls = "http://0.0.0.0:5080"
+   $env:Web__Root = (Resolve-Path "web\dist").Path
    $env:Sizer__SubscribeOnStartup = "false"
    $env:Traceability__ActivateBatchesInSizer = "false"
    ```
 
-4. **El firewall de Windows** deja entrar al puerto 5080 desde la red del PLC. En una ventana de PowerShell como
+5. **El firewall de Windows** deja entrar al puerto 5080 desde la red del PLC. En una ventana de PowerShell como
    administrador:
 
    ```powershell
    New-NetFirewallRule -DisplayName "STR prueba PLC" -Direction Inbound -Protocol TCP -LocalPort 5080 -Action Allow
    ```
 
-5. **Arranca STR**, guardando el log también en un archivo:
+6. **Arranca STR**, guardando el log también en un archivo:
 
    ```powershell
    dotnet run --project src/Str.Api *>&1 | Tee-Object -FilePath prueba-plc.log
@@ -69,7 +77,7 @@ Con STR actualizado a `main`.
    En desarrollo STR crea las tablas en `str_plc` al arrancar. Abre el dashboard en `http://localhost:5080` y deja a la
    vista la vista Técnico.
 
-6. **Registra el lote de prueba,** desde otra ventana:
+7. **Registra el lote de prueba,** desde otra ventana:
 
    ```powershell
    Invoke-RestMethod -Method Post "http://localhost:5080/api/lots" -ContentType "application/json" -Body '{"code":"L-PRUEBA-1"}'
@@ -126,7 +134,7 @@ Plc Post "/integrations/plc/v1/heartbeat" ([ordered]@{ station = $estacion; sent
 **Esperado:** `< 200 {"serverTime":"…"}`. En la vista Técnico, la tarjeta del PLC dice «Con comunicación: último latido
 hace … s» y, abajo, «Último latido: recepcion-1 …».
 
-Si `Test-NetConnection` da `False`, el problema es la red o el firewall (paso 4), no STR.
+Si `Test-NetConnection` da `False`, el problema es la red o el firewall (paso 5), no STR.
 
 ## B. Lectura de un lote registrado
 
@@ -251,7 +259,7 @@ Plc Post "/integrations/plc/v1/reception/reads" $csv
 
 **Esperado:** `< sin respuesta: …`. Es cuando el PLC guarda el request en su CSV.
 
-Arranca STR otra vez (paso 5) y reenvía el mismo request, como lo haría el PLC desde su CSV:
+Arranca STR otra vez (paso 6) y reenvía el mismo request, como lo haría el PLC desde su CSV:
 
 ```powershell
 $csv.resent = $true
@@ -288,7 +296,7 @@ En la PC de STR:
 
 ```powershell
 Remove-NetFirewallRule -DisplayName "STR prueba PLC" -ErrorAction SilentlyContinue   # como administrador
-Remove-Item Env:ConnectionStrings__Str, Env:Urls, Env:Sizer__SubscribeOnStartup, `
+Remove-Item Env:ConnectionStrings__Str, Env:Urls, Env:Web__Root, Env:Sizer__SubscribeOnStartup, `
   Env:Traceability__ActivateBatchesInSizer -ErrorAction SilentlyContinue
 ```
 
