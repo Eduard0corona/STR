@@ -90,12 +90,15 @@ public sealed class PlcEventIngestor(IInbox inbox)
     // Lo que la base no puede guardar se rechaza aquí con 400. Si entrara al inbox, fallaría en cada intento: PostgreSQL
     // no guarda el carácter nulo, y un valor más largo que su columna no cabe. El evento detendría la cola unos 20 s y
     // terminaría abandonado. Los largos son los de las columnas: station en outbound_bins (50; inbound_bins admite 64),
-    // lotCode y binCode (100), y la clave del inbox «station:eventId» (200).
+    // lotCode y binCode (100), y la clave del inbox «station:eventId» (200). El peso va en numeric(12,3).
     private static string? StorageError(PlcEvent e) =>
         Unstorable("station", e.Station, 50)
         ?? Unstorable("eventId", e.EventId, 200 - 50 - 1)
         ?? Unstorable("lotCode", e.LotCode, 100)
-        ?? Unstorable("binCode", e.BinCode, 100);
+        ?? Unstorable("binCode", e.BinCode, 100)
+        ?? (e.WeightKg is { } kg && Math.Abs(kg) > PlcReception.MaxWeightKg
+            ? $"weightKg no cabe: va de -{PlcReception.MaxWeightKg} a {PlcReception.MaxWeightKg}."
+            : null);
 
     private static string? Unstorable(string field, string? value, int maxLength) =>
         value is null ? null

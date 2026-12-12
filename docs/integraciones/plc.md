@@ -33,7 +33,7 @@ La propuesta de contrato definitivo, para validar con el mecatrónico, está en 
 | `type` | todos | `LotCodeRead`, `InboundBinWeighed` u `OutboundBinWeighed`. |
 | `station` | todos | Obligatorio. Estación que generó el evento, de a lo más 50 caracteres. |
 | `lotCode` | `LotCodeRead` | Obligatorio. Código leído en recepción, de a lo más 100 caracteres; si llega vacío, el bin queda en revisión. |
-| `weightKg` | los dos pesajes | Peso neto en kilogramos. Obligatorio en `InboundBinWeighed`. En `OutboundBinWeighed` es opcional: sin él, el bin se liga pero no se envía al ERP. |
+| `weightKg` | los dos pesajes | Peso neto en kilogramos. Obligatorio en `InboundBinWeighed`. En `OutboundBinWeighed` es opcional: sin él, el bin se liga pero no se envía al ERP. Va de -999999999.999 a 999999999.999, lo que cabe en su columna. |
 | `binCode` | `OutboundBinWeighed` | Obligatorio. Código único del bin de salida, de a lo más 100 caracteres. |
 | `outletId` | `OutboundBinWeighed` | Obligatorio. Salida del Sizer que llenó el bin. **Ya no se sostiene:** el PLC solo mandará el código del bin (11 de diciembre); falta cómo saber la salida (M6). |
 | `occurredAt` | todos | Opcional. Si falta, se usa la hora de recepción. |
