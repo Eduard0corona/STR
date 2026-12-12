@@ -250,6 +250,9 @@ while ($true) { Plc Post "/integrations/plc/v1/heartbeat" ([ordered]@{ station =
 
 ## I. STR detenido
 
+Antes de detenerlo, copia el diagnóstico («Copiar diagnóstico», en la vista Técnico) y guárdalo: los rechazos de los
+pasos F y G y el último latido viven en memoria y se pierden al detener STR.
+
 Detén STR (Ctrl+C en su ventana) y manda una lectura:
 
 ```powershell
@@ -259,7 +262,13 @@ Plc Post "/integrations/plc/v1/reception/reads" $csv
 
 **Esperado:** `< sin respuesta: …`. Es cuando el PLC guarda el request en su CSV.
 
-Arranca STR otra vez (paso 6) y reenvía el mismo request, como lo haría el PLC desde su CSV:
+Arranca STR otra vez en la misma ventana, ahora con `-Append` para no borrar el log de los pasos anteriores:
+
+```powershell
+dotnet run --project src/Str.Api *>&1 | Tee-Object -FilePath prueba-plc.log -Append
+```
+
+Reenvía el mismo request, como lo haría el PLC desde su CSV:
 
 ```powershell
 $csv.resent = $true
@@ -271,8 +280,8 @@ no estuvo corriendo STR» muestra el hueco.
 
 ## Resultados
 
-Anota lo que pasó en cada paso. Copia también el diagnóstico («Copiar diagnóstico», en la vista Técnico) y el archivo
-`prueba-plc.log`.
+Anota lo que pasó en cada paso. Junta los dos diagnósticos, el que copiaste antes del paso I y otro al terminar, y el
+archivo `prueba-plc.log`.
 
 | # | Resultado | Notas |
 |---|---|---|
