@@ -50,6 +50,11 @@ namespace Str.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("read_at");
 
+                    b.Property<string>("RequestId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("request_id");
+
                     b.Property<string>("ReviewReason")
                         .HasColumnType("text")
                         .HasColumnName("review_reason");
@@ -64,8 +69,8 @@ namespace Str.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Station")
                         .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .HasColumnName("station");
 
                     b.Property<string>("Status")
@@ -81,6 +86,10 @@ namespace Str.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("LotId");
+
+                    b.HasIndex("Station", "RequestId")
+                        .IsUnique()
+                        .HasFilter("request_id IS NOT NULL");
 
                     b.HasIndex("Station", "Status");
 
@@ -289,6 +298,69 @@ namespace Str.Infrastructure.Persistence.Migrations
                     b.HasIndex("PackId");
 
                     b.ToTable("pack_lots", (string)null);
+                });
+
+            modelBuilder.Entity("Str.Domain.Traceability.UnlinkedWeight", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset?>("LinkedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("linked_at");
+
+                    b.Property<long?>("LinkedInboundBinId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("linked_inbound_bin_id");
+
+                    b.Property<decimal>("NetWeightKg")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("net_weight_kg");
+
+                    b.Property<string>("ReadRequestId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("read_request_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("source_key");
+
+                    b.Property<string>("Station")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("station");
+
+                    b.Property<DateTimeOffset>("WeighedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("weighed_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LinkedAt");
+
+                    b.HasIndex("LinkedInboundBinId");
+
+                    b.HasIndex("SourceKey")
+                        .IsUnique();
+
+                    b.HasIndex("Station", "ReadRequestId");
+
+                    b.ToTable("unlinked_weights", (string)null);
                 });
 
             modelBuilder.Entity("Str.Infrastructure.Persistence.InboxMessage", b =>
@@ -504,6 +576,15 @@ namespace Str.Infrastructure.Persistence.Migrations
                         .HasForeignKey("PackId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Str.Domain.Traceability.UnlinkedWeight", b =>
+                {
+                    b.HasOne("Str.Domain.Traceability.InboundBin", "LinkedInboundBin")
+                        .WithMany()
+                        .HasForeignKey("LinkedInboundBinId");
+
+                    b.Navigation("LinkedInboundBin");
                 });
 
             modelBuilder.Entity("Str.Domain.Traceability.Pack", b =>

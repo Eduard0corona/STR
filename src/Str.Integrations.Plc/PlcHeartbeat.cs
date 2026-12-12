@@ -12,6 +12,31 @@ public sealed class PlcOptions
     /// latido cada 10 s; falta que el mecatrónico confirme cada cuánto lo manda (M10).
     /// </summary>
     public int HeartbeatTimeoutSeconds { get; set; } = 30;
+
+    /// <summary>
+    /// Cuánto espera la lectura de recepción (contrato v1) a que STR la procese antes de responder 202. Deja margen dentro
+    /// de los 5 s que el PLC espera (M5) para la red y para que el PLC lea la respuesta.
+    /// </summary>
+    public int DecisionWaitMilliseconds { get; set; } = 3000;
+}
+
+/// <summary>Los identificadores que manda el PLC en el contrato v1: la estación y el id de cada request.</summary>
+public static partial class PlcIds
+{
+    public const string Rule = "de 1 a 64 caracteres: letras sin acentos, números, punto, guion o guion bajo";
+
+    // Salen en la vista Técnico, en el diagnóstico y en el log, y forman la clave del inbox («v1:estación:id»): sin «:» ni
+    // espacios. Termina en \z y no en $: en .NET, $ también acepta un salto de línea al final, y «plc\n» pasaría.
+    [GeneratedRegex(@"^[A-Za-z0-9._-]{1,64}\z")]
+    private static partial Regex Pattern();
+
+    public static bool IsValid(string? value) => value is not null && Pattern().IsMatch(value);
+
+    /// <summary>Null si el valor sirve; si no, por qué no.</summary>
+    public static string? Check(string field, string? value) =>
+        string.IsNullOrWhiteSpace(value) ? $"Falta {field}."
+        : IsValid(value) ? null
+        : $"{field} lleva {Rule}.";
 }
 
 /// <summary>El último latido que mandó una estación del PLC en esta corrida de STR.</summary>
@@ -61,16 +86,11 @@ public sealed class PlcHeartbeatRequest
     public DateTimeOffset? SentAt { get; set; }
 }
 
+/// <summary>Station va como llegó, también con Error: así el rechazo dice qué estación mandó el latido mal formado.</summary>
 public sealed record PlcHeartbeatParse(string? Station, string? Error);
 
-public static partial class PlcHeartbeatParser
+public static class PlcHeartbeatParser
 {
-    // El nombre de la estación sale en la vista Técnico, en el diagnóstico y en el log: solo letras, números y . _ -,
-    // como «plc», «recepcion-1» o «binfiller-3». Termina en \z y no en $: en .NET, $ también acepta un salto de línea
-    // al final, y «plc\n» pasaría como otra estación.
-    [GeneratedRegex(@"^[A-Za-z0-9._-]{1,64}\z")]
-    private static partial Regex StationPattern();
-
     public static PlcHeartbeatParse Parse(string body)
     {
         PlcHeartbeatRequest? request;
@@ -84,10 +104,6 @@ public static partial class PlcHeartbeatParser
         }
 
         if (request is null) return new PlcHeartbeatParse(null, "Cuerpo vacío.");
-        if (string.IsNullOrWhiteSpace(request.Station)) return new PlcHeartbeatParse(null, "Falta station.");
-        if (!StationPattern().IsMatch(request.Station))
-            return new PlcHeartbeatParse(null,
-                "station lleva de 1 a 64 caracteres: letras sin acentos, números, punto, guion o guion bajo.");
-        return new PlcHeartbeatParse(request.Station, null);
+        return new PlcHeartbeatParse(request.Station, PlcIds.Check("station", request.Station));
     }
 }

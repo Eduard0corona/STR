@@ -2,9 +2,10 @@
 
 **Estado: propuesta para validar con el mecatrónico.** Sale de sus respuestas del 11 de diciembre de 2026
 ([preguntas-abiertas.md](../preguntas-abiertas.md)) y del [ADR 0019](../decisiones/0019-contrato-plc-v1.md). De esta
-versión, STR ya recibe el latido (6); lo demás todavía no está implementado, y STR recibe el contrato provisional de
-[plc.md](plc.md). Lo marcado **Por confirmar** es lo que
-falta acordar.
+versión, STR ya recibe la lectura (1), su estado (2), el peso (3) y el latido (6), y deja a la vista cada request
+rechazado. Falta el bin de salida (4) y el modo sin STR (5); mientras tanto, el simulador sigue con el contrato
+provisional de [plc.md](plc.md). Lo marcado **Por confirmar** es lo que falta acordar: si el mecatrónico cambia algo,
+solo cambia el proyecto `Str.Integrations.Plc`.
 
 ## Cómo se habla
 
@@ -12,6 +13,8 @@ falta acordar.
   línea. STR nunca llama al PLC (respuesta a M2).
 - **Dirección:** `http://<IP de STR en la red del PLC>:5080/integrations/plc/v1/...`. El servidor de STR puede tener
   una conexión a la red de trazabilidad y otra a la del PLC (M9); escucha en las dos.
+- **`requestId` y `station`** llevan de 1 a 64 caracteres: letras sin acentos, números, punto, guion o guion bajo
+  (`R-000123`, `recepcion-1`). Sin `:`, porque STR guarda cada request con la clave `v1:estación:requestId`.
 - **Cada request lleva un `requestId` único** (M3). Si el PLC manda dos veces el mismo `requestId` desde la misma
   estación, STR no lo procesa otra vez y responde lo mismo que la primera vez. Por eso un reenvío nunca duplica nada.
 - **Un `requestId` repetido tiene que traer el mismo contenido.** STR compara el request repetido con el que guardó,
@@ -24,7 +27,8 @@ falta acordar.
 - **`station`** dice qué lector o equipo manda el request (por ejemplo `recepcion-1` o `binfiller-3`). La lista de
   estaciones se acuerda con el mecatrónico y se configura en STR.
 - **`occurredAt`** es la hora del evento en el PLC, en ISO 8601 con zona (`2026-12-11T08:15:30-07:00`). Es obligatoria
-  en todo request con `requestId`: con ella se distingue un reenvío de un id usado dos veces.
+  en todo request con `requestId`: con ella se distingue un reenvío de un id usado dos veces. Sin zona, STR responde
+  `400`: la tomaría como hora del servidor y la lectura quedaría corrida.
 - **Pesos** en kilogramos netos, como número (`381.2`).
 - Si STR no responde, el PLC guarda el request en su CSV y lo reenvía después con el mismo `requestId` (M4).
   **Por confirmar:** que el reenvío sea automático, en el mismo orden, y que lleve `"resent": true`.
@@ -45,8 +49,9 @@ se pierdan sin rastro.
 
 ## 1. Lectura de lote en recepción
 
-El PLC detiene el bin, lee el código y le pregunta a STR si puede seguir. STR responde en menos de 5 segundos (M5);
-normalmente en menos de uno.
+**Ya está en STR.** El PLC detiene el bin, lee el código y le pregunta a STR si puede seguir. STR responde en menos de
+5 segundos (M5): espera hasta 3 s (`Plc:DecisionWaitMilliseconds`) a que se procese la lectura, y si no alcanza
+responde `202`. En una prueba local respondió en 0.1 a 0.25 s.
 
 `POST /integrations/plc/v1/reception/reads`
 
@@ -63,7 +68,7 @@ normalmente en menos de uno.
 |---|---|---|
 | `requestId` | sí | Único por estación. |
 | `station` | sí | |
-| `lotCode` | sí | El código leído. Si el lector no pudo leer, va vacío (`""`) y el bin queda en revisión. |
+| `lotCode` | sí | El código leído, de a lo más 100 caracteres y sin caracteres de control. Si el lector no pudo leer, va vacío (`""`) y el bin queda en revisión. |
 | `occurredAt` | sí | |
 | `resent` | no | `true` si viene del CSV: el bin ya no está detenido y la respuesta solo informa. |
 
@@ -81,6 +86,7 @@ Respuesta `200`:
 |---|---|
 | `valid` | Suelta el bin. |
 | `review` | Deja el bin detenido: el operador lo libera con validación visual o lo rechaza y lo saca a mano. El PLC consulta el estado (2) hasta que cambie. |
+| `failed` | Solo en un reenvío de una lectura que STR ya no pudo procesar tras sus reintentos: no suelta el bin y lo trata como en la sección 2. |
 
 Motivos de `review` hoy: «Código vacío», «Lote no registrado», «Lote ya cerrado».
 
@@ -91,7 +97,8 @@ Motivos de `review` hoy: «Código vacío», «Lote no registrado», «Lote ya c
 
 ## 2. Estado de una lectura en revisión
 
-Mientras un bin está en revisión, el PLC pregunta si el operador ya decidió. Es una consulta: no cambia nada en STR.
+**Ya está en STR.** Mientras un bin está en revisión, el PLC pregunta si el operador ya decidió. Es una consulta: no
+cambia nada en STR.
 
 `GET /integrations/plc/v1/reception/reads/{station}/{requestId}`
 
@@ -121,6 +128,8 @@ línea con un bin en `failed`.
 
 ## 3. Peso de un bin de entrada
 
+**Ya está en STR.**
+
 `POST /integrations/plc/v1/reception/weights`
 
 ```json
@@ -136,13 +145,17 @@ línea con un bin en `failed`.
 | Campo | Obligatorio | Notas |
 |---|---|---|
 | `readRequestId` | sí | El `requestId` de la lectura de ese mismo bin. Así el peso queda en su bin y no en otro. |
-| `netWeightKg` | sí | Neto: la tara la hace automatización. |
+| `netWeightKg` | sí | Neto: la tara la hace automatización. Mayor que 0. |
 
 Respuesta `200`: `{ "requestId": "W-000123", "accepted": true, "duplicate": false }`. No hay que esperar nada más.
 
 Si STR todavía no tiene la lectura (porque llegó después, o se quedó en el CSV y el peso no), acepta el peso igual y lo
 deja pendiente de ligar. Cuando llega la lectura, el peso queda en su bin. Si la lectura nunca llega o termina en
-`failed`, el peso no se pierde: aparece en el dashboard como peso sin lectura.
+`failed`, el peso no se pierde: aparece en la vista Técnico, en «Pesos sin lectura».
+
+El peso queda en su bin aunque el bin esté en revisión: al liberarse lo conserva, y uno rechazado lo guarda sin lote.
+Un segundo peso para la misma lectura no reemplaza al primero, porque sería un repesaje (E5): queda en «Pesos sin
+lectura».
 
 **Por confirmar:** que el PLC pueda mandar el `requestId` de la lectura junto con el peso. Si no puede, STR usaría la
 regla de hoy (la lectura más antigua sin peso de la estación), que es la que da el defecto conocido del peso.

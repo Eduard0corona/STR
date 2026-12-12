@@ -60,6 +60,12 @@ public sealed record PendingReviewBin(
 
 public sealed record PendingReview(int Total, IReadOnlyList<PendingReviewBin> Bins);
 
+public sealed record UnlinkedWeightView(
+    long Id, string Station, decimal NetWeightKg, DateTimeOffset WeighedAt, string? ReadRequestId, string Reason);
+
+/// <summary>Los pesos que no quedaron en ningún bin y siguen sin ligarse: el total y los más recientes.</summary>
+public sealed record UnlinkedWeights(int Total, IReadOnlyList<UnlinkedWeightView> Weights);
+
 /// <summary>
 /// Consultas de trazabilidad, de solo lectura. Un pack se atribuye a un lote con la misma regla que el envío al ERP
 /// (TraceabilityService.QueueErpAsync): primero por el id del lote en el Sizer y, si STR no lo conoce, por el nombre
@@ -242,6 +248,22 @@ public sealed class TraceabilityQueries(StrDbContext db)
             .Select(b => new PendingReviewBin(b.Id, b.Station, b.LotCode, b.Status, b.ReviewReason, b.NetWeightKg, b.ReadAt))
             .ToListAsync(ct);
         return new PendingReview(total, bins);
+    }
+
+    /// <summary>
+    /// Los pesos sin lectura que siguen sin ligarse, del más reciente al más viejo. Antes se descartaban sin dejar rastro;
+    /// los que se ligaron cuando llegó su lectura ya no se muestran.
+    /// </summary>
+    public async Task<UnlinkedWeights> UnlinkedWeightsAsync(int limit, CancellationToken ct)
+    {
+        var open = db.UnlinkedWeights.AsNoTracking().Where(w => w.LinkedAt == null);
+        var total = await open.CountAsync(ct);
+        var weights = await open
+            .OrderByDescending(w => w.Id)
+            .Take(limit)
+            .Select(w => new UnlinkedWeightView(w.Id, w.Station, w.NetWeightKg, w.WeighedAt, w.ReadRequestId, w.Reason))
+            .ToListAsync(ct);
+        return new UnlinkedWeights(total, weights);
     }
 
     private async Task<Dictionary<long, ErpStatus>> ErpStatusesAsync(IReadOnlyCollection<OutboundBin> bins, CancellationToken ct)

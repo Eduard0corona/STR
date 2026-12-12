@@ -14,19 +14,22 @@ public sealed record RunInfo(DateTimeOffset StartedAt, string Version, string En
 /// decide si pueden faltar lecturas o pesos de un periodo.
 /// </param>
 /// <param name="PlcHeartbeats">El último latido de cada estación del PLC en esta corrida; no depende de la base.</param>
+/// <param name="PlcRejections">Los últimos requests del PLC que STR rechazó, del más reciente al más viejo.</param>
 public sealed record StatusResponse(
     DateTimeOffset CheckedAt,
     RunInfo Run,
     IReadOnlyList<ComponentHealth> Components,
     IReadOnlyList<Downtime>? Downtime,
     IReadOnlyList<ConfigSection> Config,
-    IReadOnlyList<PlcHeartbeat> PlcHeartbeats);
+    IReadOnlyList<PlcHeartbeat> PlcHeartbeats,
+    IReadOnlyList<PlcRejection> PlcRejections);
 
 /// <summary>Arma GET /api/status: la salud de cada componente, los huecos en que STR no corrió y su configuración.</summary>
 public sealed class SystemStatus(
     StatusQueries queries,
     SizerConnectionStatus sizer,
     PlcConnectionStatus plc,
+    PlcRejections rejections,
     ServiceRunRecorder run,
     IOptions<SizerOptions> sizerOptions,
     IOptions<PlcOptions> plcOptions,
@@ -38,6 +41,9 @@ public sealed class SystemStatus(
 {
     /// <summary>Cuánto hacia atrás se muestran los huecos en que STR no estuvo corriendo.</summary>
     public static readonly TimeSpan DowntimeWindow = TimeSpan.FromDays(30);
+
+    /// <summary>Cuántos rechazos del PLC se muestran en la vista Técnico.</summary>
+    public const int RejectionsShown = 20;
 
     /// <summary>Los eventos abandonados de antes no cuentan: no se pueden reprocesar y dejarían el rojo para siempre.</summary>
     public static readonly TimeSpan AbandonedWindow = TimeSpan.FromDays(1);
@@ -93,6 +99,7 @@ public sealed class SystemStatus(
             components,
             downtime,
             StatusConfig.Build(options, plcOptions.Value, trace, config, env),
-            heartbeats);
+            heartbeats,
+            rejections.Snapshot(RejectionsShown));
     }
 }

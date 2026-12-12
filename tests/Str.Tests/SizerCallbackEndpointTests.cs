@@ -24,44 +24,20 @@ public sealed class SizerCallbackEndpointTests(PostgresFixture pg) : IAsyncLifet
     private const string Path = "/integrations/sizer/events";
     private static readonly DateTimeOffset T0 = new(2026, 12, 8, 8, 0, 0, TimeSpan.Zero);
 
-    // La raíz de contenido es una carpeta vacía, para no leer el appsettings.json que trae la referencia a Str.Api.
-    private readonly string _root = Directory.CreateTempSubdirectory("str-callback-").FullName;
     private readonly FakeTimeProvider _time = new(T0);
     private SizerConnectionStatus _status = null!;
-    private WebApplication _app = null!;
+    private IntegrationEndpointsHost _host = null!;
     private HttpClient _client = null!;
 
     public async Task InitializeAsync()
     {
         await pg.ResetAsync();
         _status = new SizerConnectionStatus(_time);
-
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
-        {
-            EnvironmentName = "Production",
-            ContentRootPath = _root,
-        });
-        builder.WebHost.UseTestServer();
-        builder.Services
-            .AddDbContext<StrDbContext>(o => o.UseNpgsql(pg.ConnectionString))
-            .AddScoped<IInbox>(sp => new EfInbox(sp.GetRequiredService<StrDbContext>()))
-            .AddScoped<SizerEventIngestor>()
-            .AddScoped<PlcEventIngestor>()
-            .AddSingleton(_status)
-            .AddSingleton(new PlcConnectionStatus(_time))
-            .AddSingleton<TimeProvider>(_time);
-        _app = builder.Build();
-        Endpoints.MapIntegrations(_app);
-        await _app.StartAsync();
-        _client = _app.GetTestClient();
+        _host = await IntegrationEndpointsHost.StartAsync(pg.ConnectionString, _time, sizer: _status);
+        _client = _host.Client;
     }
 
-    public async Task DisposeAsync()
-    {
-        _client.Dispose();
-        await _app.DisposeAsync();
-        Directory.Delete(_root, recursive: true);
-    }
+    public async Task DisposeAsync() => await _host.DisposeAsync();
 
     private Task<HttpResponseMessage> PostAsync(string body) =>
         _client.PostAsync(Path, new StringContent(body, Encoding.UTF8, "application/json"));
