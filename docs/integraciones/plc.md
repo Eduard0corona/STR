@@ -7,8 +7,8 @@ quedan preguntas abiertas (M1 a M12 en [preguntas-abiertas.md](../preguntas-abie
 La propuesta de estados de la recepción para revisar con el mecatrónico está en [plc-estados.md](plc-estados.md).
 Cuando se defina el protocolo real, solo cambia el proyecto `Str.Integrations.Plc`.
 La propuesta de contrato definitivo, para validar con el mecatrónico, está en [plc-contrato-v1.md](plc-contrato-v1.md)
-(ADR 0019). De ella ya está el latido, `POST /integrations/plc/v1/heartbeat` (sección 6). Mientras no se construya lo
-demás, el simulador y las pruebas usan el contrato de abajo.
+(ADR 0019). De ella ya están la lectura con su decisión, su estado, el peso con el id de su lectura y el latido
+(secciones 1, 2, 3 y 6). Falta el bin de salida (M6) y el modo sin STR; el simulador sigue con el contrato de abajo.
 
 ## Contrato provisional
 
@@ -59,5 +59,5 @@ y una ventana de tiempo, que es más frágil.
 | Evento | Regla |
 |---|---|
 | `LotCodeRead` | Valida el lote. Si es válido, registra el bin y activa el lote. Si no, deja el bin en revisión. |
-| `InboundBinWeighed` | Asigna el peso a la lectura validada o liberada más antigua sin peso de esa estación, y se salta las que están en revisión. Si no hay ninguna, el peso se pierde: solo se avisa a quien tenga el dashboard abierto, y no queda en `/api/overview` ni en el log, sino solo como evento crudo en `inbox_messages`. Ver el defecto conocido en el README («Pendientes»). |
+| `InboundBinWeighed` | Asigna el peso a la lectura validada o liberada más antigua sin peso de esa estación, y se salta las que están en revisión. Si no hay ninguna, el peso queda en «Pesos sin lectura», en la vista Técnico. Ver el defecto conocido en el README («Pendientes»); con el contrato v1 el peso trae el id de su lectura y no tiene ese defecto. |
 | `OutboundBinWeighed` | Registra el bin y lo liga con el pack más antiguo sin bin de esa salida. Si trae peso, encola el envío al ERP. |

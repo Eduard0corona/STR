@@ -33,7 +33,12 @@ public sealed class TraceabilityService(
         return lot;
     }
 
-    public async Task OnLotCodeReadAsync(string station, string lotCode, DateTimeOffset at, CancellationToken ct)
+    public Task OnLotCodeReadAsync(string station, string lotCode, DateTimeOffset at, CancellationToken ct) =>
+        OnLotCodeReadAsync(station, lotCode, at, requestId: null, ct);
+
+    /// <param name="requestId">El id que el PLC le dio a la lectura (contrato v1), o null con el contrato provisional.</param>
+    public async Task OnLotCodeReadAsync(
+        string station, string lotCode, DateTimeOffset at, string? requestId, CancellationToken ct)
     {
         var code = lotCode.Trim();
         InboundBin bin;
@@ -41,43 +46,91 @@ public sealed class TraceabilityService(
         var lot = code.Length == 0 ? null : await db.Lots.FirstOrDefaultAsync(l => l.Code == code, ct);
         if (code.Length == 0)
         {
-            bin = InboundBin.NeedsReview(station, code, "Código vacío", at);
+            bin = InboundBin.NeedsReview(station, code, "Código vacío", at, requestId);
         }
         else if (lot is null)
         {
-            bin = InboundBin.NeedsReview(station, code, "Lote no registrado", at);
+            bin = InboundBin.NeedsReview(station, code, "Lote no registrado", at, requestId);
         }
         else if (lot.Status == LotStatus.Closed)
         {
-            bin = InboundBin.NeedsReview(station, code, "Lote ya cerrado", at);
+            bin = InboundBin.NeedsReview(station, code, "Lote ya cerrado", at, requestId);
         }
         else
         {
-            bin = InboundBin.Validated(station, lot, at);
+            bin = InboundBin.Validated(station, lot, at, requestId);
             if (lot.Status == LotStatus.Pending) await ActivateAsync(lot, at, ct);
         }
 
         db.InboundBins.Add(bin);
+        if (requestId is not null) await LinkWaitingWeightsAsync(bin, station, requestId, at, ct);
         Changed("inbound-bin");
     }
 
-    public async Task OnInboundBinWeighedAsync(string station, decimal netWeightKg, DateTimeOffset at, CancellationToken ct)
+    // Un peso que llegó antes que su lectura (el CSV del PLC fuera de orden, o la lectura respondió 503 y el peso no)
+    // la estaba esperando. El primero queda en el bin; si hay más, serían repesajes (E5) y siguen sin bin.
+    private async Task LinkWaitingWeightsAsync(
+        InboundBin bin, string station, string requestId, DateTimeOffset at, CancellationToken ct)
+    {
+        var waiting = await db.UnlinkedWeights
+            .Where(w => w.Station == station && w.ReadRequestId == requestId && w.LinkedAt == null)
+            .OrderBy(w => w.Id)
+            .ToListAsync(ct);
+        if (waiting.Count == 0) return;
+
+        waiting[0].LinkTo(bin, at);
+        foreach (var other in waiting.Skip(1)) other.ReadingWasAlreadyWeighed();
+        Changed("unlinked-weight");
+    }
+
+    /// <summary>
+    /// Contrato provisional: el peso va a la lectura validada o liberada más antigua sin peso de la estación, y se salta
+    /// las que están en revisión (defecto conocido, README «Pendientes»). Si no hay ninguna, queda como peso sin lectura.
+    /// Nunca toma una lectura del contrato v1: esa espera el peso que trae su id, y si este se la llevara, el peso bueno
+    /// se quedaría sin bin y el lote cargaría uno ajeno.
+    /// </summary>
+    /// <param name="sourceKey">La clave del evento en el inbox: el peso sin lectura se guarda una sola vez por evento.</param>
+    public async Task OnInboundBinWeighedAsync(
+        string station, decimal netWeightKg, DateTimeOffset at, string sourceKey, CancellationToken ct)
     {
         var bin = await db.InboundBins
-            .Where(b => b.Station == station && b.NetWeightKg == null
+            .Where(b => b.Station == station && b.NetWeightKg == null && b.RequestId == null
                 && (b.Status == InboundBinStatus.Validated || b.Status == InboundBinStatus.Released))
             .OrderBy(b => b.Id)
             .FirstOrDefaultAsync(ct);
 
         if (bin is null)
         {
-            // El evento queda en el inbox; aquí solo se avisa.
+            db.UnlinkedWeights.Add(UnlinkedWeight.Record(
+                station, netWeightKg, at, sourceKey, readRequestId: null, UnlinkedWeight.NoReadingAvailable));
             notifier.Queue("warning", new { message = $"Llegó un peso de {netWeightKg} kg en {station} sin bin pendiente." });
+            Changed("unlinked-weight");
             return;
         }
 
         bin.SetWeight(netWeightKg, at);
         Changed("inbound-bin");
+    }
+
+    /// <summary>
+    /// Contrato v1: el peso trae el id de su lectura y queda en ese bin, esté como esté. Si la lectura todavía no llega,
+    /// o ya tiene peso, queda como peso sin lectura; en el primer caso se liga cuando llega.
+    /// </summary>
+    public async Task OnInboundWeightForReadAsync(
+        string station, string readRequestId, decimal netWeightKg, DateTimeOffset at, string sourceKey,
+        CancellationToken ct)
+    {
+        var bin = await db.InboundBins.FirstOrDefaultAsync(b => b.Station == station && b.RequestId == readRequestId, ct);
+        if (bin is not null && bin.NetWeightKg is null)
+        {
+            bin.SetOwnWeight(netWeightKg, at);
+            Changed("inbound-bin");
+            return;
+        }
+
+        var reason = bin is null ? UnlinkedWeight.ReadingNotYetReceived : UnlinkedWeight.ReadingAlreadyWeighed;
+        db.UnlinkedWeights.Add(UnlinkedWeight.Record(station, netWeightKg, at, sourceKey, readRequestId, reason));
+        Changed("unlinked-weight");
     }
 
     public async Task ReleaseInboundBinAsync(long id, string user, DateTimeOffset now, CancellationToken ct)

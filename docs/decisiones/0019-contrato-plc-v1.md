@@ -1,7 +1,9 @@
 # 0019. Contrato STR–PLC, versión 1
 
-**Estado:** propuesta (11 de diciembre de 2026). Falta que el mecatrónico la valide. Solo el latido está implementado
-(11 de diciembre): el mecatrónico ya confirmó que lo manda por la API (M10), y no depende de lo demás.
+**Estado:** propuesta (11 de diciembre de 2026). Falta que el mecatrónico la valide. Implementados el 11 de diciembre:
+el latido, que el mecatrónico ya confirmó (M10); y, a pedido del usuario y antes de esa validación, la lectura con su
+decisión, su estado, el peso con el id de su lectura y la lista de requests rechazados. Si el mecatrónico cambia el
+formato, solo cambia `Str.Integrations.Plc`. Falta el bin de salida, que depende de M6, y el modo sin STR.
 
 ## Contexto
 El 11 de diciembre el mecatrónico respondió casi todas las preguntas del PLC ([preguntas-abiertas.md](../preguntas-abiertas.md)):
@@ -50,6 +52,20 @@ Proponer al mecatrónico el contrato de [plc-contrato-v1.md](../integraciones/pl
   como el callback del Sizer actualiza `SizerConnectionStatus`. No cambia la trazabilidad y repetirlo no duplica nada,
   así que no pasa por el inbox ni se guarda en la base. La vista Técnico y el diagnóstico (ADR 0018) muestran el último
   latido de cada estación, y el PLC sale en rojo si una deja de mandarlo por más de `Plc:HeartbeatTimeoutSeconds`.
+
+### Lo que se decidió al construirlo
+- **La clave del inbox es `v1:estación:requestId`.** El prefijo evita que un id del contrato v1 choque con uno del
+  provisional que usa el simulador. Lectura y peso comparten la numeración de su estación.
+- **El procesador del inbox se despierta con `IInboxSignal`** cuando entra una lectura, en vez de esperar su siguiente
+  vuelta: sin eso, el segundo que duerme se comería parte de los 5 s.
+- **`Plc:DecisionWaitMilliseconds`** (3000) es la espera; STR no arranca si es negativa o de 5000 o más.
+- **El peso que trae el id de su lectura se acepta en cualquier estado del bin.** Con la regla del más antiguo, pesar
+  un bin en revisión podía dejar el peso en otro bin; con el id no hay riesgo. Uno rechazado guarda su peso sin lote.
+- **Un peso que no queda en ningún bin se guarda en `unlinked_weights`**, con clave única por evento, y nunca se borra:
+  si su lectura llega después, se liga y queda la constancia. También guarda el peso que el contrato provisional
+  descartaba. La vista Técnico y el diagnóstico los muestran.
+- **Los requests rechazados (`400`, `409`) se guardan en memoria**, los últimos 50, con lo que trajeron sin caracteres
+  de control; la vista Técnico muestra 20 y el log los guarda todos. Incluye los del contrato provisional y del latido.
 
 ### Cómo responde STR en menos de 5 segundos
 El endpoint de la lectura guarda el mensaje en el inbox, como hoy, y despierta al `InboxProcessor` en vez de esperar su

@@ -1,0 +1,206 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Str.Application.Abstractions;
+using Str.Domain.Traceability;
+
+namespace Str.Integrations.Plc;
+
+/// <summary>Lectura de recepción del contrato v1: <c>{ requestId, station, lotCode, occurredAt, resent? }</c>.</summary>
+public sealed class PlcReadRequest
+{
+    public string? RequestId { get; set; }
+    public string? Station { get; set; }
+    public string? LotCode { get; set; }
+    public DateTimeOffset? OccurredAt { get; set; }
+
+    /// <summary>Viene del CSV del PLC. Se acepta, pero no cambia nada ni cuenta al comparar un request repetido.</summary>
+    public bool? Resent { get; set; }
+}
+
+/// <summary>Peso de un bin de entrada del contrato v1: trae el requestId de su lectura.</summary>
+public sealed class PlcWeightRequest
+{
+    public string? RequestId { get; set; }
+    public string? Station { get; set; }
+    public string? ReadRequestId { get; set; }
+    public decimal? NetWeightKg { get; set; }
+    public DateTimeOffset? OccurredAt { get; set; }
+    public bool? Resent { get; set; }
+}
+
+public static class PlcV1EventTypes
+{
+    public const string ReceptionRead = "ReceptionRead";
+    public const string ReceptionWeight = "ReceptionWeight";
+}
+
+/// <summary>Lo que se contesta al PLC: el código HTTP y el cuerpo en JSON.</summary>
+public sealed record PlcReply(int StatusCode, object Body);
+
+/// <summary>
+/// La recepción del contrato v1 (ADR 0019, docs/integraciones/plc-contrato-v1.md). Todo pasa por el inbox con la clave
+/// «v1:estación:requestId», igual que el contrato provisional: lo único nuevo es que la lectura espera a que el
+/// InboxProcessor la procese y contesta la decisión, porque el PLC tiene el bin detenido y le da 5 s a STR (M5). Así se
+/// conservan el orden del inbox, una transacción por evento y los avisos a SignalR después del commit.
+/// </summary>
+public sealed class PlcReception(
+    IInbox inbox, IInboxSignal signal, IStrDbContext db, PlcRejections rejections, PlcOptions options, TimeProvider time)
+{
+    public const string ReadsEndpoint = "POST /integrations/plc/v1/reception/reads";
+    public const string ReadStatusEndpoint = "GET /integrations/plc/v1/reception/reads";
+    public const string WeightsEndpoint = "POST /integrations/plc/v1/reception/weights";
+
+    /// <summary>El tope de netWeightKg: lo que cabe en la columna (12 dígitos, 3 decimales).</summary>
+    public const decimal MaxWeightKg = 999_999_999.999m;
+
+    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(100);
+    private const string ReusedId = "El requestId ya se usó con otro contenido: STR no procesó nada.";
+
+    public static string Key(string station, string requestId) => $"v1:{station}:{requestId}";
+
+    public async Task<PlcReply> ReadAsync(string body, CancellationToken ct)
+    {
+        var (request, error) = Parse<PlcReadRequest>(body);
+        error ??= PlcIds.Check("requestId", request!.RequestId)
+            ?? PlcIds.Check("station", request.Station)
+            ?? (request.LotCode is null ? "Falta lotCode." : null)
+            ?? (request.LotCode!.Length > 100 ? "lotCode lleva a lo más 100 caracteres." : null)
+            // PostgreSQL no guarda el carácter nulo: la lectura fallaría en cada intento y detendría la cola del inbox.
+            ?? (request.LotCode.Any(char.IsControl) ? "lotCode no puede llevar caracteres de control." : null)
+            ?? (request.OccurredAt is null ? "Falta occurredAt." : null);
+        if (error is not null || request is null)
+            return Reject(ReadsEndpoint, 400, request?.Station, request?.RequestId, error ?? "Cuerpo vacío.");
+
+        var station = request.Station!;
+        var requestId = request.RequestId!;
+        var key = Key(station, requestId);
+        var isNew = await inbox.TryAddAsync(
+            PlcEventIngestor.Source, key, PlcV1EventTypes.ReceptionRead, body, sequence: null, ct);
+        if (!isNew && !await StoredIsSameAsync<PlcReadRequest>(key, PlcV1EventTypes.ReceptionRead, request, SameRead, ct))
+            return Reject(ReadsEndpoint, 409, station, requestId, ReusedId);
+        signal.Notify();
+
+        // Un request repetido espera igual: si la primera vez contestó 202, esta vez puede llegar la decisión.
+        var deadline = time.GetUtcNow() + TimeSpan.FromMilliseconds(options.DecisionWaitMilliseconds);
+        while (true)
+        {
+            var entry = await inbox.FindAsync(PlcEventIngestor.Source, key, ct);
+            var bin = entry?.State == InboxState.Processed ? await FindBinAsync(station, requestId, ct) : null;
+            if (bin is not null)
+                return new PlcReply(200, new
+                {
+                    requestId,
+                    // Lo mismo que la primera vez: un bin que luego se liberó o se rechazó empezó en revisión.
+                    decision = bin.Status == InboundBinStatus.Validated ? "valid" : "review",
+                    lotCode = bin.LotCode,
+                    reason = bin.Status == InboundBinStatus.Validated ? null : bin.ReviewReason,
+                });
+            // Agotó sus intentos (o se procesó sin dejar bin): STR ya no la va a decidir. Un reenvío desde el CSV no
+            // puede recibir «pending», o el PLC dejaría el bin detenido esperando algo que no va a llegar.
+            if (entry?.State is InboxState.Abandoned or InboxState.Processed)
+                return new PlcReply(200, new
+                {
+                    requestId,
+                    decision = "failed",
+                    lotCode = request.LotCode,
+                    reason = "STR no pudo procesar la lectura tras sus reintentos.",
+                });
+            if (entry is null || time.GetUtcNow() >= deadline) break;
+            await Task.Delay(PollInterval, time, ct);
+        }
+        return new PlcReply(202, new { requestId, status = "pending" });
+    }
+
+    public async Task<PlcReply> ReadStatusAsync(string station, string requestId, CancellationToken ct)
+    {
+        var error = PlcIds.Check("station", station) ?? PlcIds.Check("requestId", requestId);
+        if (error is not null) return Reject(ReadStatusEndpoint, 400, station, requestId, error);
+
+        var entry = await inbox.FindAsync(PlcEventIngestor.Source, Key(station, requestId), ct);
+        if (entry is null || entry.EventType != PlcV1EventTypes.ReceptionRead)
+            return new PlcReply(404, new { error = "STR no tiene esa lectura." });
+
+        var bin = entry.State == InboxState.Processed ? await FindBinAsync(station, requestId, ct) : null;
+        var status = entry.State switch
+        {
+            InboxState.Processed when bin is not null => bin.Status switch
+            {
+                InboundBinStatus.Validated => "valid",
+                InboundBinStatus.PendingReview => "review",
+                InboundBinStatus.Released => "released",
+                _ => "rejected",
+            },
+            // Agotó sus intentos (o se procesó sin dejar bin, que no debería pasar): STR ya no la va a procesar.
+            InboxState.Processed or InboxState.Abandoned => "failed",
+            _ => "pending",
+        };
+        return new PlcReply(200, new { requestId, status, decidedAt = bin?.ReviewedAt });
+    }
+
+    public async Task<PlcReply> WeightAsync(string body, CancellationToken ct)
+    {
+        var (request, error) = Parse<PlcWeightRequest>(body);
+        error ??= PlcIds.Check("requestId", request!.RequestId)
+            ?? PlcIds.Check("station", request.Station)
+            ?? PlcIds.Check("readRequestId", request.ReadRequestId)
+            ?? request.NetWeightKg switch
+            {
+                null => "Falta netWeightKg.",
+                <= 0 => "netWeightKg tiene que ser mayor que 0.",
+                > MaxWeightKg => "netWeightKg es demasiado grande.",
+                _ => null,
+            }
+            ?? (request.OccurredAt is null ? "Falta occurredAt." : null);
+        if (error is not null || request is null)
+            return Reject(WeightsEndpoint, 400, request?.Station, request?.RequestId, error ?? "Cuerpo vacío.");
+
+        var key = Key(request.Station!, request.RequestId!);
+        var isNew = await inbox.TryAddAsync(
+            PlcEventIngestor.Source, key, PlcV1EventTypes.ReceptionWeight, body, sequence: null, ct);
+        if (!isNew && !await StoredIsSameAsync<PlcWeightRequest>(key, PlcV1EventTypes.ReceptionWeight, request, SameWeight, ct))
+            return Reject(WeightsEndpoint, 409, request.Station, request.RequestId, ReusedId);
+        signal.Notify();
+        return new PlcReply(200, new { requestId = request.RequestId, accepted = true, duplicate = !isNew });
+    }
+
+    // Un requestId repetido es un reenvío solo si trae lo mismo. Si el PLC reiniciara su numeración (M3), un bin nuevo
+    // llegaría con un id ya usado: tomarlo por reenvío perdería la lectura y le contestaría la decisión de otro bin.
+    // Se comparan los campos y no el texto, que puede cambiar de orden o de espacios; resent no cuenta.
+    private async Task<bool> StoredIsSameAsync<T>(
+        string key, string eventType, T request, Func<T, T, bool> same, CancellationToken ct) where T : class
+    {
+        var stored = await inbox.FindAsync(PlcEventIngestor.Source, key, ct);
+        if (stored is null || stored.EventType != eventType) return false;
+        var (previous, error) = Parse<T>(stored.Payload);
+        return error is null && same(previous!, request);
+    }
+
+    private static bool SameRead(PlcReadRequest a, PlcReadRequest b) =>
+        a.Station == b.Station && a.RequestId == b.RequestId && a.LotCode == b.LotCode && a.OccurredAt == b.OccurredAt;
+
+    private static bool SameWeight(PlcWeightRequest a, PlcWeightRequest b) =>
+        a.Station == b.Station && a.RequestId == b.RequestId && a.ReadRequestId == b.ReadRequestId
+        && a.NetWeightKg == b.NetWeightKg && a.OccurredAt == b.OccurredAt;
+
+    private Task<InboundBin?> FindBinAsync(string station, string requestId, CancellationToken ct) =>
+        db.InboundBins.AsNoTracking().FirstOrDefaultAsync(b => b.Station == station && b.RequestId == requestId, ct);
+
+    private PlcReply Reject(string endpoint, int statusCode, string? station, string? requestId, string reason)
+    {
+        rejections.Record(endpoint, statusCode, station, requestId, reason);
+        return new PlcReply(statusCode, new { error = reason });
+    }
+
+    private static (T? Value, string? Error) Parse<T>(string body) where T : class
+    {
+        try
+        {
+            var value = JsonSerializer.Deserialize<T>(body, PlcJson.V1Options);
+            return value is null ? (null, "Cuerpo vacío.") : (value, null);
+        }
+        catch (JsonException ex)
+        {
+            return (null, $"JSON inválido: {ex.Message}");
+        }
+    }
+}

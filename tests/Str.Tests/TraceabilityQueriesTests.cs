@@ -44,7 +44,7 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
     private async Task InboundBin(string code, decimal? kg, int minute = 0)
     {
         await Act(s => s.OnLotCodeReadAsync(In, code, T0.AddMinutes(minute), Ct));
-        if (kg is { } w) await Act(s => s.OnInboundBinWeighedAsync(In, w, T0.AddMinutes(minute), Ct));
+        if (kg is { } w) await Act(s => s.OnInboundBinWeighedAsync(In, w, T0.AddMinutes(minute), $"{In}:peso-{Guid.NewGuid()}", Ct));
     }
 
     private Task Pack(long packId, int outlet, params (int BatchId, string Name, int Count, decimal Kg)[] lots) =>

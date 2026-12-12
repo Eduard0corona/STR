@@ -12,6 +12,7 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
     public DbSet<Lot> Lots => Set<Lot>();
     public DbSet<InboundBin> InboundBins => Set<InboundBin>();
+    public DbSet<UnlinkedWeight> UnlinkedWeights => Set<UnlinkedWeight>();
     public DbSet<Pack> Packs => Set<Pack>();
     public DbSet<OutboundBin> OutboundBins => Set<OutboundBin>();
     public DbSet<ServiceRun> ServiceRuns => Set<ServiceRun>();
@@ -65,12 +66,31 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
         b.Entity<InboundBin>(e =>
         {
             e.ToTable("inbound_bins");
-            e.Property(x => x.Station).HasMaxLength(50);
+            // 64, como el nombre de estación que acepta el contrato v1 del PLC.
+            e.Property(x => x.Station).HasMaxLength(64);
+            e.Property(x => x.RequestId).HasMaxLength(64);
             e.Property(x => x.LotCode).HasMaxLength(100);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.NetWeightKg).HasPrecision(12, 3);
             e.HasOne(x => x.Lot).WithMany().HasForeignKey(x => x.LotId);
             e.HasIndex(x => new { x.Station, x.Status });
+            // Una lectura por id del PLC y estación: un request repetido nunca crea otro bin, aunque el inbox fallara.
+            e.HasIndex(x => new { x.Station, x.RequestId }).IsUnique().HasFilter("request_id IS NOT NULL");
+        });
+
+        b.Entity<UnlinkedWeight>(e =>
+        {
+            e.ToTable("unlinked_weights");
+            e.Property(x => x.Station).HasMaxLength(64);
+            e.Property(x => x.NetWeightKg).HasPrecision(12, 3);
+            e.Property(x => x.SourceKey).HasMaxLength(200);
+            e.Property(x => x.ReadRequestId).HasMaxLength(64);
+            e.Property(x => x.Reason).HasMaxLength(200);
+            e.HasOne(x => x.LinkedInboundBin).WithMany().HasForeignKey(x => x.LinkedInboundBinId);
+            // Un evento deja a lo más un peso sin lectura.
+            e.HasIndex(x => x.SourceKey).IsUnique();
+            e.HasIndex(x => new { x.Station, x.ReadRequestId });
+            e.HasIndex(x => x.LinkedAt);
         });
 
         b.Entity<Pack>(e =>

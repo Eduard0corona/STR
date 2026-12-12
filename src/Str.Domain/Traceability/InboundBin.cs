@@ -3,8 +3,9 @@ namespace Str.Domain.Traceability;
 public enum InboundBinStatus { Validated, PendingReview, Released, Rejected }
 
 /// <summary>
-/// Una lectura de código en recepción. PROVISIONAL: una lectura equivale a un bin,
-/// y el peso que llega después se asigna a la lectura más antigua sin peso de la misma estación.
+/// Una lectura de código en recepción. PROVISIONAL: una lectura equivale a un bin. Con el contrato provisional del PLC
+/// el peso que llega después se asigna a la lectura más antigua sin peso de la misma estación; con el contrato v1
+/// (ADR 0019) el peso trae el RequestId de su lectura y queda en su propio bin.
 /// </summary>
 public sealed class InboundBin
 {
@@ -12,6 +13,9 @@ public sealed class InboundBin
 
     public long Id { get; private set; }
     public string Station { get; private set; } = "";
+
+    /// <summary>El id que el PLC le dio a esta lectura (contrato v1). Único por estación; null en el contrato provisional.</summary>
+    public string? RequestId { get; private set; }
     public string LotCode { get; private set; } = "";
     public long? LotId { get; private set; }
     public Lot? Lot { get; private set; }
@@ -23,18 +27,21 @@ public sealed class InboundBin
     public string? ReviewedBy { get; private set; }
     public DateTimeOffset? ReviewedAt { get; private set; }
 
-    public static InboundBin Validated(string station, Lot lot, DateTimeOffset readAt) => new()
+    public static InboundBin Validated(string station, Lot lot, DateTimeOffset readAt, string? requestId = null) => new()
     {
         Station = station,
+        RequestId = requestId,
         LotCode = lot.Code,
         Lot = lot,
         Status = InboundBinStatus.Validated,
         ReadAt = readAt,
     };
 
-    public static InboundBin NeedsReview(string station, string lotCode, string reason, DateTimeOffset readAt) => new()
+    public static InboundBin NeedsReview(
+        string station, string lotCode, string reason, DateTimeOffset readAt, string? requestId = null) => new()
     {
         Station = station,
+        RequestId = requestId,
         LotCode = lotCode,
         Status = InboundBinStatus.PendingReview,
         ReviewReason = reason,
@@ -64,6 +71,19 @@ public sealed class InboundBin
     {
         if (!CanBeWeighed)
             throw new InvalidOperationException($"El bin {Id} no se puede pesar en estado {Status}.");
+        NetWeightKg = netWeightKg;
+        WeighedAt = at;
+    }
+
+    /// <summary>
+    /// El peso que trae el id de esta lectura. Se acepta en cualquier estado: el PLC dice de qué bin es, así que no hay
+    /// riesgo de que caiga en otro, como con la regla del más antiguo. Un bin en revisión guarda su peso y lo conserva
+    /// al liberarse; uno rechazado lo guarda sin lote. Un segundo peso no se aplica: sería un repesaje (E5).
+    /// </summary>
+    public void SetOwnWeight(decimal netWeightKg, DateTimeOffset at)
+    {
+        if (NetWeightKg is not null)
+            throw new InvalidOperationException($"El bin {Id} ya tiene peso.");
         NetWeightKg = netWeightKg;
         WeighedAt = at;
     }

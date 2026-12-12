@@ -34,11 +34,18 @@ public static class PlcEventTypes
     public static readonly string[] All = [LotCodeRead, InboundBinWeighed, OutboundBinWeighed];
 }
 
-public sealed record PlcIngestResult(bool Accepted, bool Duplicate, string? Error);
+/// <summary>Station y EventId van cuando se pudieron leer, también en un rechazo, para mostrarlo en la vista Técnico.</summary>
+public sealed record PlcIngestResult(bool Accepted, bool Duplicate, string? Error, string? Station = null, string? EventId = null);
 
 public static class PlcJson
 {
     public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
+
+    /// <summary>Las del contrato v1: además, toda hora tiene que traer su zona (<see cref="PlcZonedTimeConverter"/>).</summary>
+    public static readonly JsonSerializerOptions V1Options = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new PlcZonedTimeConverter() },
+    };
 }
 
 public sealed class PlcEventIngestor(IInbox inbox)
@@ -58,10 +65,11 @@ public sealed class PlcEventIngestor(IInbox inbox)
         }
 
         if (e is null) return new PlcIngestResult(false, false, "Cuerpo vacío.");
-        if (string.IsNullOrWhiteSpace(e.EventId)) return new PlcIngestResult(false, false, "Falta eventId.");
-        if (string.IsNullOrWhiteSpace(e.Station)) return new PlcIngestResult(false, false, "Falta station.");
+        if (string.IsNullOrWhiteSpace(e.EventId)) return new PlcIngestResult(false, false, "Falta eventId.", e.Station);
+        if (string.IsNullOrWhiteSpace(e.Station)) return new PlcIngestResult(false, false, "Falta station.", null, e.EventId);
         if (!PlcEventTypes.All.Contains(e.Type))
-            return new PlcIngestResult(false, false, $"type debe ser uno de: {string.Join(", ", PlcEventTypes.All)}.");
+            return new PlcIngestResult(false, false, $"type debe ser uno de: {string.Join(", ", PlcEventTypes.All)}.",
+                e.Station, e.EventId);
 
         var error = e.Type switch
         {
@@ -72,7 +80,7 @@ public sealed class PlcEventIngestor(IInbox inbox)
             PlcEventTypes.OutboundBinWeighed when e.OutletId is null => "Falta outletId.",
             _ => null,
         };
-        if (error is not null) return new PlcIngestResult(false, false, error);
+        if (error is not null) return new PlcIngestResult(false, false, error, e.Station, e.EventId);
 
         long? sequence = long.TryParse(e.EventId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;
         var isNew = await inbox.TryAddAsync(Source, $"{e.Station}:{e.EventId}", e.Type!, body, sequence, ct);
@@ -81,8 +89,8 @@ public sealed class PlcEventIngestor(IInbox inbox)
 
     // Lo que la base no puede guardar se rechaza aquí con 400. Si entrara al inbox, fallaría en cada intento: PostgreSQL
     // no guarda el carácter nulo, y un valor más largo que su columna no cabe. El evento detendría la cola unos 20 s y
-    // terminaría abandonado. Los largos son los de las columnas: station en inbound_bins y outbound_bins (50), lotCode
-    // y binCode (100), y la clave del inbox «station:eventId» (200).
+    // terminaría abandonado. Los largos son los de las columnas: station en outbound_bins (50; inbound_bins admite 64),
+    // lotCode y binCode (100), y la clave del inbox «station:eventId» (200).
     private static string? StorageError(PlcEvent e) =>
         Unstorable("station", e.Station, 50)
         ?? Unstorable("eventId", e.EventId, 200 - 50 - 1)
@@ -102,6 +110,23 @@ public sealed class PlcInboxHandler(TraceabilityService traceability) : IInboxHa
 
     public Task HandleAsync(InboxItem item, CancellationToken ct)
     {
+        // Contrato v1: el endpoint ya validó cada campo antes de guardarlo en el inbox.
+        if (item.EventType == PlcV1EventTypes.ReceptionRead)
+        {
+            var read = JsonSerializer.Deserialize<PlcReadRequest>(item.Payload, PlcJson.V1Options)
+                ?? throw new InvalidOperationException("Lectura de PLC vacía.");
+            return traceability.OnLotCodeReadAsync(
+                read.Station!, read.LotCode!, read.OccurredAt!.Value.ToUniversalTime(), read.RequestId, ct);
+        }
+        if (item.EventType == PlcV1EventTypes.ReceptionWeight)
+        {
+            var weight = JsonSerializer.Deserialize<PlcWeightRequest>(item.Payload, PlcJson.V1Options)
+                ?? throw new InvalidOperationException("Peso de PLC vacío.");
+            return traceability.OnInboundWeightForReadAsync(
+                weight.Station!, weight.ReadRequestId!, weight.NetWeightKg!.Value,
+                weight.OccurredAt!.Value.ToUniversalTime(), item.MessageKey, ct);
+        }
+
         var e = JsonSerializer.Deserialize<PlcEvent>(item.Payload, PlcJson.Options)
             ?? throw new InvalidOperationException("Evento de PLC vacío.");
         var at = e.OccurredAt?.ToUniversalTime() ?? item.ReceivedAt;
@@ -112,7 +137,7 @@ public sealed class PlcInboxHandler(TraceabilityService traceability) : IInboxHa
             PlcEventTypes.LotCodeRead =>
                 traceability.OnLotCodeReadAsync(station, e.LotCode ?? "", at, ct),
             PlcEventTypes.InboundBinWeighed =>
-                traceability.OnInboundBinWeighedAsync(station, e.WeightKg ?? 0m, at, ct),
+                traceability.OnInboundBinWeighedAsync(station, e.WeightKg ?? 0m, at, item.MessageKey, ct),
             PlcEventTypes.OutboundBinWeighed =>
                 traceability.OnOutboundBinWeighedAsync(station, e.BinCode ?? "", e.OutletId ?? 0, e.WeightKg, at, ct),
             _ => throw new InvalidOperationException($"Tipo de evento de PLC desconocido: {e.Type}"),

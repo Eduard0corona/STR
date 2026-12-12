@@ -46,34 +46,61 @@ public static class Endpoints
             return Results.Ok();
         });
 
-        app.MapPost("/integrations/plc/events", async (HttpRequest request, PlcEventIngestor ingestor, CancellationToken ct) =>
+        app.MapPost("/integrations/plc/events", async (HttpRequest request, PlcEventIngestor ingestor,
+            PlcRejections rejections, CancellationToken ct) =>
         {
             var result = await ingestor.IngestAsync(await ReadBodyAsync(request, ct), ct);
-            return result.Accepted
-                ? Results.Ok(new { accepted = true, duplicate = result.Duplicate })
-                : Results.BadRequest(new { accepted = false, error = result.Error });
+            if (result.Accepted) return Results.Ok(new { accepted = true, duplicate = result.Duplicate });
+            rejections.Record("POST /integrations/plc/events", 400, result.Station, result.EventId, result.Error ?? "");
+            return Results.BadRequest(new { accepted = false, error = result.Error });
         });
+
+        // Contrato v1 (ADR 0019). La lectura espera a que el InboxProcessor la procese para contestar la decisión.
+        app.MapPost("/integrations/plc/v1/reception/reads", async (HttpRequest request, PlcReception reception,
+            ILogger<PlcReception> log, CancellationToken ct) =>
+            await PlcReplyAsync(async () => await reception.ReadAsync(await ReadBodyAsync(request, ct), ct), log, ct));
+
+        app.MapGet("/integrations/plc/v1/reception/reads/{station}/{requestId}", async (string station, string requestId,
+            PlcReception reception, ILogger<PlcReception> log, CancellationToken ct) =>
+            await PlcReplyAsync(() => reception.ReadStatusAsync(station, requestId, ct), log, ct));
+
+        app.MapPost("/integrations/plc/v1/reception/weights", async (HttpRequest request, PlcReception reception,
+            ILogger<PlcReception> log, CancellationToken ct) =>
+            await PlcReplyAsync(async () => await reception.WeightAsync(await ReadBodyAsync(request, ct), ct), log, ct));
 
         // Latido del PLC (contrato v1, ADR 0019). No es un evento: no cambia la trazabilidad y repetirlo no duplica
         // nada, así que no pasa por el inbox. Solo dice que la comunicación con esa estación está viva.
         app.MapPost("/integrations/plc/v1/heartbeat", async (HttpRequest request, PlcConnectionStatus status,
-            TimeProvider time, ILoggerFactory logs, CancellationToken ct) =>
+            PlcRejections rejections, TimeProvider time, CancellationToken ct) =>
         {
+            const string endpoint = "POST /integrations/plc/v1/heartbeat";
             var parsed = PlcHeartbeatParser.Parse(await ReadBodyAsync(request, ct));
-            if (parsed.Error is not null) return Results.BadRequest(new { error = parsed.Error });
-            if (!status.HeartbeatReceived(parsed.Station!))
-            {
-                logs.CreateLogger("Str.Api.PlcHeartbeat").LogWarning(
-                    "Latido rechazado de la estación {Station}: ya hay {Max} estaciones registradas", parsed.Station,
-                    PlcConnectionStatus.MaxStations);
-                return Results.BadRequest(new
-                {
-                    error = $"STR ya registra el latido de {PlcConnectionStatus.MaxStations} estaciones y no acepta otra " +
-                        "hasta que se reinicie.",
-                });
-            }
-            return Results.Ok(new { serverTime = time.GetUtcNow() });
+            var error = parsed.Error
+                ?? (status.HeartbeatReceived(parsed.Station!) ? null
+                    : $"STR ya registra el latido de {PlcConnectionStatus.MaxStations} estaciones y no acepta otra " +
+                      "hasta que se reinicie.");
+            if (error is null) return Results.Ok(new { serverTime = time.GetUtcNow() });
+            rejections.Record(endpoint, 400, parsed.Station, null, error);
+            return Results.BadRequest(new { error });
         });
+    }
+
+    // El contrato promete 503 cuando STR no pudo atender el request (la base caída, por ejemplo): el PLC lo guarda en su
+    // CSV y lo reenvía con el mismo requestId, que el inbox reconoce si alcanzó a entrar. Un 500 sin cuerpo podría
+    // tomarse por un request mal formado, que el PLC no reenvía, y el evento se perdería.
+    private static async Task<IResult> PlcReplyAsync(Func<Task<PlcReply>> call, ILogger log, CancellationToken ct)
+    {
+        try
+        {
+            var reply = await call();
+            return Results.Json(reply.Body, statusCode: reply.StatusCode);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            log.LogError(ex, "No se pudo atender un request del contrato v1 del PLC");
+            return Results.Json(new { error = "STR no pudo atender el request. Reenvíalo con el mismo requestId." },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
     }
 
     // Acciones de operador. PENDIENTE: usuarios y roles; por ahora el nombre llega en la petición.
@@ -141,6 +168,7 @@ public static class Endpoints
 
             var outboundBins = await queries.RecentOutboundBinsAsync(30, ct);
             var pendingReview = await queries.PendingReviewAsync(100, ct);
+            var unlinkedWeights = await queries.UnlinkedWeightsAsync(50, ct);
             var activeLots = await queries.ActiveLotsAsync(ct);
 
             var outbox = await db.Outbox.AsNoTracking()
@@ -155,7 +183,11 @@ public static class Endpoints
                 .Select(m => new { m.Id, m.Source, m.EventType, m.Attempts, m.LastError })
                 .ToListAsync(ct);
 
-            return Results.Ok(new { lots, activeLots, inboundBins, pendingReview, packs, outboundBins, outbox, inboxPending, inboxFailed });
+            return Results.Ok(new
+            {
+                lots, activeLots, inboundBins, pendingReview, unlinkedWeights, packs, outboundBins, outbox, inboxPending,
+                inboxFailed,
+            });
         });
 
         // Trazabilidad. El código va en la query string y no en la ruta: un código de lote podría traer «/».

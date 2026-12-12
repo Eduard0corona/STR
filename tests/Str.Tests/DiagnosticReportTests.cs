@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Str.Api.Status;
 using Str.Application.Traceability;
+using Str.Domain.Traceability;
 using Str.Infrastructure.Messaging;
 using Str.Infrastructure.Monitoring;
 using Str.Infrastructure.Persistence;
@@ -42,7 +43,8 @@ public sealed class DiagnosticReportTests(PostgresFixture pg) : IAsyncLifetime
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
-    private async Task<string> Report(StrDbContext db, SizerConnectionStatus sizer, PlcConnectionStatus? plc = null)
+    private async Task<string> Report(
+        StrDbContext db, SizerConnectionStatus sizer, PlcConnectionStatus? plc = null, PlcRejections? rejections = null)
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -61,6 +63,7 @@ public sealed class DiagnosticReportTests(PostgresFixture pg) : IAsyncLifetime
             queries,
             sizer,
             plc ?? new PlcConnectionStatus(_time),
+            rejections ?? new PlcRejections(_time),
             new ServiceRunRecorder(
                 services.GetRequiredService<IServiceScopeFactory>(), _time, NullLogger<ServiceRunRecorder>.Instance),
             options,
@@ -70,7 +73,8 @@ public sealed class DiagnosticReportTests(PostgresFixture pg) : IAsyncLifetime
             new Env(),
             _time,
             NullLogger<SystemStatus>.Instance);
-        return await new DiagnosticReport(status, queries, sizer, NullLogger<DiagnosticReport>.Instance).BuildAsync(Ct);
+        return await new DiagnosticReport(status, queries, new TraceabilityQueries(db), sizer, NullLogger<DiagnosticReport>.Instance)
+            .BuildAsync(Ct);
     }
 
     [Fact]
@@ -83,6 +87,8 @@ public sealed class DiagnosticReportTests(PostgresFixture pg) : IAsyncLifetime
             await inbox.TryAddAsync("sizer", "PackComplete:a:11", "PackComplete", "{}", 11, Ct);
             // El Sizer reinició su numeración: el último recibido es el 3, aunque el 11 sea mayor.
             await inbox.TryAddAsync("sizer", "PackComplete:b:3", "PackComplete", "{}", 3, Ct);
+            db.UnlinkedWeights.Add(UnlinkedWeight.Record(
+                "recepcion-1", 401.2m, T0, "v1:recepcion-1:W-1", "R-9", UnlinkedWeight.ReadingNotYetReceived));
             db.Inbox.Add(new InboxMessage
             {
                 Source = "sizer", MessageKey = "BatchChange:12:b", EventType = "BatchChange", Payload = "{}",
@@ -97,9 +103,11 @@ public sealed class DiagnosticReportTests(PostgresFixture pg) : IAsyncLifetime
         sizer.CallbackReceived();
         var plc = new PlcConnectionStatus(_time);
         plc.HeartbeatReceived("recepcion-1");
+        var rejections = new PlcRejections(_time);
+        rejections.Record(PlcReception.ReadsEndpoint, 400, "recepcion-1", "R-1", "Falta occurredAt.");
 
         await using var read = pg.CreateContext();
-        var text = await Report(read, sizer, plc);
+        var text = await Report(read, sizer, plc, rejections);
 
         Assert.Contains("Diagnóstico de STR", text);
         Assert.Contains("- Base de datos: bien.", text);
@@ -108,6 +116,9 @@ public sealed class DiagnosticReportTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Contains("Suscripciones: PackComplete aceptada", text);
         Assert.Contains("- PLC: bien. Con comunicación: último latido hace 0 s.", text);
         Assert.Contains("- recepcion-1: 2026-12-10 08:00:00 UTC.", text);
+        Assert.Contains("- 2026-12-10 08:00:00 UTC 400 POST /integrations/plc/v1/reception/reads, estación recepcion-1, id R-1: Falta occurredAt.", text);
+        Assert.Contains("1 en total.", text);
+        Assert.Contains("- recepcion-1, 401.200 kg, pesado 2026-12-10 08:00:00 UTC, lectura R-9: Su lectura todavía no llega.", text);
         Assert.Contains("- PackComplete: cursor 10", text);
         Assert.Contains("último recibido 3.", text);
         // El error queda en una línea y cortado: el texto tiene que caber en un mensaje.
@@ -167,8 +178,8 @@ public sealed class DiagnosticReportTests(PostgresFixture pg) : IAsyncLifetime
 
         Assert.Contains("- Base de datos: falla.", text);
         Assert.Contains("Última falla: Subscribe 2026-12-10 08:00:00 UTC, falló: Connection refused", text);
-        // La recuperación, los eventos sin procesar y los huecos salen de la base.
-        Assert.Equal(3, text.Split("No se pudo consultar: la base no responde.").Length - 1);
+        // La recuperación, los eventos sin procesar, los pesos sin lectura y los huecos salen de la base.
+        Assert.Equal(4, text.Split("No se pudo consultar: la base no responde.").Length - 1);
         Assert.Contains("Configuración", text);
     }
 }
