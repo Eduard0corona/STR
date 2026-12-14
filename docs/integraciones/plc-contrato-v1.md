@@ -7,6 +7,9 @@ rechazado. Falta el bin de salida (4) y el modo sin STR (5); mientras tanto, el 
 provisional de [plc.md](plc.md). Lo marcado **Por confirmar** es lo que falta acordar: si el mecatrónico cambia algo,
 solo cambia el proyecto `Str.Integrations.Plc`.
 
+Para probarlo contra STR antes de programar el PLC, con los requests listos para copiar:
+[guion de prueba](../pruebas/guion-plc-v1.md).
+
 ## Cómo se habla
 
 - **El PLC llama a STR.** STR expone una API REST con JSON, y el PLC manda un request por cada cosa que pasa en la
