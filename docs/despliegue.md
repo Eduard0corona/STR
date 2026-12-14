@@ -100,7 +100,13 @@ Técnico, «Salud de las conexiones» dice qué falta (por ejemplo, si el Sizer 
 ## 4. Actualizar una versión
 
 `/etc/str/str.env` no se toca: se queda con la configuración de la planta. Si la versión nueva agrega opciones, las
-trae `deploy/str.env.example`.
+trae `deploy/str.env.example`. Un cambio en una línea que ya existe no llega así; esos van aquí, y se aplican con
+`sudoedit /etc/str/str.env` antes de arrancar:
+
+- **Desde la prueba de carga del 14 de diciembre de 2026:** `ConnectionStrings__Str` termina en
+  `;Maximum Pool Size=30`. Sin él, en una ráfaga del PLC PostgreSQL rechaza conexiones y el PLC recibe `503`
+  ([prueba de carga](pruebas/2026-12-14-carga-plc-v1.md)). `sudo grep -c "Maximum Pool Size" /etc/str/str.env` da
+  `1` si ya lo tiene, sin mostrar la contraseña.
 
 ```bash
 cd /tmp/str-nueva
