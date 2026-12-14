@@ -3,9 +3,10 @@
 **Estado: propuesta para validar con el mecatrónico.** Sale de sus respuestas del 11 de diciembre de 2026
 ([preguntas-abiertas.md](../preguntas-abiertas.md)) y del [ADR 0019](../decisiones/0019-contrato-plc-v1.md). De esta
 versión, STR ya recibe la lectura (1), su estado (2), el peso (3) y el latido (6), y deja a la vista cada request
-rechazado. Falta el bin de salida (4) y el modo sin STR (5); mientras tanto, el simulador sigue con el contrato
-provisional de [plc.md](plc.md). Lo marcado **Por confirmar** es lo que falta acordar: si el mecatrónico cambia algo,
-solo cambia el proyecto `Str.Integrations.Plc`.
+rechazado. Falta el bin de salida (4) y el modo sin STR (5). El simulador del dashboard manda la lectura, el peso y el
+latido por este contrato, con la estación `simulador`, y el bin de salida por el provisional de [plc.md](plc.md). Lo
+marcado **Por confirmar** es lo que falta acordar: si el mecatrónico cambia algo, solo cambia el proyecto
+`Str.Integrations.Plc`.
 
 Para probarlo contra STR antes de programar el PLC, con los requests listos para copiar:
 [guion de prueba](../pruebas/guion-plc-v1.md).
