@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Str.Api;
 using Str.Application.Abstractions;
 using Str.Application.Traceability;
@@ -44,13 +45,14 @@ public sealed class IntegrationEndpointsHost : IAsyncDisposable
 
     /// <summary>
     /// Como la API: la infraestructura completa, con el InboxProcessor corriendo (si <paramref name="processInbox"/>) y
-    /// los handlers reales del PLC, para probar la recepción v1 de punta a punta.
+    /// los handlers reales del Sizer y del PLC, para probar la recepción v1 de punta a punta.
     /// </summary>
     public static Task<IntegrationEndpointsHost> StartWithInboxAsync(
-        PostgresFixture pg, NotificationProbe probe, PlcRejections rejections, PlcOptions plcOptions, bool processInbox) =>
+        PostgresFixture pg, NotificationProbe probe, PlcRejections rejections, PlcOptions plcOptions, bool processInbox,
+        string? connectionString = null) =>
         new IntegrationEndpointsHost().StartAsync(services =>
         {
-            services.AddInfrastructure(pg.ConnectionString);
+            services.AddInfrastructure(connectionString ?? pg.ConnectionString);
             if (!processInbox) services.RemoveAll<IHostedService>();
             services
                 .AddSingleton(probe)
@@ -60,6 +62,7 @@ public sealed class IntegrationEndpointsHost : IAsyncDisposable
                 .AddSingleton<ISizerGateway>(new FakeSizerGateway())
                 .AddSingleton(new TraceabilityOptions())
                 .AddScoped<TraceabilityService>()
+                .AddScoped<IInboxHandler, SizerInboxHandler>()
                 .AddScoped<IInboxHandler, PlcInboxHandler>();
             AddEndpointServices(services, TimeProvider.System, null, null, rejections, plcOptions);
         });
@@ -88,6 +91,8 @@ public sealed class IntegrationEndpointsHost : IAsyncDisposable
             ContentRootPath = _root,
         });
         builder.WebHost.UseTestServer();
+        // Como appsettings.json, que esta raíz vacía no lee: cada SQL en la consola haría lentas las pruebas de carga.
+        builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning);
         configure(builder.Services);
         _app = builder.Build();
         Endpoints.MapIntegrations(_app);

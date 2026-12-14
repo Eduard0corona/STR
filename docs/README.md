@@ -13,7 +13,7 @@
 | [integraciones/plc-estados.md](integraciones/plc-estados.md) | Propuesta de estados de la recepción para revisar con el mecatrónico (M12). |
 | [integraciones/plc-contrato-v1.md](integraciones/plc-contrato-v1.md) | Propuesta del contrato STR–PLC por API REST, para validar con el mecatrónico (ADR 0019). |
 | [decisiones/](decisiones/) | Una decisión de diseño por archivo (ADR). |
-| [pruebas/](pruebas/) | Resultados de las pruebas en planta, con sus capturas. |
+| [pruebas/](pruebas/) | Guiones y resultados de las pruebas: en planta, con sus capturas, y de carga. |
 | [prompts-claude-code.md](prompts-claude-code.md) | Prompts para continuar el trabajo con Claude Code. |
 | [revision-automatica.md](revision-automatica.md) | Revisión automática de los pull requests con Claude. |
 
