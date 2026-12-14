@@ -145,7 +145,7 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (284 pruebas). Usa Testcontainers y necesita Docker.
+- `dotnet test Str.slnx` pasa completo (285 pruebas). Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
 - El dashboard consulta la trazabilidad por bin de salida o por lote (ADR 0013). Es por lote, no por bin de entrada:
@@ -164,7 +164,9 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
   al inbox con la clave `v1:estación:requestId`, despierta al `InboxProcessor` (`IInboxSignal`) y espera hasta
   `Plc:DecisionWaitMilliseconds` (3 s) para contestar `valid` o `review`; si no alcanza, `202`, y el PLC consulta el
   estado. El bin guarda el `requestId` (`UNIQUE (station, request_id)`), y el peso que trae ese id queda en su bin,
-  esté como esté. Un id repetido con otro contenido responde `409`.
+  esté como esté. Un id repetido con otro contenido responde `409`. El simulador del dashboard manda la recepción con el
+  v1 (estación `simulador`) y el bin de salida con el provisional; Trazabilidad y Operación muestran la estación y el
+  `requestId` de cada bin de entrada.
 - Un peso que no queda en ningún bin se guarda en `unlinked_weights` (clave única por evento) y se ve en «Pesos sin
   lectura», en la vista Técnico; si su lectura llega después, se liga. Los requests del PLC rechazados (`400`, `409`)
   se guardan en memoria (`PlcRejections`) y se ven en la vista Técnico y en el diagnóstico.

@@ -275,6 +275,22 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task Inbound_bins_carry_the_plc_request_id_when_the_v1_contract_sent_it()
+    {
+        // Con el requestId, el mecatrónico ubica en su log o en su CSV el bin que ve en el dashboard.
+        await Lot("L-001");
+        await Act(s => s.OnLotCodeReadAsync(In, "L-001", T0, "R-000123", Ct));
+        await Act(s => s.OnLotCodeReadAsync(In, "EXTERNO", T0.AddMinutes(1), "R-000124", Ct));
+        await InboundBin("L-001", null, 2); // contrato provisional: sin requestId
+
+        var trace = await Query(q => q.LotAsync("L-001", Ct));
+        var pending = await Query(q => q.PendingReviewAsync(10, Ct));
+
+        Assert.Equal(new[] { "R-000123", null }, trace!.Inbound.Bins.Select(b => b.RequestId));
+        Assert.Equal("R-000124", Assert.Single(pending.Bins).RequestId);
+    }
+
+    [Fact]
     public async Task Active_lots_include_a_running_lot_older_than_the_recent_ones()
     {
         await Lot("L-001");

@@ -11,6 +11,8 @@ export type Lot = {
 export type InboundBin = {
   id: number;
   station: string;
+  /** El id que el PLC le dio a la lectura (contrato v1); null con el contrato provisional. */
+  requestId: string | null;
   lotCode: string;
   status: "Validated" | "PendingReview" | "Released" | "Rejected";
   reviewReason: string | null;
@@ -124,6 +126,61 @@ export const registerLot = (code: string) => send("/api/lots", { code });
 export const releaseBin = (id: number) => send(`/api/inbound-bins/${id}/release`, { user: "operador" });
 export const rejectBin = (id: number) => send(`/api/inbound-bins/${id}/reject`, { user: "operador" });
 export const sendPlcEvent = (body: PlcEventBody) => send("/integrations/plc/events", body);
+
+// ---------- Contrato v1 del PLC (docs/integraciones/plc-contrato-v1.md), para el simulador ----------
+
+export type PlcReadBody = { requestId: string; station: string; lotCode: string; occurredAt: string; resent?: boolean };
+export type PlcWeightBody = {
+  requestId: string;
+  station: string;
+  readRequestId: string;
+  netWeightKg: number;
+  occurredAt: string;
+  resent?: boolean;
+};
+
+/** 200: la decisión. 202: STR guardó la lectura pero no alcanzó a decidir; el PLC consulta el estado. */
+export type PlcReadReply = {
+  requestId: string;
+  decision?: "valid" | "review" | "failed";
+  lotCode?: string;
+  reason?: string | null;
+  status?: "pending";
+};
+export type PlcReadState = "valid" | "review" | "released" | "rejected" | "pending" | "failed";
+export type PlcReadStatus = { requestId: string; status: PlcReadState; decidedAt: string | null };
+export type PlcWeightReply = { requestId: string; accepted: boolean; duplicate: boolean };
+
+/** Manda un request del contrato v1. Devuelve el cuerpo de un 200 o un 202; un 400, 409 o 503 lanza con su motivo. */
+async function sendPlc<T>(url: string, body: unknown): Promise<T> {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  let data: unknown = null;
+  try {
+    data = await response.json();
+  } catch {
+    /* respuesta sin cuerpo */
+  }
+  if (!response.ok) {
+    const error = (data as { error?: unknown } | null)?.error;
+    throw new Error(typeof error === "string" ? `${response.status}: ${error}` : `Error ${response.status}`);
+  }
+  return data as T;
+}
+
+export const sendPlcRead = (body: PlcReadBody) => sendPlc<PlcReadReply>("/integrations/plc/v1/reception/reads", body);
+export const sendPlcWeight = (body: PlcWeightBody) =>
+  sendPlc<PlcWeightReply>("/integrations/plc/v1/reception/weights", body);
+export const sendPlcHeartbeat = (station: string) =>
+  sendPlc<{ serverTime: string }>("/integrations/plc/v1/heartbeat", { station, sentAt: new Date().toISOString() });
+export const getPlcReadStatus = (station: string, requestId: string) =>
+  getJson<PlcReadStatus>(
+    `/integrations/plc/v1/reception/reads/${encodeURIComponent(station)}/${encodeURIComponent(requestId)}`,
+  );
+
 export const simulatePack = (outletId: number, fruitCount: number, weightKg: number) =>
   send("/api/sim/pack-complete", { outletId, fruitCount, weightKg });
 
@@ -135,6 +192,7 @@ export type ErpStatus = { state: ErpState; attempts: number; sentAt: string | nu
 export type InboundBinRow = {
   id: number;
   station: string;
+  requestId: string | null;
   status: InboundBin["status"];
   netWeightKg: number | null;
   readAt: string;

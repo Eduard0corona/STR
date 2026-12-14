@@ -240,4 +240,5 @@ vuelve o hasta reiniciar STR, así que los latidos de prueba deben usar el nombr
 - **Modbus TCP**, la segunda opción (M1). Si se usa, un traductor convierte los registros a estos mismos mensajes: el
   significado no cambia.
 - **Autenticación.** Hoy se asume una red del PLC aislada. Si no lo es, se agrega una clave compartida en un header.
-- El contrato provisional de [plc.md](plc.md) (`POST /integrations/plc/events`) sigue mientras el simulador lo use.
+- El contrato provisional de [plc.md](plc.md) (`POST /integrations/plc/events`) sigue mientras el simulador lo use para
+  el bin de salida. La recepción del simulador ya va por este contrato.
