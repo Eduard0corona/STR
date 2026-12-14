@@ -105,8 +105,9 @@ trae `deploy/str.env.example`. Un cambio en una línea que ya existe no llega as
 
 - **Desde la prueba de carga del 14 de diciembre de 2026:** `ConnectionStrings__Str` termina en
   `;Maximum Pool Size=30`. Sin él, en una ráfaga del PLC PostgreSQL rechaza conexiones y el PLC recibe `503`
-  ([prueba de carga](pruebas/2026-12-14-carga-plc-v1.md)). `sudo grep -c "Maximum Pool Size" /etc/str/str.env` da
-  `1` si ya lo tiene, sin mostrar la contraseña.
+  ([prueba de carga](pruebas/2026-12-14-carga-plc-v1.md)). Para comprobarlo sin mostrar la contraseña,
+  `sudo grep -c "^ConnectionStrings__Str=.*Maximum Pool Size" /etc/str/str.env` da `1` si la conexión ya lo lleva; un
+  comentario con esas palabras no cuenta.
 
 ```bash
 cd /tmp/str-nueva
