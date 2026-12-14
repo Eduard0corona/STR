@@ -54,7 +54,8 @@ se pierdan sin rastro.
 
 **Ya está en STR.** El PLC detiene el bin, lee el código y le pregunta a STR si puede seguir. STR responde en menos de
 5 segundos (M5): espera hasta 3 s (`Plc:DecisionWaitMilliseconds`) a que se procese la lectura, y si no alcanza
-responde `202`. En una prueba local respondió en 0.1 a 0.25 s.
+responde `202`. Con hasta 8 estaciones mandando de una lectura a la vez respondió en unos 0.1 s; cuándo responde `202`
+está en la [prueba de carga](../pruebas/2026-12-14-carga-plc-v1.md).
 
 `POST /integrations/plc/v1/reception/reads`
 
@@ -97,6 +98,8 @@ Motivos de `review` hoy: «Código vacío», «Lote no registrado», «Lote ya c
 - ¿Basta con `valid` y `review`, o el PLC necesita otro valor?
 - Si STR no responde en 5 s, ¿qué hace el PLC con el bin? Proponemos que lo mantenga detenido y reintente con el
   mismo `requestId`. Si STR no vuelve, entra al modo sin STR (5).
+- Al reenviar su CSV, ¿manda un request a la vez o varios al mismo tiempo? Hasta unas 400 lecturas simultáneas, STR
+  contesta todas con su decisión; con más, a muchas les contesta `202`.
 
 ## 2. Estado de una lectura en revisión
 
