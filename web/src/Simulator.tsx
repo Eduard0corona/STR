@@ -3,7 +3,6 @@ import {
   getPlcReadStatus,
   registerLot,
   sendPlcEvent,
-  sendPlcHeartbeat,
   sendPlcRead,
   sendPlcWeight,
   simulatePack,
@@ -124,11 +123,6 @@ export default function Simulator({ onDone }: Props) {
     return `Estado de la lectura ${requestId}: ${READ_STATE[s.status]}${decided}.`;
   };
 
-  const heartbeat = async () => {
-    await sendPlcHeartbeat(STATION_IN);
-    return `Latido recibido. En la vista Técnico, el PLC (${STATION_IN}) aparece con comunicación; sin otro latido en 30 s, en rojo.`;
-  };
-
   const submit = (fn: () => void) => (e: FormEvent) => {
     e.preventDefault();
     fn();
@@ -226,13 +220,6 @@ export default function Simulator({ onDone }: Props) {
         El bin de salida va todavía por el contrato provisional, con la salida elegida en el paso 3: en el v1 falta saber
         cómo sabe STR la salida (M6).
       </p>
-
-      <div className="row">
-        <button type="button" className="secondary" disabled={busy} onClick={() => void run(heartbeat)}>
-          Mandar latido
-        </button>
-        <span className="hint">El PLC real lo manda solo, cada pocos segundos.</span>
-      </div>
 
       <div className="row">
         <button type="button" className="secondary" disabled={busy || !last} onClick={() => last && void run(last.resend)}>

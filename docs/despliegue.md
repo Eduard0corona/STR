@@ -233,8 +233,6 @@ sudo systemctl start str-api
     con el pack del anterior, también en lo que va al ERP.
   - Los pasos 1 y 2 van por el contrato v1 con la estación `simulador`: no se cruzan con las lecturas ni con los
     pesos de la estación real, pero si el lote es real, sus bins cuentan en la entrada del lote.
-  - «Mandar latido» registra la estación `simulador`: 30 s después, la vista Técnico pone al PLC en rojo, y así sigue
-    hasta que STR se reinicie.
   - El paso 3 no funciona fuera de desarrollo, porque `/api/sim/pack-complete` solo existe en `Development`.
 
   Antes de quitarlo hace falta otra forma de registrar lotes: hoy es la única desde el dashboard, y cuál depende de

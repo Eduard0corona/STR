@@ -99,7 +99,6 @@ Casos que conviene probar:
   liberada o rechazada después de que el operador decide.
 - **Idempotencia:** usa "Reenviar el último request del PLC". Una lectura reenviada contesta lo mismo; un peso o un bin
   de salida reenviado se descarta como duplicado. Ninguno crea nada.
-- **Latido:** «Mandar latido» pone al PLC con comunicación en la vista Técnico; 30 s sin otro, en rojo.
 - **Orden invertido:** manda el paso 4 antes que el 3. El bin queda "esperando pack" y se liga cuando llega el pack.
 - **Caída del ERP:** no aplica aún con el adaptador de log; el outbox ya reintenta con espera creciente.
 

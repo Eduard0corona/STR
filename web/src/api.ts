@@ -174,8 +174,6 @@ async function sendPlc<T>(url: string, body: unknown): Promise<T> {
 export const sendPlcRead = (body: PlcReadBody) => sendPlc<PlcReadReply>("/integrations/plc/v1/reception/reads", body);
 export const sendPlcWeight = (body: PlcWeightBody) =>
   sendPlc<PlcWeightReply>("/integrations/plc/v1/reception/weights", body);
-export const sendPlcHeartbeat = (station: string) =>
-  sendPlc<{ serverTime: string }>("/integrations/plc/v1/heartbeat", { station, sentAt: new Date().toISOString() });
 export const getPlcReadStatus = (station: string, requestId: string) =>
   getJson<PlcReadStatus>(
     `/integrations/plc/v1/reception/reads/${encodeURIComponent(station)}/${encodeURIComponent(requestId)}`,
