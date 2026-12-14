@@ -99,7 +99,7 @@ export default function Simulator({ onDone }: Props) {
     const send = async (b: PlcWeightBody) =>
       (await sendPlcWeight(b)).duplicate
         ? `Duplicado: STR ya tenía el peso ${b.requestId} y lo descartó.`
-        : `Peso ${b.requestId} recibido: ${kg(b.netWeightKg)} para la lectura ${b.readRequestId}. Queda en su bin, aunque esté en revisión; si la lectura no ha llegado, se liga cuando llegue.`;
+        : `STR recibió el peso ${b.requestId}: ${kg(b.netWeightKg)} para la lectura ${b.readRequestId}. Lo deja en el bin de esa lectura, aunque esté en revisión; si la lectura no ha llegado, lo liga cuando llegue, y si ya tenía peso, lo deja en «Pesos sin lectura», en la vista Técnico.`;
     setLast({ label: `el peso ${body.requestId}`, resend: () => send({ ...body, resent: true }) });
     return run(() => send(body));
   }

@@ -85,7 +85,7 @@ Abre `http://localhost:5173` y entra a la vista «Simulador». El panel «Simula
 |---|---|---|---|
 | 0 | Operador | Registra el lote esperado | Lo guarda como pendiente. |
 | 1 | PLC | Lectura del código de lote, por el contrato v1 | Contesta `valid` o `review` en el mismo request. Si es válido, activa el lote; si no, deja el bin en revisión. |
-| 2 | PLC | Peso neto del bin de entrada, con el id de su lectura | Lo deja en el bin de esa lectura, esté como esté. |
+| 2 | PLC | Peso neto del bin de entrada, con el id de su lectura | Lo deja en el bin de esa lectura, esté como esté. Si la lectura no ha llegado o ya tenía peso, queda en «Pesos sin lectura», en la vista Técnico; en el primer caso se liga cuando llega. |
 | 3 | Sizer | `PackComplete` de una salida | Registra el pack con su desglose por lote. |
 | 4 | PLC | Código y peso del bin de salida, por el contrato provisional | Liga bin con pack y encola el envío al ERP. |
 
