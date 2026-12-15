@@ -55,6 +55,26 @@ public sealed class PlcConnectionStatusTests
         Assert.DoesNotContain(snapshot, h => h.Station == "una-mas");
         Assert.Equal(T0.AddSeconds(5), snapshot.Single(h => h.Station == "estacion-0").ReceivedAt);
     }
+
+    [Fact]
+    public void A_forgotten_station_is_gone_until_its_next_heartbeat_and_frees_its_place()
+    {
+        var time = new FakeTimeProvider(T0);
+        var status = new PlcConnectionStatus(time);
+        for (var i = 0; i < PlcConnectionStatus.MaxStations; i++)
+            status.HeartbeatReceived($"estacion-{i}");
+
+        Assert.True(status.Forget("estacion-0"));
+        Assert.False(status.Forget("estacion-0"));
+        Assert.False(status.Forget("nunca-llego"));
+        Assert.DoesNotContain(status.Snapshot(), h => h.Station == "estacion-0");
+
+        // Con el tope lleno, su lugar queda para la siguiente estación que mande latido, y vuelve como cualquier otra.
+        time.Advance(TimeSpan.FromSeconds(10));
+        Assert.True(status.HeartbeatReceived("estacion-0"));
+        Assert.Equal(T0.AddSeconds(10), status.Snapshot().Single(h => h.Station == "estacion-0").ReceivedAt);
+        Assert.Equal(PlcConnectionStatus.MaxStations, status.Snapshot().Count);
+    }
 }
 
 /// <summary>
@@ -75,7 +95,7 @@ public sealed class PlcHeartbeatEndpointTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _status = new PlcConnectionStatus(_time);
-        _rejections = new PlcRejections(_time);
+        _rejections = InMemoryRejectedRequestLog.Plc(_time);
         _host = await IntegrationEndpointsHost.StartAsync(
             "Host=127.0.0.1;Port=1;Database=str;Username=str;Password=str;Timeout=2", _time, plc: _status,
             rejections: _rejections);
@@ -101,6 +121,25 @@ public sealed class PlcHeartbeatEndpointTests : IAsyncLifetime
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(T0.AddSeconds(7), body.GetProperty("serverTime").GetDateTimeOffset());
         Assert.Equal([new PlcHeartbeat("recepcion-1", T0.AddSeconds(7))], _status.Snapshot());
+    }
+
+    [Fact]
+    public async Task A_station_removed_from_the_dashboard_comes_back_with_its_next_heartbeat()
+    {
+        await PostAsync("""{"station":"recepcion-1"}""");
+        await PostAsync("""{"station":"plc"}""");
+
+        var removed = await _client.DeleteAsync("/api/plc/heartbeats/recepcion-1");
+        var again = await _client.DeleteAsync("/api/plc/heartbeats/recepcion-1");
+
+        Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
+        Assert.Equal("STR no tiene latido de esa estación.", await ErrorOf(again));
+        Assert.Equal(["plc"], _status.Snapshot().Select(h => h.Station));
+
+        _time.Advance(TimeSpan.FromSeconds(10));
+        await PostAsync("""{"station":"recepcion-1"}""");
+        Assert.Equal(T0.AddSeconds(10), _status.Snapshot().Single(h => h.Station == "recepcion-1").ReceivedAt);
     }
 
     [Fact]
@@ -130,7 +169,7 @@ public sealed class PlcHeartbeatEndpointTests : IAsyncLifetime
         Assert.Contains(reason, await ErrorOf(response));
         Assert.Empty(_status.Snapshot());
         // Queda a la vista en la vista Técnico, con la estación que trajo, sin caracteres de control.
-        var rejection = Assert.Single(_rejections.Snapshot());
+        var rejection = Assert.Single((await _rejections.RecentAsync(50, default)));
         Assert.Equal("POST /integrations/plc/v1/heartbeat", rejection.Endpoint);
         Assert.Contains(reason, rejection.Reason);
         Assert.DoesNotContain(rejection.Station ?? "", char.IsControl);
@@ -141,7 +180,7 @@ public sealed class PlcHeartbeatEndpointTests : IAsyncLifetime
     {
         await PostAsync("""{"station":"plc\n"}""");
 
-        Assert.Equal("plc?", Assert.Single(_rejections.Snapshot()).Station);
+        Assert.Equal("plc?", Assert.Single((await _rejections.RecentAsync(50, default))).Station);
     }
 
     [Fact]

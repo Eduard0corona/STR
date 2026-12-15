@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Str.Application.Abstractions;
 using Str.Domain.Traceability;
 using Str.Infrastructure;
+using Str.Integrations.Plc;
 
 namespace Str.Tests;
 
@@ -112,4 +113,26 @@ public static class MessagingServices
         services.AddScoped<IErpPublisher, ScriptedErpPublisher>();
         return services.BuildServiceProvider();
     }
+}
+
+/// <summary>Los requests rechazados en memoria, para las pruebas que no tienen base o cuya base no responde a propósito.</summary>
+public sealed class InMemoryRejectedRequestLog : IRejectedRequestLog
+{
+    private readonly Lock _lock = new();
+    private readonly List<RejectedRequest> _items = [];
+
+    public Task RecordAsync(RejectedRequest request, CancellationToken ct)
+    {
+        lock (_lock) _items.Add(request);
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<RejectedRequest>> RecentAsync(string source, int limit, CancellationToken ct)
+    {
+        lock (_lock)
+            return Task.FromResult<IReadOnlyList<RejectedRequest>>(
+                _items.Where(r => r.Source == source).Reverse().Take(limit).ToList());
+    }
+
+    public static PlcRejections Plc(TimeProvider time) => new(new InMemoryRejectedRequestLog(), time);
 }

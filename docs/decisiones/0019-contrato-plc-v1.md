@@ -64,8 +64,14 @@ Proponer al mecatrónico el contrato de [plc-contrato-v1.md](../integraciones/pl
 - **Un peso que no queda en ningún bin se guarda en `unlinked_weights`**, con clave única por evento, y nunca se borra:
   si su lectura llega después, se liga y queda la constancia. También guarda el peso que el contrato provisional
   descartaba. La vista Técnico y el diagnóstico los muestran.
-- **Los requests rechazados (`400`, `409`) se guardan en memoria**, los últimos 50, con lo que trajeron sin caracteres
-  de control; la vista Técnico muestra 20 y el log los guarda todos. Incluye los del contrato provisional y del latido.
+- **Los requests rechazados (`400`, `409`) se guardan en la base** (`rejected_requests`), con lo que trajeron sin
+  caracteres de control. Al principio vivían en memoria y se perdían al reiniciar STR, justo cuando más se necesitan:
+  al conectar el PLC, o al revisar qué pasó antes de una caída. Es un registro, no un evento: dos rechazos del mismo
+  request son dos ocurrencias, así que no lleva clave única. Quedan los 1000 más recientes de cada origen, porque el
+  endpoint no tiene usuarios (E3) y un PLC mal programado podría mandar requests mal formados en un ciclo. Cada uno se
+  guarda con su propio contexto, fuera de la transacción del request, y con 2 s de límite: si la base no responde, el PLC
+  recibe su respuesta igual y el rechazo queda solo en el log. La vista Técnico muestra 20 y el log los guarda todos.
+  Incluye los del contrato provisional y del latido.
 
 ### Cómo responde STR en menos de 5 segundos
 El endpoint de la lectura guarda el mensaje en el inbox, como hoy, y despierta al `InboxProcessor` en vez de esperar su

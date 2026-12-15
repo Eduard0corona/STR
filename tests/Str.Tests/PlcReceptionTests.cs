@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Str.Application.Abstractions;
 using Str.Application.Traceability;
 using Str.Infrastructure;
@@ -28,7 +29,7 @@ public sealed class PlcReceptionEndpointTests(PostgresFixture pg) : IAsyncLifeti
     private static readonly CancellationToken Ct = CancellationToken.None;
 
     private readonly NotificationProbe _probe = new();
-    private readonly PlcRejections _rejections = new(TimeProvider.System);
+    private readonly PlcRejections _rejections = new(pg.RejectedRequestLog(), TimeProvider.System);
     private IntegrationEndpointsHost? _host;
 
     public Task InitializeAsync() => pg.ResetAsync();
@@ -171,7 +172,7 @@ public sealed class PlcReceptionEndpointTests(PostgresFixture pg) : IAsyncLifeti
         Assert.Equal("valid", await Text(resent, "decision"));
         Assert.Equal(1, await Query(db => db.InboundBins.CountAsync(Ct)));
         Assert.Equal(1, await Query(db => db.Inbox.CountAsync(Ct)));
-        Assert.Empty(_rejections.Snapshot());
+        Assert.Empty((await _rejections.RecentAsync(50, Ct)));
     }
 
     [Fact]
@@ -189,7 +190,7 @@ public sealed class PlcReceptionEndpointTests(PostgresFixture pg) : IAsyncLifeti
         Assert.Contains("ya se usó con otro contenido", await Text(otherBin, "error"));
         Assert.Equal(HttpStatusCode.Conflict, aWeight.StatusCode);
         Assert.Equal(1, await Query(db => db.InboundBins.CountAsync(Ct)));
-        var rejections = _rejections.Snapshot();
+        var rejections = (await _rejections.RecentAsync(50, Ct));
         Assert.Equal([PlcReception.WeightsEndpoint, PlcReception.ReadsEndpoint], rejections.Select(r => r.Endpoint));
         Assert.All(rejections, r => Assert.Equal((409, Station, "R-1"), (r.StatusCode, r.Station, r.RequestId)));
     }
@@ -228,7 +229,7 @@ public sealed class PlcReceptionEndpointTests(PostgresFixture pg) : IAsyncLifeti
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
         // Solo el mal formado es un rechazo: preguntar por una lectura que no existe es válido.
-        Assert.Equal(PlcReception.ReadStatusEndpoint, Assert.Single(_rejections.Snapshot()).Endpoint);
+        Assert.Equal(PlcReception.ReadStatusEndpoint, Assert.Single((await _rejections.RecentAsync(50, Ct))).Endpoint);
     }
 
     // ---------- Peso ----------
@@ -269,7 +270,7 @@ public sealed class PlcReceptionEndpointTests(PostgresFixture pg) : IAsyncLifeti
 
         Assert.Equal(HttpStatusCode.Conflict, otherReading.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, otherWeight.StatusCode);
-        Assert.Equal(2, _rejections.Snapshot().Count(r => r.Endpoint == PlcReception.WeightsEndpoint && r.StatusCode == 409));
+        Assert.Equal(2, (await _rejections.RecentAsync(50, Ct)).Count(r => r.Endpoint == PlcReception.WeightsEndpoint && r.StatusCode == 409));
         await WaitUntil(async () => await Query(db => db.Inbox.AllAsync(m => m.ProcessedAt != null, Ct)));
         Assert.Equal(380.5m, (await Query(db => db.InboundBins.SingleAsync(Ct))).NetWeightKg);
         Assert.Empty(await Query(db => db.UnlinkedWeights.ToListAsync(Ct)));
@@ -315,7 +316,7 @@ public sealed class PlcReceptionEndpointTests(PostgresFixture pg) : IAsyncLifeti
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains(reason, await Text(response, "error"));
-        var rejection = Assert.Single(_rejections.Snapshot());
+        var rejection = Assert.Single((await _rejections.RecentAsync(50, Ct)));
         Assert.Equal((400, $"POST {path}"), (rejection.StatusCode, rejection.Endpoint));
         Assert.Contains(reason, rejection.Reason);
         Assert.Equal(0, await Query(db => db.Inbox.CountAsync(Ct)));
@@ -340,7 +341,7 @@ public sealed class PlcReceptionEndpointTests(PostgresFixture pg) : IAsyncLifeti
         var response = await Post(client, "/integrations/plc/events", """{"eventId":"7","station":"recepcion-1","type":"Otro"}""");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var rejection = Assert.Single(_rejections.Snapshot());
+        var rejection = Assert.Single((await _rejections.RecentAsync(50, Ct)));
         Assert.Equal(("POST /integrations/plc/events", "recepcion-1", "7"), (rejection.Endpoint, rejection.Station, rejection.RequestId));
         Assert.Contains("type debe ser uno de", rejection.Reason);
     }
@@ -401,31 +402,148 @@ public sealed class InboxSignalRegistrationTests
     }
 }
 
-/// <summary>Los rechazos que se muestran: los más recientes primero, con tope, y sin caracteres de control.</summary>
+/// <summary>
+/// Los rechazos del PLC: se limpian antes de guardarse, y el PLC recibe su respuesta aunque la base falle o tarde.
+/// </summary>
 public sealed class PlcRejectionsTests
 {
-    [Fact]
-    public void Keeps_the_newest_up_to_its_capacity()
-    {
-        var rejections = new PlcRejections(TimeProvider.System);
-        for (var i = 0; i < PlcRejections.Capacity + 5; i++)
-            rejections.Record("POST /x", 400, "plc", $"R-{i}", "motivo");
-
-        var snapshot = rejections.Snapshot();
-        Assert.Equal(PlcRejections.Capacity, snapshot.Count);
-        Assert.Equal($"R-{PlcRejections.Capacity + 4}", snapshot[0].RequestId);
-        Assert.Equal("R-5", snapshot[^1].RequestId);
-        Assert.Equal(3, rejections.Snapshot(3).Count);
-    }
+    private static readonly DateTimeOffset T0 = new(2026, 12, 15, 10, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void What_came_in_a_malformed_request_is_cleaned_before_it_is_shown()
+    public async Task What_came_in_a_malformed_request_is_cleaned_before_it_is_stored()
     {
-        var rejection = new PlcRejections(TimeProvider.System)
-            .Record("POST /x", 400, "plc\n- PLC: bien.", new string('x', 100), "línea 1\r\nlínea 2");
+        var store = new InMemoryRejectedRequestLog();
+        var rejection = await new PlcRejections(store, TimeProvider.System)
+            .RecordAsync("POST /x", 400, "plc\n- PLC: bien.", new string('x', 100), "línea 1\r\nlínea 2");
 
         Assert.Equal("plc?- PLC: bien.", rejection.Station);
         Assert.Equal(new string('x', PlcRejections.MaxIdLength) + "…", rejection.RequestId);
         Assert.Equal("línea 1??línea 2", rejection.Reason);
+        var stored = Assert.Single(await store.RecentAsync(PlcEventIngestor.Source, 10, CancellationToken.None));
+        Assert.Equal((rejection.Station, rejection.RequestId, rejection.Reason), (stored.Station, stored.RequestId, stored.Reason));
+    }
+
+    [Fact]
+    public void Clean_never_leaves_half_a_character()
+    {
+        // Un surrogate suelto o el carácter nulo harían fallar el guardado en PostgreSQL.
+        Assert.Equal("a?b", PlcRejections.Clean("a" + '\ud800' + "b", 10));
+        Assert.Equal("a?b", PlcRejections.Clean("a" + '\udc00' + "b", 10));
+        Assert.Equal("a?", PlcRejections.Clean("a" + '\ud800', 10));
+        Assert.Equal("a?b", PlcRejections.Clean("a\0b", 10));
+        // Un emoji ocupa dos caracteres: entra completo o se corta antes, nunca a la mitad.
+        Assert.Equal("ab😀", PlcRejections.Clean("ab😀", 4));
+        Assert.Equal("ab…", PlcRejections.Clean("ab😀", 3));
+        Assert.Equal("abc", PlcRejections.Clean("abc", 3));
+        Assert.Equal("abc…", PlcRejections.Clean("abcd", 3));
+    }
+
+    [Fact]
+    public async Task The_plc_gets_its_answer_even_if_the_database_fails()
+    {
+        var rejection = await new PlcRejections(new FailingStore(), TimeProvider.System)
+            .RecordAsync("POST /x", 400, "plc", "R-1", "motivo");
+
+        Assert.Equal("R-1", rejection.RequestId);
+    }
+
+    [Fact]
+    public async Task A_slow_database_does_not_hold_the_answer_past_the_timeout()
+    {
+        var time = new FakeTimeProvider(T0);
+        var store = new HangingStore();
+        var recording = new PlcRejections(store, time).RecordAsync("POST /x", 400, "plc", "R-1", "motivo");
+        await store.Called.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(recording.IsCompleted);
+
+        time.Advance(PlcRejections.StoreTimeout);
+
+        Assert.Equal("R-1", (await recording.WaitAsync(TimeSpan.FromSeconds(5))).RequestId);
+    }
+
+    private sealed class FailingStore : IRejectedRequestLog
+    {
+        public Task RecordAsync(RejectedRequest request, CancellationToken ct) =>
+            throw new InvalidOperationException("La base no responde.");
+
+        public Task<IReadOnlyList<RejectedRequest>> RecentAsync(string source, int limit, CancellationToken ct) =>
+            throw new InvalidOperationException("La base no responde.");
+    }
+
+    private sealed class HangingStore : IRejectedRequestLog
+    {
+        public TaskCompletionSource Called { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task RecordAsync(RejectedRequest request, CancellationToken ct)
+        {
+            Called.TrySetResult();
+            await Task.Delay(Timeout.Infinite, ct);
+        }
+
+        public Task<IReadOnlyList<RejectedRequest>> RecentAsync(string source, int limit, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<RejectedRequest>>([]);
+    }
+}
+
+/// <summary>Los rechazos en la base: siguen ahí después de reiniciar STR, y solo quedan los más recientes de cada origen.</summary>
+[Collection(PostgresCollection.Name)]
+public sealed class EfRejectedRequestLogTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private static readonly DateTimeOffset T0 = new(2026, 12, 15, 10, 0, 0, TimeSpan.Zero);
+    private static readonly CancellationToken Ct = CancellationToken.None;
+
+    public Task InitializeAsync() => pg.ResetAsync();
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    [Fact]
+    public async Task Rejections_are_still_there_after_a_restart_newest_first()
+    {
+        var time = new FakeTimeProvider(T0);
+        var before = new PlcRejections(pg.RejectedRequestLog(), time);
+        await before.RecordAsync(PlcReception.ReadsEndpoint, 400, "recepcion-1", "R-1", "Falta occurredAt.");
+        time.Advance(TimeSpan.FromSeconds(1));
+        await before.RecordAsync(PlcReception.WeightsEndpoint, 409, "recepcion-1", "W-1", "El requestId ya se usó.");
+
+        // Otra instancia, como al volver a arrancar STR: lee lo que quedó en la base.
+        var after = new PlcRejections(pg.RejectedRequestLog(), time);
+        var recent = await after.RecentAsync(10, Ct);
+
+        Assert.Equal(
+            [
+                new PlcRejection(T0.AddSeconds(1), PlcReception.WeightsEndpoint, 409, "recepcion-1", "W-1", "El requestId ya se usó."),
+                new PlcRejection(T0, PlcReception.ReadsEndpoint, 400, "recepcion-1", "R-1", "Falta occurredAt."),
+            ],
+            recent);
+        Assert.Equal("W-1", Assert.Single(await after.RecentAsync(1, Ct)).RequestId);
+    }
+
+    [Fact]
+    public async Task Only_the_newest_of_each_source_are_kept()
+    {
+        var log = pg.RejectedRequestLog(keep: 3);
+        for (var i = 1; i <= 5; i++)
+            await log.RecordAsync(new RejectedRequest("plc", T0.AddSeconds(i), "POST /x", 400, "plc", $"R-{i}", "motivo"), Ct);
+        await log.RecordAsync(new RejectedRequest("otro", T0, "POST /y", 400, null, "X-1", "motivo"), Ct);
+
+        Assert.Equal(["R-5", "R-4", "R-3"], (await log.RecentAsync("plc", 10, Ct)).Select(r => r.RequestId));
+        Assert.Equal(["X-1"], (await log.RecentAsync("otro", 10, Ct)).Select(r => r.RequestId));
+        await using var db = pg.CreateContext();
+        Assert.Equal(4, await db.RejectedRequests.CountAsync(Ct));
+    }
+
+    [Fact]
+    public async Task What_postgres_would_refuse_is_cleaned_and_stored()
+    {
+        var rejections = new PlcRejections(pg.RejectedRequestLog(), TimeProvider.System);
+
+        await rejections.RecordAsync(
+            "POST /x", 400, "plc" + '\ud800' + "\0", new string('x', 100), new string('y', PlcRejections.MaxReasonLength + 50));
+
+        // Si no se hubiera podido guardar, RecordAsync lo deja solo en el log y aquí no habría nada.
+        var stored = Assert.Single(await rejections.RecentAsync(10, Ct));
+        Assert.Equal("plc??", stored.Station);
+        Assert.Equal(PlcRejections.MaxIdLength + 1, stored.RequestId!.Length);
+        Assert.Equal(PlcRejections.MaxReasonLength + 1, stored.Reason.Length);
     }
 }

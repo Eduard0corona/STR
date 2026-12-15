@@ -24,6 +24,7 @@ public static class Endpoints
 
         MapIntegrations(app);
         MapOperator(app);
+        MapPlcStations(app);
         MapQueries(app);
         if (app.Environment.IsDevelopment()) MapSimulation(app);
     }
@@ -51,7 +52,7 @@ public static class Endpoints
         {
             var result = await ingestor.IngestAsync(await ReadBodyAsync(request, ct), ct);
             if (result.Accepted) return Results.Ok(new { accepted = true, duplicate = result.Duplicate });
-            rejections.Record("POST /integrations/plc/events", 400, result.Station, result.EventId, result.Error ?? "");
+            await rejections.RecordAsync("POST /integrations/plc/events", 400, result.Station, result.EventId, result.Error ?? "");
             return Results.BadRequest(new { accepted = false, error = result.Error });
         });
 
@@ -80,7 +81,7 @@ public static class Endpoints
                     : $"STR ya registra el latido de {PlcConnectionStatus.MaxStations} estaciones y no acepta otra " +
                       "hasta que se reinicie.");
             if (error is null) return Results.Ok(new { serverTime = time.GetUtcNow() });
-            rejections.Record(endpoint, 400, parsed.Station, null, error);
+            await rejections.RecordAsync(endpoint, 400, parsed.Station, null, error);
             return Results.BadRequest(new { error });
         });
     }
@@ -117,6 +118,20 @@ public static class Endpoints
         app.MapPost("/api/inbound-bins/{id:long}/reject", (long id, ReviewRequest request, TraceabilityService service,
             IStrDbContext db, IRealtimeNotifier notifier, CancellationToken ct) =>
             RunAsync(db, notifier, ct, () => service.RejectInboundBinAsync(id, UserOf(request), DateTimeOffset.UtcNow, ct)));
+    }
+
+    // Deja de vigilar el latido de una estación: una de prueba o una que se retira dejaría al PLC en rojo hasta reiniciar
+    // STR. No toca la trazabilidad, y si la estación vuelve a mandar latido, aparece otra vez.
+    internal static void MapPlcStations(WebApplication app)
+    {
+        app.MapDelete("/api/plc/heartbeats/{station}", (string station, PlcConnectionStatus status,
+            ILogger<PlcConnectionStatus> log) =>
+        {
+            if (!status.Forget(station))
+                return Results.NotFound(new { ok = false, error = "STR no tiene latido de esa estación." });
+            log.LogInformation("Se quitó del latido la estación {Station} desde el dashboard", station);
+            return Results.Ok(new { ok = true });
+        });
     }
 
     private static string UserOf(ReviewRequest request) =>

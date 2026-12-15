@@ -58,7 +58,7 @@ public sealed class PlcReceptionConcurrencyTests(PostgresFixture pg) : IAsyncLif
         await using var db = pg.CreateContext();
         Assert.Equal(50, await db.Inbox.CountAsync());
         Assert.Equal(50, await db.InboundBins.Select(b => new { b.Station, b.RequestId }).Distinct().CountAsync());
-        Assert.Empty(_load.Rejections.Snapshot());
+        Assert.Empty(await _load.Rejections.RecentAsync(50, default));
     }
 
     [Fact]
@@ -205,7 +205,7 @@ public sealed class PlcLoad(PostgresFixture pg) : IAsyncDisposable
 
     private IntegrationEndpointsHost? _host;
 
-    public PlcRejections Rejections { get; } = new(TimeProvider.System);
+    public PlcRejections Rejections { get; } = InMemoryRejectedRequestLog.Plc(TimeProvider.System);
 
     /// <summary>Una respuesta: el código, la decisión (o el estado, o el error), la que debía ser y lo que tardó.</summary>
     public sealed record Sample(int Status, string? Decision, string Expected, double Ms);

@@ -132,6 +132,10 @@ select { width: auto; max-width: 100%; }
 .health-item.bad { border-left-color: var(--bad); background: var(--bad-soft); }
 .health-item p { margin: 0; }
 .health-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.stations ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.stations li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.stations li.asking { background: var(--warn-soft); border-radius: 6px; padding: 6px 8px; }
+.stations .actions { display: flex; gap: 6px; }
 .config summary { cursor: pointer; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .config summary h2 { display: inline; margin: 0; }
 .config-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; margin-top: 10px; }

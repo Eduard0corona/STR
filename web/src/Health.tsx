@@ -1,8 +1,17 @@
-import type { SystemStatus } from "./api";
+import { useState } from "react";
+import { forgetPlcStation, type PlcHeartbeat, type SystemStatus } from "./api";
 import { HEALTH_LABEL, duration, fullDate, when } from "./format";
 
 /** Verde, amarillo, rojo o gris por componente. Todo sale de STR: ver la salud no le pega al Sizer. */
-export function HealthPanel({ status, error }: { status: SystemStatus | null; error: string | null }) {
+export function HealthPanel({
+  status,
+  error,
+  onChanged,
+}: {
+  status: SystemStatus | null;
+  error: string | null;
+  onChanged: () => void;
+}) {
   return (
     <section className="panel health">
       <h2>Salud de las conexiones</h2>
@@ -26,10 +35,7 @@ export function HealthPanel({ status, error }: { status: SystemStatus | null; er
                     </small>
                   )}
                   {c.key === "plc" && status.plcHeartbeats.length > 0 && (
-                    <small className="wrap">
-                      Último latido:{" "}
-                      {status.plcHeartbeats.map((h) => `${h.station} ${when(h.receivedAt)}`).join(" · ")}
-                    </small>
+                    <PlcStations beats={status.plcHeartbeats} onChanged={onChanged} />
                   )}
                 </li>
               );
@@ -37,11 +43,81 @@ export function HealthPanel({ status, error }: { status: SystemStatus | null; er
           </ul>
           <p className="hint">
             El PLC tiene comunicación mientras llegue su latido. Si todavía no lo manda, solo se sabe cuándo llegó su último
-            evento, y una línea parada y un PLC sin comunicación se ven igual. Revisado a las {when(status.checkedAt)}.
+            evento, y una línea parada y un PLC sin comunicación se ven igual. Una estación de prueba o una que ya no se
+            usa se quita con «Quitar»; si vuelve a mandar latido, aparece otra vez. Revisado a las{" "}
+            {when(status.checkedAt)}.
           </p>
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * El último latido de cada estación, con «Quitar» para dejar de vigilar una de prueba o una que ya no se usa: si no,
+ * deja al PLC en rojo hasta reiniciar STR. Pide confirmación en la misma fila, porque quitar una estación real apaga
+ * su aviso hasta su siguiente latido.
+ */
+function PlcStations({ beats, onChanged }: { beats: PlcHeartbeat[]; onChanged: () => void }) {
+  const [asking, setAsking] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function forget(station: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await forgetPlcStation(station);
+      setAsking(null);
+      onChanged();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo quitar la estación");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="stations">
+      <small>Último latido por estación:</small>
+      <ul>
+        {beats.map((h) =>
+          asking === h.station ? (
+            <li key={h.station} className="asking">
+              <span className="wrap">
+                ¿Quitar <b>{h.station}</b>? Deja de vigilarse hasta que mande otro latido.
+              </span>
+              <span className="actions">
+                <button type="button" onClick={() => void forget(h.station)} disabled={busy}>
+                  Sí, quitar
+                </button>
+                <button type="button" className="secondary" onClick={() => setAsking(null)} disabled={busy}>
+                  Cancelar
+                </button>
+              </span>
+            </li>
+          ) : (
+            <li key={h.station}>
+              <span className="wrap">
+                <b>{h.station}</b> {when(h.receivedAt)}
+              </span>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  setAsking(h.station);
+                  setError(null);
+                }}
+                disabled={busy}
+              >
+                Quitar
+              </button>
+            </li>
+          ),
+        )}
+      </ul>
+      {error && <p className="msg bad">{error}</p>}
+    </div>
   );
 }
 

@@ -326,7 +326,7 @@ export type ConfigSection = { title: string; items: { key: string; label: string
 /** El último latido de una estación del PLC en esta corrida de STR. */
 export type PlcHeartbeat = { station: string; receivedAt: string };
 
-/** Un request del PLC que STR rechazó (400 o 409) en esta corrida. */
+/** Un request del PLC que STR rechazó (400 o 409). Se guarda en la base: sigue ahí después de reiniciar STR. */
 export type PlcRejection = {
   at: string;
   endpoint: string;
@@ -345,8 +345,22 @@ export type SystemStatus = {
   config: ConfigSection[];
   /** Vacío hasta que llega el primer latido; se vacía al reiniciar STR. */
   plcHeartbeats: PlcHeartbeat[];
-  /** Los 20 más recientes; se vacía al reiniciar STR. */
-  plcRejections: PlcRejection[];
+  /** Los 20 más recientes, también de antes del último arranque. null si la base no respondió. */
+  plcRejections: PlcRejection[] | null;
 };
 
 export const getStatus = () => getJson<SystemStatus>("/api/status");
+
+/** Deja de vigilar el latido de una estación. Si STR ya no la tenía, el resultado es el mismo: no se marca como error. */
+export async function forgetPlcStation(station: string): Promise<void> {
+  const response = await fetch(`/api/plc/heartbeats/${encodeURIComponent(station)}`, { method: "DELETE" });
+  if (response.ok || response.status === 404) return;
+  let error = `Error ${response.status} al quitar la estación`;
+  try {
+    const data = (await response.json()) as Record<string, unknown>;
+    if (typeof data.error === "string") error = data.error;
+  } catch {
+    /* respuesta sin cuerpo */
+  }
+  throw new Error(error);
+}

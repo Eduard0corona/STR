@@ -11,7 +11,7 @@ export default function App() {
   const { status, data, error, warning, refresh, clearWarning } = useOverview();
   const { view, go } = useView();
   // Se vuelve a pedir con cada cambio del overview y, por su cuenta, cada 15 s (ver useStatus).
-  const { status: systemStatus, error: statusError } = useStatus(data);
+  const { status: systemStatus, error: statusError, refresh: refreshStatus } = useStatus(data);
   const [traceRequest, setTraceRequest] = useState<TraceRequest | null>(null);
 
   const openTrace = useCallback(
@@ -83,7 +83,13 @@ export default function App() {
           <Trace request={traceRequest} />
         </div>
         <div className="view" hidden={view !== "tecnico"}>
-          <Technical data={data} active={view === "tecnico"} status={systemStatus} statusError={statusError} />
+          <Technical
+            data={data}
+            active={view === "tecnico"}
+            status={systemStatus}
+            statusError={statusError}
+            refreshStatus={refreshStatus}
+          />
         </div>
         <div className="view" hidden={view !== "simulador"}>
           <Simulator onDone={() => void refresh()} />

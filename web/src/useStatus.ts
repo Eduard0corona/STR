@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getStatus, type SystemStatus } from "./api";
 
 // La salud se lee de la base de STR y de lo que STR registró de sus llamadas: pedirla seguido no le pega al Sizer.
 // Se refresca sola mientras la pestaña está a la vista, porque una falla no siempre genera un aviso de SignalR.
 const POLL_MS = 15000;
 
-/** Estado de STR para la vista Técnico y la insignia de su pestaña. `refreshKey` lo vuelve a pedir en cada cambio. */
+/**
+ * Estado de STR para la vista Técnico y la insignia de su pestaña. `refreshKey` lo vuelve a pedir en cada cambio, y
+ * `refresh` en cuanto el técnico cambia algo que se ve en él (quitar una estación del latido).
+ */
 export function useStatus(refreshKey: unknown) {
   const [status, setStatus] = useState<SystemStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -36,5 +39,7 @@ export function useStatus(refreshKey: unknown) {
       });
   }, [refreshKey, tick]);
 
-  return { status, error };
+  const refresh = useCallback(() => setTick((t) => t + 1), []);
+
+  return { status, error, refresh };
 }

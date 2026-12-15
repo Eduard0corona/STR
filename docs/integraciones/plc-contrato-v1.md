@@ -5,7 +5,7 @@
 versión, STR ya recibe la lectura (1), su estado (2), el peso (3) y el latido (6), y deja a la vista cada request
 rechazado. Falta el bin de salida (4) y el modo sin STR (5). El simulador del dashboard manda la lectura y el peso por
 este contrato, con la estación `simulador`, y el bin de salida por el provisional de [plc.md](plc.md). No manda latido:
-una estación de prueba que lo deja de mandar pone al PLC en rojo hasta reiniciar STR (6). Lo marcado **Por
+una estación de prueba que lo deja de mandar pone al PLC en rojo hasta quitarla en la vista Técnico (6). Lo marcado **Por
 confirmar** es lo que falta acordar: si el mecatrónico cambia algo, solo cambia el proyecto `Str.Integrations.Plc`.
 
 Para probarlo contra STR antes de programar el PLC, con los requests listos para copiar:
@@ -49,7 +49,8 @@ Para probarlo contra STR antes de programar el PLC, con los requests listos para
 
 Toda respuesta de error trae `{ "error": "…" }` en español. STR deja en su log y en la vista Técnico cada request
 rechazado con `400` o `409`, con su estación, su `requestId` y el motivo, para que un peso o una lectura rechazados no
-se pierdan sin rastro.
+se pierdan sin rastro. Los guarda en la base (`rejected_requests`, los 1000 más recientes): siguen ahí después de
+reiniciar STR. Si la base no responde, el PLC recibe su respuesta igual y el rechazo queda solo en el log.
 
 ## 1. Lectura de lote en recepción
 
@@ -234,7 +235,8 @@ Si una estación que ya mandó latido deja de mandarlo por más de `Plc:Heartbea
 vista Técnico pone al PLC en rojo y dice cuál. Mientras no llegue el primer latido, STR se comporta como antes: solo
 sabe cuándo llegó el último evento. El último latido de cada estación vive en memoria: al reiniciar STR se vacía, y
 cada estación vuelve a aparecer con su siguiente latido. Una estación que deja de mandarlo sigue en rojo hasta que
-vuelve o hasta reiniciar STR, así que los latidos de prueba deben usar el nombre de una estación real.
+vuelve, hasta reiniciar STR o hasta quitarla con «Quitar» en la vista Técnico (`DELETE /api/plc/heartbeats/{station}`).
+Quitarla no cambia la trazabilidad: si vuelve a mandar latido, aparece otra vez.
 
 **Por confirmar:** proponemos un latido cada 10 segundos, y que lo mande cada estación que hable con STR o solo una
 (`plc`).

@@ -66,7 +66,8 @@ builder.Services.Configure<PlcOptions>(plcSection);
 builder.Services.AddSingleton(plcOptions);
 builder.Services.AddSingleton(sp => new PlcConnectionStatus(sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddSingleton(sp => new PlcRejections(
-    sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<PlcRejections>>()));
+    sp.GetRequiredService<IRejectedRequestLog>(), sp.GetRequiredService<TimeProvider>(),
+    sp.GetRequiredService<ILogger<PlcRejections>>()));
 builder.Services.AddScoped<PlcReception>();
 
 var app = builder.Build();

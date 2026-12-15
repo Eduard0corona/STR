@@ -69,7 +69,7 @@ public sealed class PlcReception(
             ?? (request.LotCode.Any(char.IsControl) ? "lotCode no puede llevar caracteres de control." : null)
             ?? (request.OccurredAt is null ? "Falta occurredAt." : null);
         if (error is not null || request is null)
-            return Reject(ReadsEndpoint, 400, request?.Station, request?.RequestId, error ?? "Cuerpo vacío.");
+            return await RejectAsync(ReadsEndpoint, 400, request?.Station, request?.RequestId, error ?? "Cuerpo vacío.");
 
         var station = request.Station!;
         var requestId = request.RequestId!;
@@ -77,7 +77,7 @@ public sealed class PlcReception(
         var isNew = await inbox.TryAddAsync(
             PlcEventIngestor.Source, key, PlcV1EventTypes.ReceptionRead, body, sequence: null, ct);
         if (!isNew && !await StoredIsSameAsync<PlcReadRequest>(key, PlcV1EventTypes.ReceptionRead, request, SameRead, ct))
-            return Reject(ReadsEndpoint, 409, station, requestId, ReusedId);
+            return await RejectAsync(ReadsEndpoint, 409, station, requestId, ReusedId);
         signal.Notify();
 
         // Un request repetido espera igual: si la primera vez contestó 202, esta vez puede llegar la decisión.
@@ -114,7 +114,7 @@ public sealed class PlcReception(
     public async Task<PlcReply> ReadStatusAsync(string station, string requestId, CancellationToken ct)
     {
         var error = PlcIds.Check("station", station) ?? PlcIds.Check("requestId", requestId);
-        if (error is not null) return Reject(ReadStatusEndpoint, 400, station, requestId, error);
+        if (error is not null) return await RejectAsync(ReadStatusEndpoint, 400, station, requestId, error);
 
         var entry = await inbox.FindAsync(PlcEventIngestor.Source, Key(station, requestId), ct);
         if (entry is null || entry.EventType != PlcV1EventTypes.ReceptionRead)
@@ -152,13 +152,13 @@ public sealed class PlcReception(
             }
             ?? (request.OccurredAt is null ? "Falta occurredAt." : null);
         if (error is not null || request is null)
-            return Reject(WeightsEndpoint, 400, request?.Station, request?.RequestId, error ?? "Cuerpo vacío.");
+            return await RejectAsync(WeightsEndpoint, 400, request?.Station, request?.RequestId, error ?? "Cuerpo vacío.");
 
         var key = Key(request.Station!, request.RequestId!);
         var isNew = await inbox.TryAddAsync(
             PlcEventIngestor.Source, key, PlcV1EventTypes.ReceptionWeight, body, sequence: null, ct);
         if (!isNew && !await StoredIsSameAsync<PlcWeightRequest>(key, PlcV1EventTypes.ReceptionWeight, request, SameWeight, ct))
-            return Reject(WeightsEndpoint, 409, request.Station, request.RequestId, ReusedId);
+            return await RejectAsync(WeightsEndpoint, 409, request.Station, request.RequestId, ReusedId);
         signal.Notify();
         return new PlcReply(200, new { requestId = request.RequestId, accepted = true, duplicate = !isNew });
     }
@@ -185,9 +185,9 @@ public sealed class PlcReception(
     private Task<InboundBin?> FindBinAsync(string station, string requestId, CancellationToken ct) =>
         db.InboundBins.AsNoTracking().FirstOrDefaultAsync(b => b.Station == station && b.RequestId == requestId, ct);
 
-    private PlcReply Reject(string endpoint, int statusCode, string? station, string? requestId, string reason)
+    private async Task<PlcReply> RejectAsync(string endpoint, int statusCode, string? station, string? requestId, string reason)
     {
-        rejections.Record(endpoint, statusCode, station, requestId, reason);
+        await rejections.RecordAsync(endpoint, statusCode, station, requestId, reason);
         return new PlcReply(statusCode, new { error = reason });
     }
 
