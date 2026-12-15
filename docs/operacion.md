@@ -94,6 +94,15 @@ Hoy el único destino es `log`: los envíos se escriben en el log del servidor; 
 de PostgreSQL en el servidor (despliegue.md, «Si arranca pero no guarda nada»). Mientras tanto, la tarjeta de
 «Cuándo no estuvo corriendo STR» dice que no se pudo consultar.
 
+## El respaldo
+
+| Lo que dice la tarjeta | Qué pasa | Qué hacer |
+|---|---|---|
+| «El último respaldo es de hace … h…», en rojo | El respaldo de anoche no se hizo: no hay uno de las últimas 26 h (`Backup:MaxAgeHours`). | Ver por qué con `journalctl -u str-backup` (despliegue.md, «Respaldos») y hacer uno a mano con `sudo systemctl start str-backup.service`. Si no se arregla, avisar a soporte: sin respaldo, una falla del disco se lleva el historial. |
+| «No se puede leer /var/backups/str: …», en rojo | La carpeta no existe, o no es del grupo `str` y STR no la puede leer. | `sudo chgrp str /var/backups/str` (despliegue.md, sección 4). |
+| «Todavía no hay ningún respaldo…», en amarillo | Recién instalado: el primero se hace a las 02:30. | Nada, o uno a mano con `sudo systemctl start str-backup.service`. |
+| «No se vigila: Backup:Directory está vacío», en gris | Falta la línea `Backup__Directory` en `/etc/str/str.env`. | Agregarla (despliegue.md, sección 4) y reiniciar STR. |
+
 ## STR
 
 **Hay huecos en «Cuándo no estuvo corriendo STR».** En esos periodos STR estuvo detenido o caído. Lo que mandó el PLC

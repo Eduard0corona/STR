@@ -70,6 +70,13 @@ builder.Services.AddSingleton(sp => new PlcRejections(
     sp.GetRequiredService<ILogger<PlcRejections>>()));
 builder.Services.AddScoped<PlcReception>();
 
+// Respaldo: STR no lo hace (str-backup.timer), solo mira si el último está al día.
+var backupOptions = builder.Configuration.GetSection(BackupOptions.SectionName).Get<BackupOptions>() ?? new BackupOptions();
+if (backupOptions.MaxAgeHours < 1)
+    throw new InvalidOperationException("Backup:MaxAgeHours tiene que ser de al menos 1 hora");
+builder.Services.AddSingleton(backupOptions);
+builder.Services.AddSingleton(new BackupMonitor(backupOptions));
+
 var app = builder.Build();
 
 // En desarrollo aplica las migraciones; en planta solo comprueba que estén aplicadas (ver DatabaseStartup).

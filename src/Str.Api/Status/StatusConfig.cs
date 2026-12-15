@@ -18,7 +18,8 @@ public sealed record ConfigSection(string Title, IReadOnlyList<ConfigItem> Items
 public static class StatusConfig
 {
     public static IReadOnlyList<ConfigSection> Build(
-        SizerOptions sizer, PlcOptions plc, TraceabilityOptions trace, IConfiguration config, IHostEnvironment env)
+        SizerOptions sizer, PlcOptions plc, TraceabilityOptions trace, BackupOptions backup, IConfiguration config,
+        IHostEnvironment env)
     {
         var (server, database) = Database(config.GetConnectionString("Str"));
         var webRoot = config[DashboardFiles.RootKey];
@@ -45,6 +46,12 @@ public static class StatusConfig
                 new("Traceability:BinOutletIds", "Salidas que llenan bins",
                     trace.BinOutletIds.Length == 0 ? "todas" : string.Join(", ", trace.BinOutletIds)),
                 new("Traceability:ErpDestination", "Destino del ERP", trace.ErpDestination),
+            ]),
+            new("Respaldo",
+            [
+                new("Backup:Directory", "Carpeta de respaldos",
+                    string.IsNullOrWhiteSpace(backup.Directory) ? "sin configurar: no se vigila" : backup.Directory),
+                new("Backup:MaxAgeHours", "En rojo si el último tiene más de", $"{backup.MaxAgeHours} h"),
             ]),
             new("Base de datos",
             [

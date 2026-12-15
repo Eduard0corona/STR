@@ -145,7 +145,7 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (299 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`).
+- `dotnet test Str.slnx` pasa completo (315 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
@@ -193,6 +193,9 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
   ADR 0018). La guía de fallas por síntoma está en `docs/operacion.md`.
 - El panel «Eventos del Sizer», en la vista Técnico, muestra lo que mandó el Sizer, tal como llegó, y qué hizo STR con
   cada evento. Lee el inbox (`GET /api/sizer-events`), no llama al Sizer, y solo consulta mientras su vista está abierta.
+- La vista Técnico muestra si el respaldo está al día (ADR 0020): STR lista `Backup:Directory` (en planta
+  `/var/backups/str`, del grupo `str`) y pone «Respaldo» en rojo si el último `str-*.dump` tiene más de
+  `Backup:MaxAgeHours` (26 h) o si no puede leer la carpeta. No depende de la base ni abre los respaldos.
 - En planta corre como servicio de systemd; la API autocontenida sirve también el dashboard (`Web:Root`) y la base se
   respalda a diario con `pg_dump` (`deploy/`, `docs/despliegue.md`, ADR 0015). Probado en un contenedor, no en el
   servidor de planta. Restaurar un respaldo todavía no es seguro con `Sizer:SubscribeOnStartup` encendida: los

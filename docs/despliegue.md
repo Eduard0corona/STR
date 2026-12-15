@@ -21,7 +21,7 @@ Cómo instalar, actualizar y operar STR en el servidor de planta. La decisión y
 | `/opt/str/web` | El dashboard compilado. Lo sirve la misma API (`Web__Root`). |
 | `/opt/str/deploy` | `backup.sh` y las unidades de systemd. |
 | `/etc/str/str.env` | La configuración, con la contraseña de la base. Dueño `root:str`, permisos 640. |
-| `/var/backups/str` | Los respaldos diarios. Dueño `postgres`, permisos 750. |
+| `/var/backups/str` | Los respaldos diarios. Dueño `postgres`, grupo `str` (STR los lista para la vista Técnico), permisos 750. |
 | `/etc/systemd/system/` | `str-api.service`, `str-backup.service` y `str-backup.timer`. |
 
 ## 1. Armar el paquete
@@ -43,7 +43,7 @@ scp -r out/str usuario@servidor:/tmp/str-nueva
 sudo useradd --system --home-dir /opt/str --shell /usr/sbin/nologin str
 sudo install -d -o root -g root -m 755 /opt/str
 sudo install -d -o root -g str -m 750 /etc/str
-sudo install -d -o postgres -g postgres -m 750 /var/backups/str
+sudo install -d -o postgres -g str -m 750 /var/backups/str
 
 # Usuario y base de STR en PostgreSQL. \password pide la contraseña sin dejarla en el historial.
 sudo -u postgres psql -c "CREATE ROLE str LOGIN"
@@ -95,7 +95,8 @@ cat /opt/str/VERSION                   # el commit instalado: el mismo que out/s
 
 y abre `http://<servidor>:5080` en un navegador: el encabezado debe decir «Tiempo real: conectado». En la vista
 Técnico, «Salud de las conexiones» dice qué falta (por ejemplo, si el Sizer no alcanza la dirección del callback) y
-«Configuración» muestra con qué valores arrancó STR.
+«Configuración» muestra con qué valores arrancó STR. «Respaldo» sale en amarillo hasta el primer respaldo; para no
+esperar a la noche, `sudo systemctl start str-backup.service`.
 
 ## 4. Actualizar una versión
 
@@ -103,6 +104,9 @@ Técnico, «Salud de las conexiones» dice qué falta (por ejemplo, si el Sizer 
 trae `deploy/str.env.example`. Un cambio en una línea que ya existe no llega así; esos van aquí, y se aplican con
 `sudoedit /etc/str/str.env` antes de arrancar:
 
+- **Desde el respaldo visible en la vista Técnico (ADR 0020, diciembre de 2026):** agrega
+  `Backup__Directory=/var/backups/str` y corre `sudo chgrp str /var/backups/str`, para que STR pueda listar los
+  respaldos. Sin la línea, «Respaldo» sale en gris en la vista Técnico; sin el grupo, en rojo, con el motivo.
 - **Desde la prueba de carga del 14 de diciembre de 2026:** `ConnectionStrings__Str` termina en
   `;Maximum Pool Size=30`. Sin él, en una ráfaga del PLC PostgreSQL rechaza conexiones y el PLC recibe `503`
   ([prueba de carga](pruebas/2026-12-14-carga-plc-v1.md)). Para comprobarlo sin mostrar la contraseña,
@@ -191,6 +195,9 @@ sudo systemctl start str-backup.service      # uno a mano
 
 - `pg_dump` tiene que ser de la misma versión mayor que el servidor de PostgreSQL, o más nueva.
 - Si el respaldo falla, el servicio queda en `failed` (`systemctl --failed`) y no deja archivos a medias.
+- La vista Técnico pone «Respaldo» en rojo si el último tiene más de `Backup__MaxAgeHours` (26 h, por omisión) o si
+  STR no puede leer la carpeta (ADR 0020). Mira solo los archivos: el motivo de una falla está en
+  `journalctl -u str-backup`.
 - Un respaldo en el mismo disco no sirve si el disco falla. Hay que copiarlos fuera del servidor; a dónde depende de
   la planta (E12).
 - Para otra base o servidor: `PGHOST`, `PGUSER` y `PGPASSWORD` en `/etc/str/backup.env`.

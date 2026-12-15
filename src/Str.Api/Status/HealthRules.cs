@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Sockets;
 using Npgsql;
 using Str.Infrastructure.Queries;
@@ -178,6 +179,37 @@ public static class HealthRules
             return new(key, name, HealthState.Off, $"Todavía no se ha enviado nada a «{destination}».", null);
         return new(key, name, HealthState.Ok, $"Al día con «{destination}».", o.LastSentAt);
     }
+
+    /// <summary>
+    /// Si el último respaldo está al día. No depende de la base: el aviso tiene que seguir aunque la base no responda,
+    /// que es cuando más importa tener un respaldo.
+    /// </summary>
+    public static ComponentHealth Backup(BackupSnapshot? b, DateTimeOffset now, TimeSpan maxAge)
+    {
+        const string key = "backup", name = "Respaldo";
+        if (b is null)
+            return new(key, name, HealthState.Off, "No se vigila: Backup:Directory está vacío.", null);
+        if (b.Error is not null)
+            return new(key, name, HealthState.Bad, $"No se puede leer {b.Directory}: {b.Error}.", null);
+        if (b.LastAt is not { } last)
+            return new(key, name, HealthState.Warn,
+                $"Todavía no hay ningún respaldo en {b.Directory}. Se hace cada noche, o a mano con " +
+                "«sudo systemctl start str-backup.service».", null);
+
+        // Un reloj adelantado en el archivo no puede dar una edad negativa.
+        var age = now - last < TimeSpan.Zero ? TimeSpan.Zero : now - last;
+        var detail = $"{b.LastFile}, {Size(b.LastSizeBytes ?? 0)}; {b.Count} en la carpeta";
+        if (age > maxAge)
+            return new(key, name, HealthState.Bad,
+                $"El último respaldo es de hace {Ago(age)} ({detail}): no hay uno de las últimas " +
+                $"{(int)maxAge.TotalHours} h (Backup:MaxAgeHours). Revisa «journalctl -u str-backup».", last);
+        return new(key, name, HealthState.Ok, $"Último respaldo hace {Ago(age)} ({detail}).", last);
+    }
+
+    internal static string Size(long bytes) =>
+        bytes < 1024 * 1024 ? $"{Math.Max(1, bytes / 1024)} KB"
+        : bytes < 1024L * 1024 * 1024 ? $"{bytes / (1024 * 1024)} MB"
+        : (bytes / (1024.0 * 1024 * 1024)).ToString("0.0", CultureInfo.InvariantCulture) + " GB";
 
     public static ComponentHealth Database(Exception? error) => error is null
         ? new("database", "Base de datos", HealthState.Ok, "Responde.", null)
