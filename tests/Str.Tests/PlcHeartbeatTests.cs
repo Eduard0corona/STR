@@ -129,17 +129,43 @@ public sealed class PlcHeartbeatEndpointTests : IAsyncLifetime
         await PostAsync("""{"station":"recepcion-1"}""");
         await PostAsync("""{"station":"plc"}""");
 
-        var removed = await _client.DeleteAsync("/api/plc/heartbeats/recepcion-1");
-        var again = await _client.DeleteAsync("/api/plc/heartbeats/recepcion-1");
+        var removed = await _client.DeleteAsync("/api/plc/heartbeats?station=recepcion-1");
+        var again = await _client.DeleteAsync("/api/plc/heartbeats?station=recepcion-1");
 
         Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
-        Assert.Equal("STR no tiene latido de esa estación.", await ErrorOf(again));
+        var body = await again.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("STR no tiene latido de esa estación.", body.GetProperty("error").GetString());
+        // Lo que el dashboard usa para no confundirlo con el 404 de una ruta que no existe.
+        Assert.True(body.GetProperty("missing").GetBoolean());
         Assert.Equal(["plc"], _status.Snapshot().Select(h => h.Station));
 
         _time.Advance(TimeSpan.FromSeconds(10));
         await PostAsync("""{"station":"recepcion-1"}""");
         Assert.Equal(T0.AddSeconds(10), _status.Snapshot().Single(h => h.Station == "recepcion-1").ReceivedAt);
+    }
+
+    [Theory]
+    // PlcIds acepta estas estaciones; en la ruta, el navegador las tomaría como segmentos de punto.
+    [InlineData(".", "%2E")]
+    [InlineData("..", "..")]
+    public async Task A_station_named_like_a_dot_segment_can_be_removed_too(string station, string encoded)
+    {
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync($$"""{"station":"{{station}}"}""")).StatusCode);
+
+        var removed = await _client.DeleteAsync($"/api/plc/heartbeats?station={encoded}");
+
+        Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
+        Assert.Empty(_status.Snapshot());
+    }
+
+    [Fact]
+    public async Task Removing_without_a_station_is_refused()
+    {
+        var response = await _client.DeleteAsync("/api/plc/heartbeats");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("Falta station.", await ErrorOf(response));
     }
 
     [Fact]

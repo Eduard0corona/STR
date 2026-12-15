@@ -121,14 +121,19 @@ public static class Endpoints
     }
 
     // Deja de vigilar el latido de una estación: una de prueba o una que se retira dejaría al PLC en rojo hasta reiniciar
-    // STR. No toca la trazabilidad, y si la estación vuelve a mandar latido, aparece otra vez.
+    // STR. No toca la trazabilidad, y si la estación vuelve a mandar latido, aparece otra vez. La estación va en la
+    // consulta y no en la ruta: PlcIds acepta «.» y «..», y el navegador los toma como segmentos de punto y manda el
+    // request a otra ruta, aunque vayan codificados.
     internal static void MapPlcStations(WebApplication app)
     {
-        app.MapDelete("/api/plc/heartbeats/{station}", (string station, PlcConnectionStatus status,
+        app.MapDelete("/api/plc/heartbeats", (string? station, PlcConnectionStatus status,
             ILogger<PlcConnectionStatus> log) =>
         {
+            if (string.IsNullOrEmpty(station))
+                return Results.BadRequest(new { ok = false, error = "Falta station." });
+            // «missing» distingue este 404 del de una ruta que no existe, que no trae cuerpo.
             if (!status.Forget(station))
-                return Results.NotFound(new { ok = false, error = "STR no tiene latido de esa estación." });
+                return Results.NotFound(new { ok = false, missing = true, error = "STR no tiene latido de esa estación." });
             log.LogInformation("Se quitó del latido la estación {Station} desde el dashboard", station);
             return Results.Ok(new { ok = true });
         });

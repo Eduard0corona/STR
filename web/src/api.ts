@@ -351,16 +351,20 @@ export type SystemStatus = {
 
 export const getStatus = () => getJson<SystemStatus>("/api/status");
 
-/** Deja de vigilar el latido de una estación. Si STR ya no la tenía, el resultado es el mismo: no se marca como error. */
+/**
+ * Deja de vigilar el latido de una estación. Si STR ya no la tenía, el resultado es el mismo: no se marca como error.
+ * La estación va en la consulta: en la ruta, «.» y «..» (que PlcIds acepta) llevarían el request a otra ruta.
+ */
 export async function forgetPlcStation(station: string): Promise<void> {
-  const response = await fetch(`/api/plc/heartbeats/${encodeURIComponent(station)}`, { method: "DELETE" });
-  if (response.ok || response.status === 404) return;
-  let error = `Error ${response.status} al quitar la estación`;
+  const response = await fetch(`/api/plc/heartbeats?station=${encodeURIComponent(station)}`, { method: "DELETE" });
+  if (response.ok) return;
+  let data: Record<string, unknown> = {};
   try {
-    const data = (await response.json()) as Record<string, unknown>;
-    if (typeof data.error === "string") error = data.error;
+    data = (await response.json()) as Record<string, unknown>;
   } catch {
-    /* respuesta sin cuerpo */
+    /* respuesta sin cuerpo, como el 404 de una ruta que no existe */
   }
-  throw new Error(error);
+  // Solo el 404 del endpoint dice que la estación ya no estaba; cualquier otro es un error.
+  if (response.status === 404 && data.missing === true) return;
+  throw new Error(typeof data.error === "string" ? data.error : `Error ${response.status} al quitar la estación`);
 }

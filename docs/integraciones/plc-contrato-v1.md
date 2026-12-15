@@ -235,7 +235,7 @@ Si una estación que ya mandó latido deja de mandarlo por más de `Plc:Heartbea
 vista Técnico pone al PLC en rojo y dice cuál. Mientras no llegue el primer latido, STR se comporta como antes: solo
 sabe cuándo llegó el último evento. El último latido de cada estación vive en memoria: al reiniciar STR se vacía, y
 cada estación vuelve a aparecer con su siguiente latido. Una estación que deja de mandarlo sigue en rojo hasta que
-vuelve, hasta reiniciar STR o hasta quitarla con «Quitar» en la vista Técnico (`DELETE /api/plc/heartbeats/{station}`).
+vuelve, hasta reiniciar STR o hasta quitarla con «Quitar» en la vista Técnico (`DELETE /api/plc/heartbeats?station=…`).
 Quitarla no cambia la trazabilidad: si vuelve a mandar latido, aparece otra vez.
 
 **Por confirmar:** proponemos un latido cada 10 segundos, y que lo mande cada estación que hable con STR o solo una
