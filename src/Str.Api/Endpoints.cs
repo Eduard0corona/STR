@@ -79,7 +79,7 @@ public static class Endpoints
             var error = parsed.Error
                 ?? (status.HeartbeatReceived(parsed.Station!) ? null
                     : $"STR ya registra el latido de {PlcConnectionStatus.MaxStations} estaciones y no acepta otra " +
-                      "hasta que se reinicie.");
+                      "hasta que se quite una con «Quitar» en la vista Técnico o se reinicie STR.");
             if (error is null) return Results.Ok(new { serverTime = time.GetUtcNow() });
             await rejections.RecordAsync(endpoint, 400, parsed.Station, null, error);
             return Results.BadRequest(new { error });

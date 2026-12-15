@@ -224,7 +224,7 @@ public sealed class PlcHeartbeatEndpointTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_new_station_past_the_limit_is_refused()
+    public async Task A_new_station_past_the_limit_is_refused_until_one_is_removed()
     {
         for (var i = 0; i < PlcConnectionStatus.MaxStations; i++)
             _status.HeartbeatReceived($"estacion-{i}");
@@ -233,7 +233,13 @@ public sealed class PlcHeartbeatEndpointTests : IAsyncLifetime
         var known = await PostAsync("""{"station":"estacion-0"}""");
 
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        Assert.Contains($"{PlcConnectionStatus.MaxStations} estaciones", await ErrorOf(refused));
+        var error = await ErrorOf(refused);
+        Assert.Contains($"{PlcConnectionStatus.MaxStations} estaciones", error);
+        // El motivo queda en la vista Técnico: tiene que decir que basta con quitar una, sin reiniciar STR.
+        Assert.Contains("«Quitar»", error);
         Assert.Equal(HttpStatusCode.OK, known.StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await _client.DeleteAsync("/api/plc/heartbeats?station=estacion-31")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync("""{"station":"una-mas"}""")).StatusCode);
     }
 }

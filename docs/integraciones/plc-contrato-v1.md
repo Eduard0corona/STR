@@ -229,7 +229,8 @@ dice que la comunicación está viva.
 | `sentAt` | no | La hora del PLC. STR valida el formato, pero cuenta el latido desde que le llega. |
 
 Responde `400` con `{ "error": "…" }` si falta `station` o no cumple el formato, si el JSON no es válido, o si ya
-hay 32 estaciones con latido y llega otra: el tope evita que la red llene la memoria de STR, y se reinicia con STR.
+hay 32 estaciones con latido y llega otra: el tope evita que la red llene la memoria de STR. Se libera un lugar al quitar
+una estación en la vista Técnico o al reiniciar STR.
 
 Si una estación que ya mandó latido deja de mandarlo por más de `Plc:HeartbeatTimeoutSeconds` (30 s por omisión), la
 vista Técnico pone al PLC en rojo y dice cuál. Mientras no llegue el primer latido, STR se comporta como antes: solo
