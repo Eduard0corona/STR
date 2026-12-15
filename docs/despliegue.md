@@ -232,7 +232,12 @@ sudo systemctl start str-api
   - El paso 4 se lleva el pack real más antiguo sin bin de esa salida. Desde ahí, cada bin real de la salida queda
     con el pack del anterior, también en lo que va al ERP.
   - Los pasos 1 y 2 van por el contrato v1 con la estación `simulador`: no se cruzan con las lecturas ni con los
-    pesos de la estación real, pero si el lote es real, sus bins cuentan en la entrada del lote.
+    pesos de la estación real. Pero una lectura del simulador con el código de un lote real sí cambia ese lote:
+    - Si está pendiente, lo activa con la hora de la prueba, sin que haya pasado fruta. Con
+      `Traceability:ActivateBatchesInSizer` encendida, además manda `ChangeBatch` al Sizer, que cambia de lote en
+      toda la máquina.
+    - Si está cerrado, el bin queda en revisión, y liberarlo en Operación reabre el lote (E2, E8).
+    - Sus bins y sus pesos cuentan en la entrada del lote.
   - El paso 3 no funciona fuera de desarrollo, porque `/api/sim/pack-complete` solo existe en `Development`.
 
   Antes de quitarlo hace falta otra forma de registrar lotes: hoy es la única desde el dashboard, y cuál depende de

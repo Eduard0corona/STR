@@ -32,7 +32,7 @@ public sealed class PlcReceptionConcurrencyTests(PostgresFixture pg) : IAsyncLif
     public async Task Stations_sending_one_read_at_a_time_get_the_decision_in_the_same_request()
     {
         // Lo que hará cada estación: una lectura, y la siguiente hasta tener la respuesta, porque el bin está detenido.
-        var client = await _load.Start();
+        var client = await _load.Start(_load.PlantConnection());
 
         var samples = await PlcLoad.Stations(client, stations: 4, perStation: 10);
 
@@ -44,7 +44,7 @@ public sealed class PlcReceptionConcurrencyTests(PostgresFixture pg) : IAsyncLif
     public async Task Reads_and_their_resends_at_the_same_time_create_one_bin_each()
     {
         // El PLC reenvía desde su CSV lo que no tuvo respuesta; el original puede seguir en camino.
-        var client = await _load.Start();
+        var client = await _load.Start(_load.PlantConnection());
 
         var samples = await Task.WhenAll(Enumerable.Range(1, 50).SelectMany(i => new[]
         {
@@ -99,7 +99,7 @@ public sealed class PlcReceptionLoadMeasurements(PostgresFixture pg, ITestOutput
     [InlineData(8, 25)]
     public async Task Stations_sending_one_read_at_a_time(int stations, int perStation)
     {
-        var client = await _load.Start(_load.NormalRole(PlcLoad.PlantPoolSize()));
+        var client = await _load.Start(_load.PlantConnection());
         var sw = Stopwatch.StartNew();
         var samples = await PlcLoad.Stations(client, stations, perStation);
         Report($"{stations} estaciones × {perStation} lecturas, de una en una", samples, sw.Elapsed);
@@ -133,7 +133,7 @@ public sealed class PlcReceptionLoadMeasurements(PostgresFixture pg, ITestOutput
         // Lo que pasa al volver de una caída: la recuperación mete al inbox los eventos que el Sizer generó mientras
         // tanto, y el inbox se procesa en orden de llegada.
         await AddSizerPacks(packs);
-        var client = await _load.Start(_load.NormalRole(PlcLoad.PlantPoolSize()));
+        var client = await _load.Start(_load.PlantConnection());
         var sw = Stopwatch.StartNew();
         var read = await PlcLoad.Send(client, "recepcion-1", "R-1", 1);
         output.WriteLine($"{packs} PackComplete en cola: la lectura contestó {read.Status} {read.Decision} en {read.Ms:F0} ms");
@@ -147,7 +147,7 @@ public sealed class PlcReceptionLoadMeasurements(PostgresFixture pg, ITestOutput
         // Un mensaje sin handler falla en cada intento. El InboxProcessor lo reintenta antes de seguir con los demás.
         await using (var db = pg.CreateContext())
             await new EfInbox(db).TryAddAsync("sin-handler", "x", "Prueba", "{}", null, CancellationToken.None);
-        var client = await _load.Start(_load.NormalRole(PlcLoad.PlantPoolSize()));
+        var client = await _load.Start(_load.PlantConnection());
         var sw = Stopwatch.StartNew();
         var read = await PlcLoad.Send(client, "recepcion-1", "R-1", 1);
         output.WriteLine($"detrás de un mensaje que falla: la lectura contestó {read.Status} {read.Decision} en {read.Ms:F0} ms");
@@ -245,6 +245,13 @@ public sealed class PlcLoad(PostgresFixture pg) : IAsyncDisposable
             Username = "str_planta", Password = "str_planta", MaxPoolSize = pool,
         }.ConnectionString;
     }
+
+    /// <summary>
+    /// La conexión de planta: el rol sin SUPERUSER y el pool de str.env.example. Las pruebas con muchos requests a la vez
+    /// la usan siempre: con el pool por omisión (100) y el PostgreSQL de la prueba (100 conexiones), una ráfaga puede
+    /// pasar del límite según lo que hayan dejado abierto otras pruebas, y PostgreSQL contesta «too many clients».
+    /// </summary>
+    public string PlantConnection() => NormalRole(PlantPoolSize());
 
     /// <summary>El Maximum Pool Size de la conexión en deploy/str.env.example, la configuración que se copia a planta.</summary>
     public static int PlantPoolSize()
