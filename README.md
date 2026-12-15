@@ -84,15 +84,21 @@ Abre `http://localhost:5173` y entra a la vista «Simulador». El panel «Simula
 | Paso | Quién | Qué manda | Qué hace STR |
 |---|---|---|---|
 | 0 | Operador | Registra el lote esperado | Lo guarda como pendiente. |
-| 1 | PLC | Lectura del código de lote | Valida. Si es válido, activa el lote; si no, deja el bin en revisión. |
-| 2 | PLC | Peso neto del bin de entrada | Lo asigna a la lectura más antigua sin peso. |
+| 1 | PLC | Lectura del código de lote, por el contrato v1 | Contesta `valid` o `review` en el mismo request. Si es válido, activa el lote; si no, deja el bin en revisión. |
+| 2 | PLC | Peso neto del bin de entrada, con el id de su lectura | Lo deja en el bin de esa lectura, esté como esté. Si la lectura no ha llegado o ya tenía peso, queda en «Pesos sin lectura», en la vista Técnico; en el primer caso se liga cuando llega. |
 | 3 | Sizer | `PackComplete` de una salida | Registra el pack con su desglose por lote. |
-| 4 | PLC | Código y peso del bin de salida | Liga bin con pack y encola el envío al ERP. |
+| 4 | PLC | Código y peso del bin de salida, por el contrato provisional | Liga bin con pack y encola el envío al ERP. |
+
+Los pasos 1 y 2 mandan lo mismo que mandará el PLC con el [contrato v1](docs/integraciones/plc-contrato-v1.md), con
+la estación `simulador`. El paso 4 sigue en el contrato provisional, porque el bin de salida del v1 depende de M6.
 
 Casos que conviene probar:
 
-- **Lote inválido:** lee un código que no registraste. El bin queda "En revisión" con botones de liberar y rechazar.
-- **Idempotencia:** usa "Reenviar el último evento del PLC". STR responde que es duplicado y no crea nada.
+- **Lote inválido:** lee un código que no registraste. STR contesta `review`, y el bin queda "En revisión" en la
+  vista Operación con botones de liberar y rechazar. «Consultar estado» dice lo que el PLC vería: en revisión, y
+  liberada o rechazada después de que el operador decide.
+- **Idempotencia:** usa "Reenviar el último request del PLC". Una lectura reenviada contesta lo mismo; un peso o un bin
+  de salida reenviado se descarta como duplicado. Ninguno crea nada.
 - **Orden invertido:** manda el paso 4 antes que el 3. El bin queda "esperando pack" y se liga cuando llega el pack.
 - **Caída del ERP:** no aplica aún con el adaptador de log; el outbox ya reintenta con espera creciente.
 

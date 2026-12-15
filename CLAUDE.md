@@ -145,7 +145,7 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (287 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`).
+- `dotnet test Str.slnx` pasa completo (288 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
@@ -165,7 +165,9 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
   al inbox con la clave `v1:estación:requestId`, despierta al `InboxProcessor` (`IInboxSignal`) y espera hasta
   `Plc:DecisionWaitMilliseconds` (3 s) para contestar `valid` o `review`; si no alcanza, `202`, y el PLC consulta el
   estado. El bin guarda el `requestId` (`UNIQUE (station, request_id)`), y el peso que trae ese id queda en su bin,
-  esté como esté. Un id repetido con otro contenido responde `409`.
+  esté como esté. Un id repetido con otro contenido responde `409`. El simulador del dashboard manda la recepción con el
+  v1 (estación `simulador`) y el bin de salida con el provisional; Trazabilidad y Operación muestran la estación y el
+  `requestId` de cada bin de entrada.
 - Prueba de carga de la lectura v1 (`docs/pruebas/2026-12-14-carga-plc-v1.md`), en un contenedor y no en planta: con 1
   a 8 estaciones mandando de una lectura a la vez contesta en unos 0.1 s, y una ráfaga de hasta 400 se contesta
   completa en 3 s. Detrás de un mensaje que falla, la cola se detiene unos 20 s y las lecturas contestan `202`. La

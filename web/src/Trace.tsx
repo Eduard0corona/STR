@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { traceLot, traceOutboundBin, type BinTrace, type ErpStatus, type InboundSummary, type LotTrace } from "./api";
 import { BIN_LABEL, ERP_LABEL, LOT_LABEL, count, duration, fullDate as time, kg } from "./format";
+import StationId from "./StationId";
 
 export type TraceKind = "bin" | "lot";
 type Kind = TraceKind;
@@ -25,12 +26,12 @@ function InboundBins({ inbound }: { inbound: InboundSummary }) {
       <summary>Bins de entrada ({inbound.count}) · {kg(inbound.netWeightKg)}</summary>
       <div className="table-wrap">
       <table>
-        <thead><tr><th>Hora</th><th>Estación</th><th>Estado</th><th>Peso neto</th></tr></thead>
+        <thead><tr><th>Hora</th><th>Estación e id</th><th>Estado</th><th>Peso neto</th></tr></thead>
         <tbody>
           {inbound.bins.map((b) => (
             <tr key={b.id}>
               <td>{time(b.readAt)}</td>
-              <td>{b.station}</td>
+              <td className="wrap"><StationId station={b.station} requestId={b.requestId} /></td>
               <td><span className={`pill bin-${b.status}`}>{BIN_LABEL[b.status]}</span></td>
               <td>{kg(b.netWeightKg)}</td>
             </tr>

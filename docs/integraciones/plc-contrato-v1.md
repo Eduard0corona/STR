@@ -3,9 +3,10 @@
 **Estado: propuesta para validar con el mecatrónico.** Sale de sus respuestas del 11 de diciembre de 2026
 ([preguntas-abiertas.md](../preguntas-abiertas.md)) y del [ADR 0019](../decisiones/0019-contrato-plc-v1.md). De esta
 versión, STR ya recibe la lectura (1), su estado (2), el peso (3) y el latido (6), y deja a la vista cada request
-rechazado. Falta el bin de salida (4) y el modo sin STR (5); mientras tanto, el simulador sigue con el contrato
-provisional de [plc.md](plc.md). Lo marcado **Por confirmar** es lo que falta acordar: si el mecatrónico cambia algo,
-solo cambia el proyecto `Str.Integrations.Plc`.
+rechazado. Falta el bin de salida (4) y el modo sin STR (5). El simulador del dashboard manda la lectura y el peso por
+este contrato, con la estación `simulador`, y el bin de salida por el provisional de [plc.md](plc.md). No manda latido:
+una estación de prueba que lo deja de mandar pone al PLC en rojo hasta reiniciar STR (6). Lo marcado **Por
+confirmar** es lo que falta acordar: si el mecatrónico cambia algo, solo cambia el proyecto `Str.Integrations.Plc`.
 
 Para probarlo contra STR antes de programar el PLC, con los requests listos para copiar:
 [guion de prueba](../pruebas/guion-plc-v1.md).
@@ -243,4 +244,5 @@ vuelve o hasta reiniciar STR, así que los latidos de prueba deben usar el nombr
 - **Modbus TCP**, la segunda opción (M1). Si se usa, un traductor convierte los registros a estos mismos mensajes: el
   significado no cambia.
 - **Autenticación.** Hoy se asume una red del PLC aislada. Si no lo es, se agrega una clave compartida en un header.
-- El contrato provisional de [plc.md](plc.md) (`POST /integrations/plc/events`) sigue mientras el simulador lo use.
+- El contrato provisional de [plc.md](plc.md) (`POST /integrations/plc/events`) sigue mientras el simulador lo use para
+  el bin de salida. La recepción del simulador ya va por este contrato.

@@ -153,7 +153,10 @@ public static class Endpoints
 
             var inboundBins = await db.InboundBins.AsNoTracking()
                 .OrderByDescending(b => b.Id).Take(30)
-                .Select(b => new { b.Id, b.Station, b.LotCode, b.Status, b.ReviewReason, b.NetWeightKg, b.ReadAt, b.ReviewedBy })
+                .Select(b => new
+                {
+                    b.Id, b.Station, b.RequestId, b.LotCode, b.Status, b.ReviewReason, b.NetWeightKg, b.ReadAt, b.ReviewedBy,
+                })
                 .ToListAsync(ct);
 
             var packs = await db.Packs.AsNoTracking()

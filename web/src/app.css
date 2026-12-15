@@ -40,6 +40,7 @@ tr:last-child td { border-bottom: 0; }
 small { color: var(--muted); }
 code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
 .wrap { white-space: normal; word-break: break-word; }
+.nowrap { white-space: nowrap; }
 .hint { color: var(--muted); margin: 6px 0 0; }
 
 /* Estado de la línea. */

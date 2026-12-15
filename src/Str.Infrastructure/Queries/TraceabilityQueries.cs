@@ -10,7 +10,9 @@ public enum ErpState { NoPack, NoWeight, NotQueued, Queued, Sent }
 
 public sealed record ErpStatus(ErpState State, int Attempts, DateTimeOffset? SentAt, string? LastError);
 
-public sealed record InboundBinRow(long Id, string Station, InboundBinStatus Status, decimal? NetWeightKg, DateTimeOffset ReadAt);
+/// <summary>Un bin de entrada. RequestId es el id que el PLC le dio a la lectura (contrato v1); null con el provisional.</summary>
+public sealed record InboundBinRow(
+    long Id, string Station, string? RequestId, InboundBinStatus Status, decimal? NetWeightKg, DateTimeOffset ReadAt);
 
 public sealed record InboundSummary(
     int Count, decimal NetWeightKg, DateTimeOffset? FirstReadAt, DateTimeOffset? LastReadAt, IReadOnlyList<InboundBinRow> Bins);
@@ -53,10 +55,13 @@ public sealed record LotTrace(
 public sealed record RecentOutboundBin(
     long Id, string BinCode, int OutletId, decimal? NetWeightKg, DateTimeOffset ReadAt, long? PackId, ErpStatus Erp);
 
-/// <summary>Una lectura de entrada que espera que el operador la libere o la rechace.</summary>
+/// <summary>
+/// Una lectura de entrada que espera que el operador la libere o la rechace. Con el RequestId del PLC, el operador y el
+/// mecatrónico hablan del mismo bin que el PLC tiene detenido.
+/// </summary>
 public sealed record PendingReviewBin(
-    long Id, string Station, string LotCode, InboundBinStatus Status, string? ReviewReason, decimal? NetWeightKg,
-    DateTimeOffset ReadAt);
+    long Id, string Station, string? RequestId, string LotCode, InboundBinStatus Status, string? ReviewReason,
+    decimal? NetWeightKg, DateTimeOffset ReadAt);
 
 public sealed record PendingReview(int Total, IReadOnlyList<PendingReviewBin> Bins);
 
@@ -197,7 +202,7 @@ public sealed class TraceabilityQueries(StrDbContext db)
         var rows = await db.InboundBins.AsNoTracking()
             .Where(b => (lotId != null && b.LotId == lotId) || (b.LotId == null && b.LotCode == code))
             .OrderBy(b => b.Id)
-            .Select(b => new InboundBinRow(b.Id, b.Station, b.Status, b.NetWeightKg, b.ReadAt))
+            .Select(b => new InboundBinRow(b.Id, b.Station, b.RequestId, b.Status, b.NetWeightKg, b.ReadAt))
             .ToListAsync(ct);
         return new InboundSummary(
             rows.Count,
@@ -245,7 +250,8 @@ public sealed class TraceabilityQueries(StrDbContext db)
         var bins = await pending
             .OrderBy(b => b.Id)
             .Take(limit)
-            .Select(b => new PendingReviewBin(b.Id, b.Station, b.LotCode, b.Status, b.ReviewReason, b.NetWeightKg, b.ReadAt))
+            .Select(b => new PendingReviewBin(
+                b.Id, b.Station, b.RequestId, b.LotCode, b.Status, b.ReviewReason, b.NetWeightKg, b.ReadAt))
             .ToListAsync(ct);
         return new PendingReview(total, bins);
     }

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { rejectBin, releaseBin, type Overview, type PendingReview } from "./api";
 import { BIN_LABEL, ERP_LABEL, LOT_LABEL, count, kg, when } from "./format";
+import StationId from "./StationId";
 import type { TraceKind } from "./Trace";
 
 type PendingBin = PendingReview["bins"][number];
@@ -59,7 +60,7 @@ function ReviewCard({ bin, onDone }: { bin: PendingBin; onDone: () => void }) {
       <div className="review-head">
         {done ? <span className={`pill ${DONE[done].cls}`}>{DONE[done].label}</span> : <span className="pill warn">{BIN_LABEL[bin.status]}</span>}
         <small>
-          {bin.station} · {when(bin.readAt)}
+          <StationId station={bin.station} requestId={bin.requestId} /> · {when(bin.readAt)}
         </small>
       </div>
       <p className="review-code">{bin.lotCode || "(sin código)"}</p>
@@ -156,7 +157,7 @@ export default function Operation({ data, refresh, openTrace }: Props) {
           </h2>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Lote leído</th><th>Estado</th><th>Peso neto</th><th>Hora</th></tr></thead>
+              <thead><tr><th>Lote leído</th><th>Estado</th><th>Peso neto</th><th>Hora</th><th>Estación e id</th></tr></thead>
               <tbody>
                 {data.inboundBins.map((b) => (
                   <tr key={b.id}>
@@ -164,6 +165,7 @@ export default function Operation({ data, refresh, openTrace }: Props) {
                     <td><span className={`pill bin-${b.status}`}>{BIN_LABEL[b.status]}</span></td>
                     <td>{kg(b.netWeightKg)}</td>
                     <td>{when(b.readAt)}</td>
+                    <td className="wrap"><StationId station={b.station} requestId={b.requestId} /></td>
                   </tr>
                 ))}
               </tbody>
