@@ -120,12 +120,27 @@ public sealed class BackupHealthTests
         Assert.Equal(HealthState.Ok, HealthRules.Backup(Last(MaxAge), Now, MaxAge).State);
 
     [Fact]
-    public void A_file_dated_in_the_future_does_not_give_a_negative_age()
+    public void A_file_a_few_minutes_in_the_future_does_not_give_a_negative_age()
     {
         var health = HealthRules.Backup(Last(TimeSpan.FromMinutes(-3)), Now, MaxAge);
 
         Assert.Equal(HealthState.Ok, health.State);
         Assert.StartsWith("Último respaldo hace 0 s", health.Message);
+    }
+
+    [Fact]
+    public void Right_at_the_clock_skew_limit_it_is_still_ok() =>
+        Assert.Equal(HealthState.Ok, HealthRules.Backup(Last(-HealthRules.BackupClockSkew), Now, MaxAge).State);
+
+    [Fact]
+    public void A_file_dated_well_in_the_future_is_red_and_points_to_the_clock()
+    {
+        // El reloj estuvo un día adelantado la noche del respaldo: ese archivo taparía cualquier falla posterior.
+        var health = HealthRules.Backup(Last(TimeSpan.FromHours(-24)), Now, MaxAge);
+
+        Assert.Equal(HealthState.Bad, health.State);
+        Assert.StartsWith("El último respaldo tiene fecha 24 h en el futuro", health.Message);
+        Assert.Contains("revisa el reloj del servidor", health.Message);
     }
 
     [Fact]

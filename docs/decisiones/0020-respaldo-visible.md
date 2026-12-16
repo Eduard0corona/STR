@@ -12,7 +12,9 @@ no borra historial: un respaldo que deja de hacerse sin que nadie se entere es e
   «Respaldo» a la salud de las conexiones:
   - **Verde:** el último respaldo tiene menos de `Backup:MaxAgeHours` (26 h, por omisión). Dice cuál es, su tamaño y
     cuántos hay.
-  - **Rojo:** el último es más viejo, o no se puede leer la carpeta. Dice dónde ver el error del respaldo.
+  - **Rojo:** el último es más viejo, o no se puede leer la carpeta. Dice dónde ver el error del respaldo. También
+    si el último tiene fecha de más de 5 min en el futuro: un reloj adelantado la noche del respaldo deja un archivo
+    que siempre sería el más nuevo y taparía cualquier falla posterior.
   - **Amarillo:** todavía no hay ninguno.
   - **Gris:** `Backup:Directory` está vacío, como en desarrollo.
 - **Basta con la hora del último archivo.** `deploy/backup.sh` escribe el respaldo aparte y lo renombra al final, así

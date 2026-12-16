@@ -184,6 +184,9 @@ public static class HealthRules
     /// Si el último respaldo está al día. No depende de la base: el aviso tiene que seguir aunque la base no responda,
     /// que es cuando más importa tener un respaldo.
     /// </summary>
+    /// <summary>Cuánto puede adelantarse la fecha del último respaldo a la hora de STR sin que cuente como reloj mal.</summary>
+    public static readonly TimeSpan BackupClockSkew = TimeSpan.FromMinutes(5);
+
     public static ComponentHealth Backup(BackupSnapshot? b, DateTimeOffset now, TimeSpan maxAge)
     {
         const string key = "backup", name = "Respaldo";
@@ -196,9 +199,15 @@ public static class HealthRules
                 $"Todavía no hay ningún respaldo en {b.Directory}. Se hace cada noche, o a mano con " +
                 "«sudo systemctl start str-backup.service».", null);
 
-        // Un reloj adelantado en el archivo no puede dar una edad negativa.
-        var age = now - last < TimeSpan.Zero ? TimeSpan.Zero : now - last;
         var detail = $"{b.LastFile}, {Size(b.LastSizeBytes ?? 0)}; {b.Count} en la carpeta";
+        // Un archivo con fecha futura sería siempre el más nuevo y la tarjeta seguiría en verde aunque los respaldos
+        // dejaran de hacerse: pasa si el reloj del servidor estuvo adelantado una noche. Unos minutos de diferencia sí
+        // se toleran.
+        if (last - now > BackupClockSkew)
+            return new(key, name, HealthState.Bad,
+                $"El último respaldo tiene fecha {Ago(last - now)} en el futuro ({detail}): revisa el reloj del " +
+                "servidor. Mientras ese archivo esté ahí, no se sabe si los respaldos se están haciendo.", last);
+        var age = now - last < TimeSpan.Zero ? TimeSpan.Zero : now - last;
         if (age > maxAge)
             return new(key, name, HealthState.Bad,
                 $"El último respaldo es de hace {Ago(age)} ({detail}): no hay uno de las últimas " +
