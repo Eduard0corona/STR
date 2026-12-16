@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 using Str.Api.Status;
@@ -35,7 +36,9 @@ public sealed class BackupMonitorTests : IDisposable
         Assert.Equal(new BackupSnapshot(missing, 0, null, null, null, "la carpeta no existe"), snapshot);
     }
 
+    // UnixPermissionsFact la salta en Windows; el atributo se lo dice al analizador (CA1416).
     [UnixPermissionsFact]
+    [UnsupportedOSPlatform("windows")]
     public void A_folder_that_cannot_be_read_says_its_group_must_be_str()
     {
         // Como queda /var/backups/str si en una instalación existente falta el chgrp str: existe, pero STR no la lista.
