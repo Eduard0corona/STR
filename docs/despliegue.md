@@ -129,9 +129,12 @@ sudo deploy/update.sh
 2. **Respalda la base** (`str-backup.service`). Si el respaldo falla, para ahí sin haber cambiado nada.
 3. **Detiene STR y aplica las migraciones.**
 4. **Cambia los archivos.** La versión instalada pasa a `/opt/str/anterior`, se copia la nueva y se recargan las
-   unidades de systemd. Si la versión del paquete ya estaba instalada (por ejemplo, al volver a correr el script tras
-   corregir `str.env`), solo se vuelve a copiar: `/opt/str/anterior` no se toca, porque es la única copia de la
-   versión de antes.
+   unidades de systemd. `VERSION` se copia al final. `/opt/str/anterior` es la única copia de la versión de antes, así
+   que no se toca en dos casos, y solo se vuelve a copiar la nueva:
+   - si la versión del paquete ya estaba instalada (por ejemplo, al volver a correr el script tras corregir
+     `str.env`);
+   - si `/opt/str` no tiene `VERSION` y `anterior` sí, porque una corrida se cortó copiando los archivos (sesión
+     caída, disco lleno).
 5. **Arranca STR y comprueba**, esperando hasta 90 s:
    - que responda `/health`;
    - que alcance la base (`/api/overview`);

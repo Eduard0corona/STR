@@ -237,11 +237,19 @@ for f in api/Str.Api web/index.html migraciones.sql VERSION deploy/backup.sh dep
   deploy/systemd/str-api.service deploy/systemd/str-backup.service deploy/systemd/str-backup.timer; do
   [ -e "$paquete/$f" ] || falla "Al paquete $paquete le falta $f. Ármalo con deploy/publish.sh."
 done
-if [ ! -x "$opt/api/Str.Api" ] || [ ! -f "$etc/str.env" ]; then
+# VERSION se copia al final. Si $opt no lo tiene y anterior sí, una corrida se cortó copiando los archivos (sesión
+# caída, disco lleno): lo de $opt está a medias y anterior es la única copia buena de la versión de antes.
+incompleta=0
+if [ ! -f "$opt/VERSION" ] && [ -f "$opt/anterior/VERSION" ]; then incompleta=1; fi
+if [ ! -f "$etc/str.env" ] || { [ ! -x "$opt/api/Str.Api" ] && [ "$incompleta" -eq 0 ]; }; then
   falla "No hay una instalación en $opt con $etc/str.env. Para la primera, sigue la sección 3 de docs/despliegue.md."
 fi
 nueva="$(cat "$paquete/VERSION")"
 actual="$(cat "$opt/VERSION" 2> /dev/null || echo desconocida)"
+# anterior no se rota si lo instalado es esta misma versión (por ejemplo, tras corregir str.env después de una
+# comprobación fallida) ni si la instalación quedó a medias: si se rotara, se perdería la única copia de la de antes.
+conservar_anterior=0
+if [ "$actual" = "$nueva" ] || [ "$incompleta" -eq 1 ]; then conservar_anterior=1; fi
 
 # Claves que la plantilla trae activas y str.env no. Solo los nombres: los valores pueden ser secretos. Los elementos
 # de una lista (…__0, …__1) no cuentan, porque cada planta tiene los suyos.
@@ -267,7 +275,10 @@ if [ -n "$faltan" ]; then
   echo "       Revisa en docs/despliegue.md, sección 4, si hay que agregarlas antes de seguir."
 fi
 echo "Si esta versión cambia una línea que ya existe en str.env, va en la sección 4 de docs/despliegue.md: revísala."
-if [ "$actual" = "$nueva" ]; then
+if [ "$incompleta" -eq 1 ]; then
+  echo "AVISO: $opt no tiene VERSION: parece una actualización que se cortó copiando los archivos. Se reemplaza lo"
+  echo "       que haya y $opt/anterior ($(cat "$opt/anterior/VERSION")) se queda como está."
+elif [ "$actual" = "$nueva" ]; then
   echo "AVISO: esa versión ya está instalada. Se vuelve a copiar y $opt/anterior se queda como está."
 fi
 confirmar_o_salir "¿Actualizar? STR se detiene unos minutos."
@@ -284,10 +295,8 @@ paso "Aplicando las migraciones"
 psql -X -q -v ON_ERROR_STOP=1 -f "$paquete/migraciones.sql"
 
 etapa="archivos"
-if [ "$actual" = "$nueva" ]; then
-  # La misma versión otra vez, por ejemplo tras corregir str.env después de una comprobación fallida. anterior es la
-  # única copia de la versión de antes: si se rotara, --volver regresaría a esta misma.
-  paso "Cambiando los archivos ($opt/anterior no se toca: es la misma versión)"
+if [ "$conservar_anterior" -eq 1 ]; then
+  paso "Cambiando los archivos ($opt/anterior no se toca)"
   for x in api web deploy VERSION; do rm -rf "${opt:?}/$x"; done
 else
   paso "Cambiando los archivos (la versión de antes queda en $opt/anterior)"
@@ -297,7 +306,9 @@ else
     if [ -e "$opt/$x" ]; then mv "$opt/$x" "$opt/anterior/"; fi
   done
 fi
-cp -r "$paquete/api" "$paquete/web" "$paquete/deploy" "$paquete/VERSION" "$opt/"
+cp -r "$paquete/api" "$paquete/web" "$paquete/deploy" "$opt/"
+# Al final, para que su falta marque una copia que no terminó.
+cp "$paquete/VERSION" "$opt/"
 copiar_unidades
 
 etapa="arranque"
