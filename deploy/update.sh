@@ -49,7 +49,7 @@ etapa="comprobaciones"
 que_hacer() {
   case "$etapa" in
     comprobaciones | respaldo)
-      echo "No se cambió nada: STR sigue corriendo con la versión de antes."
+      echo "No se cambió nada: STR sigue corriendo con la versión que tenía."
       return ;;
     migraciones)
       echo "STR está detenido, con los archivos de la versión de antes. Revisa el error de arriba y arráncala con"
@@ -128,6 +128,34 @@ comprobar() {
   echo "Corre la versión $esperada."
 }
 
+# Lo que quede sin procesar en el inbox lo procesará la versión anterior. Si no conoce su tipo (por ejemplo, las
+# lecturas del contrato v1 al volver a una versión de antes de ese contrato), lo reintenta MaxAttempts (10) veces,
+# detiene la cola mientras tanto y lo abandona, y un mensaje abandonado no se reprocesa. Por eso se revisa antes de
+# detener STR. Con --si no se vuelve si hay alguno o si no se pudo revisar.
+revisar_inbox() {
+  if [ -z "${PGPASSWORD:-}" ] && [ "$confirmar" -eq 1 ]; then
+    read -r -s -p "Contraseña del rol $PGUSER de PostgreSQL (para revisar el inbox): " PGPASSWORD
+    echo
+    export PGPASSWORD
+  fi
+  local pendientes
+  # -w: sin contraseña, psql falla en vez de preguntarla.
+  if ! pendientes="$(psql -X -q -w -t -A -F ' ' -c "SELECT source, event_type, count(*) FROM inbox_messages
+      WHERE processed_at IS NULL AND attempts < 10 GROUP BY 1, 2 ORDER BY 1, 2")"; then
+    echo "AVISO: no se pudo revisar el inbox en la base $PGDATABASE ($PGHOST, rol $PGUSER)."
+    [ "$confirmar" -eq 1 ] \
+      || falla "Con --si no se vuelve sin revisar el inbox. Da la contraseña en PGPASSWORD o córrelo sin --si."
+    return 0
+  fi
+  [ -n "$pendientes" ] || { echo "El inbox no tiene mensajes sin procesar."; return 0; }
+  echo "AVISO: el inbox tiene mensajes sin procesar (origen, tipo y cuántos):"
+  while IFS= read -r linea; do echo "  $linea"; done <<< "$pendientes"
+  echo "  Los va a procesar la versión anterior. Si no conoce alguno de esos tipos, lo abandona tras 10 intentos y se"
+  echo "  pierde. Lo más seguro es volver cuando el inbox esté vacío (vista Técnico); docs/despliegue.md, sección 4."
+  [ "$confirmar" -eq 1 ] \
+    || falla "Con --si no se vuelve mientras haya mensajes sin procesar. Revísalos o córrelo sin --si."
+}
+
 copiar_unidades() {
   cp "$opt/deploy/systemd/str-api.service" "$opt/deploy/systemd/str-backup.service" \
     "$opt/deploy/systemd/str-backup.timer" "$units/"
@@ -144,6 +172,7 @@ if [ "$modo" = "volver" ]; then
   echo "Anterior:  $anterior"
   echo "La base se queda como está: las migraciones de la versión instalada no se deshacen. Si la anterior no"
   echo "arranca por ellas, hay que restaurar el respaldo de antes de actualizar (docs/despliegue.md, «Respaldos»)."
+  revisar_inbox
   confirmar_o_salir "¿Regresar a la versión anterior? STR se detiene mientras tanto."
 
   etapa="volver"
@@ -205,7 +234,7 @@ if [ -n "$faltan" ]; then
 fi
 echo "Si esta versión cambia una línea que ya existe en str.env, va en la sección 4 de docs/despliegue.md: revísala."
 if [ "$actual" = "$nueva" ]; then
-  echo "AVISO: esa versión ya está instalada."
+  echo "AVISO: esa versión ya está instalada. Se vuelve a copiar y $opt/anterior se queda como está."
 fi
 confirmar_o_salir "¿Actualizar? STR se detiene unos minutos."
 
@@ -221,12 +250,19 @@ paso "Aplicando las migraciones"
 psql -X -q -v ON_ERROR_STOP=1 -f "$paquete/migraciones.sql"
 
 etapa="archivos"
-paso "Cambiando los archivos (la versión de antes queda en $opt/anterior)"
-rm -rf "$opt/anterior"
-mkdir -p "$opt/anterior"
-for x in api web deploy VERSION; do
-  if [ -e "$opt/$x" ]; then mv "$opt/$x" "$opt/anterior/"; fi
-done
+if [ "$actual" = "$nueva" ]; then
+  # La misma versión otra vez, por ejemplo tras corregir str.env después de una comprobación fallida. anterior es la
+  # única copia de la versión de antes: si se rotara, --volver regresaría a esta misma.
+  paso "Cambiando los archivos ($opt/anterior no se toca: es la misma versión)"
+  for x in api web deploy VERSION; do rm -rf "${opt:?}/$x"; done
+else
+  paso "Cambiando los archivos (la versión de antes queda en $opt/anterior)"
+  rm -rf "$opt/anterior"
+  mkdir -p "$opt/anterior"
+  for x in api web deploy VERSION; do
+    if [ -e "$opt/$x" ]; then mv "$opt/$x" "$opt/anterior/"; fi
+  done
+fi
 cp -r "$paquete/api" "$paquete/web" "$paquete/deploy" "$paquete/VERSION" "$opt/"
 copiar_unidades
 
@@ -239,5 +275,7 @@ etapa="comprobacion"
 comprobar "$nueva"
 
 paso "Listo: STR pasó de $actual a $nueva."
-echo "La versión de antes quedó en $opt/anterior. Para regresar: sudo $opt/deploy/update.sh --volver"
+if [ -f "$opt/anterior/VERSION" ]; then
+  echo "La versión $(cat "$opt/anterior/VERSION") quedó en $opt/anterior. Para regresar: sudo $opt/deploy/update.sh --volver"
+fi
 echo "Abre la vista Técnico y revisa la salud de las conexiones."

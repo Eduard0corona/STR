@@ -129,7 +129,9 @@ sudo deploy/update.sh
 2. **Respalda la base** (`str-backup.service`). Si el respaldo falla, para ahí sin haber cambiado nada.
 3. **Detiene STR y aplica las migraciones.**
 4. **Cambia los archivos.** La versión instalada pasa a `/opt/str/anterior`, se copia la nueva y se recargan las
-   unidades de systemd.
+   unidades de systemd. Si la versión del paquete ya estaba instalada (por ejemplo, al volver a correr el script tras
+   corregir `str.env`), solo se vuelve a copiar: `/opt/str/anterior` no se toca, porque es la única copia de la
+   versión de antes.
 5. **Arranca STR y comprueba**, esperando hasta 90 s:
    - que responda `/health`;
    - que alcance la base (`/api/overview`);
@@ -144,10 +146,18 @@ hasta dónde llegó. Al terminar, abre la vista Técnico y revisa la salud de la
 sudo /opt/str/deploy/update.sh --volver
 ```
 
-Detiene STR, regresa lo que quedó en `/opt/str/anterior` y comprueba que arranque con esa versión. La que se descarta
-queda en `/opt/str/descartada`. La base se queda como está: las migraciones de la versión descartada no se deshacen.
-Suelen ser compatibles con la anterior, porque agregan tablas o columnas. Si la anterior no arranca por ellas, hay
-que restaurar el respaldo que se hizo antes de actualizar (sección 6, con sus cuidados).
+Antes de detener STR revisa el inbox (pide la contraseña de la base, o la toma de `PGPASSWORD`). Lo que quede sin
+procesar lo va a procesar la versión anterior. Si no conoce su tipo, por ejemplo las lecturas del contrato v1 al volver
+a una versión de antes de ese contrato, lo reintenta 10 veces, detiene la cola mientras tanto y lo abandona; un
+mensaje abandonado no se puede reprocesar. Por eso muestra lo que queda sin procesar, por origen y tipo, y lo más
+seguro es volver con el inbox vacío. Con `--si` no vuelve si queda algo o si no pudo revisarlo.
+
+Luego detiene STR, regresa lo que quedó en `/opt/str/anterior` y comprueba que arranque con esa versión. La que se
+descarta queda en `/opt/str/descartada`. La base se queda como está: las migraciones de la versión descartada no se
+deshacen. Suelen ser compatibles con la anterior, porque agregan tablas o columnas, pero lo que agregó la versión
+descartada no funciona mientras corre la anterior. Por ejemplo, al volver a una versión de antes de la recepción v1
+del PLC, `POST /integrations/plc/v1/reception/reads` no existe y el PLC recibe `404`. Si la anterior no arranca por
+las migraciones, hay que restaurar el respaldo que se hizo antes de actualizar (sección 6, con sus cuidados).
 
 ### Paso a paso, sin el script
 
