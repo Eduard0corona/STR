@@ -115,6 +115,30 @@ public sealed class BackupHealthTests
         Assert.Contains("journalctl -u str-backup", health.Message);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    [InlineData(BackupOptions.MaxAgeHoursLimit + 1)]
+    [InlineData(int.MaxValue)]
+    public void A_max_age_out_of_range_stops_the_start(int hours)
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => new BackupOptions { MaxAgeHours = hours }.Validate());
+
+        Assert.Contains("Backup:MaxAgeHours tiene que estar entre 1 y 8760 horas", error.Message);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(26)]
+    [InlineData(BackupOptions.MaxAgeHoursLimit)]
+    public void A_max_age_in_range_is_accepted_and_fits_in_a_time_span(int hours)
+    {
+        new BackupOptions { MaxAgeHours = hours }.Validate();
+
+        Assert.Equal(HealthState.Ok,
+            HealthRules.Backup(Last(TimeSpan.FromHours(1)), Now, TimeSpan.FromHours(hours)).State);
+    }
+
     [Fact]
     public void Right_at_the_limit_it_is_still_ok() =>
         Assert.Equal(HealthState.Ok, HealthRules.Backup(Last(MaxAge), Now, MaxAge).State);

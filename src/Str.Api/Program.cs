@@ -72,8 +72,7 @@ builder.Services.AddScoped<PlcReception>();
 
 // Respaldo: STR no lo hace (str-backup.timer), solo mira si el último está al día.
 var backupOptions = builder.Configuration.GetSection(BackupOptions.SectionName).Get<BackupOptions>() ?? new BackupOptions();
-if (backupOptions.MaxAgeHours < 1)
-    throw new InvalidOperationException("Backup:MaxAgeHours tiene que ser de al menos 1 hora");
+backupOptions.Validate();
 builder.Services.AddSingleton(backupOptions);
 builder.Services.AddSingleton(new BackupMonitor(backupOptions));
 

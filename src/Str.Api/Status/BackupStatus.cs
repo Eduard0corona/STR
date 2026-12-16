@@ -13,6 +13,17 @@ public sealed class BackupOptions
     /// y un día sin respaldo se ve en la mañana.
     /// </summary>
     public int MaxAgeHours { get; set; } = 26;
+
+    /// <summary>Hasta un año. Más que eso no sirve de aviso, y un número enorme no cabe en un TimeSpan.</summary>
+    public const int MaxAgeHoursLimit = 24 * 365;
+
+    /// <summary>Se llama al arrancar: un valor fuera de rango tiene que detener el arranque, no romper /api/status.</summary>
+    public void Validate()
+    {
+        if (MaxAgeHours is < 1 or > MaxAgeHoursLimit)
+            throw new InvalidOperationException(
+                $"Backup:MaxAgeHours tiene que estar entre 1 y {MaxAgeHoursLimit} horas (un año); vale {MaxAgeHours}");
+    }
 }
 
 /// <summary>Lo que hay en la carpeta de respaldos. Error dice por qué no se pudo leer.</summary>
