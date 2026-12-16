@@ -17,6 +17,7 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
     public DbSet<OutboundBin> OutboundBins => Set<OutboundBin>();
     public DbSet<ServiceRun> ServiceRuns => Set<ServiceRun>();
     public DbSet<InboxRecoveryCursor> InboxRecoveryCursors => Set<InboxRecoveryCursor>();
+    public DbSet<RejectedRequestRecord> RejectedRequests => Set<RejectedRequestRecord>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -127,6 +128,19 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.Version).HasMaxLength(200);
             e.HasIndex(x => x.StartedAt);
+        });
+
+        b.Entity<RejectedRequestRecord>(e =>
+        {
+            e.ToTable("rejected_requests");
+            e.Property(x => x.Source).HasMaxLength(50);
+            e.Property(x => x.Endpoint).HasMaxLength(100);
+            // Quien registra recorta la estación y el id a 64 caracteres y el motivo a 300, más «…».
+            e.Property(x => x.Station).HasMaxLength(100);
+            e.Property(x => x.RequestId).HasMaxLength(100);
+            e.Property(x => x.Reason).HasMaxLength(500);
+            // Los más recientes de un origen, y el recorte de los viejos.
+            e.HasIndex(x => new { x.Source, x.Id });
         });
 
         // Columnas en snake_case, igual que las consultas SQL directas de inbox y outbox.

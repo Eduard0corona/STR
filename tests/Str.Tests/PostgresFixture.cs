@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Str.Application.Abstractions;
+using Str.Infrastructure.Monitoring;
 using Str.Infrastructure.Persistence;
 using Testcontainers.PostgreSql;
 
@@ -21,18 +23,33 @@ public sealed class PostgresFixture : IAsyncLifetime
         await db.Database.MigrateAsync();
     }
 
-    public Task DisposeAsync() => _container.DisposeAsync().AsTask();
+    public async Task DisposeAsync()
+    {
+        if (_services is not null) await _services.DisposeAsync();
+        await _container.DisposeAsync();
+    }
 
     public string ConnectionString => _container.GetConnectionString();
 
     public StrDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<StrDbContext>().UseNpgsql(ConnectionString).Options);
 
+    /// <summary>Los requests rechazados en la base de la prueba, como en la API: cada llamada con su propio contexto.</summary>
+    public EfRejectedRequestLog RejectedRequestLog(int keep = EfRejectedRequestLog.DefaultKeep)
+    {
+        _services ??= new ServiceCollection()
+            .AddDbContext<StrDbContext>(o => o.UseNpgsql(ConnectionString))
+            .BuildServiceProvider();
+        return new EfRejectedRequestLog(_services.GetRequiredService<IServiceScopeFactory>(), keep);
+    }
+
+    private ServiceProvider? _services;
+
     public async Task ResetAsync()
     {
         await using var db = CreateContext();
         await db.Database.ExecuteSqlRawAsync(
-            "TRUNCATE inbox_messages, outbox_messages, pack_lots, outbound_bins, packs, inbound_bins, lots, service_runs, inbox_recovery_cursors RESTART IDENTITY CASCADE");
+            "TRUNCATE inbox_messages, outbox_messages, pack_lots, outbound_bins, packs, inbound_bins, lots, service_runs, inbox_recovery_cursors, rejected_requests RESTART IDENTITY CASCADE");
     }
 }
 

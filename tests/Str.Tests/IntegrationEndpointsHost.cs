@@ -17,7 +17,7 @@ using Str.Integrations.Sizer;
 namespace Str.Tests;
 
 /// <summary>
-/// Un host con solo los endpoints de /integrations, para probarlos por HTTP. Todos sus parámetros tienen que estar
+/// Un host con solo los endpoints de /integrations y el que quita una estación del latido, para probarlos por HTTP. Todos sus parámetros tienen que estar
 /// registrados: uno que falte se tomaría por el cuerpo del request y el host no arrancaría.
 /// </summary>
 public sealed class IntegrationEndpointsHost : IAsyncDisposable
@@ -77,7 +77,7 @@ public sealed class IntegrationEndpointsHost : IAsyncDisposable
             .AddScoped<PlcReception>()
             .AddSingleton(sizer ?? new SizerConnectionStatus(time))
             .AddSingleton(plc ?? new PlcConnectionStatus(time))
-            .AddSingleton(rejections ?? new PlcRejections(time))
+            .AddSingleton(rejections ?? InMemoryRejectedRequestLog.Plc(time))
             .AddSingleton(plcOptions ?? new PlcOptions());
         services.RemoveAll<TimeProvider>();
         services.AddSingleton(time);
@@ -96,6 +96,7 @@ public sealed class IntegrationEndpointsHost : IAsyncDisposable
         configure(builder.Services);
         _app = builder.Build();
         Endpoints.MapIntegrations(_app);
+        Endpoints.MapPlcStations(_app);
         await _app.StartAsync();
         Client = _app.GetTestClient();
         return this;

@@ -326,7 +326,7 @@ export type ConfigSection = { title: string; items: { key: string; label: string
 /** El último latido de una estación del PLC en esta corrida de STR. */
 export type PlcHeartbeat = { station: string; receivedAt: string };
 
-/** Un request del PLC que STR rechazó (400 o 409) en esta corrida. */
+/** Un request del PLC que STR rechazó (400 o 409). Se guarda en la base: sigue ahí después de reiniciar STR. */
 export type PlcRejection = {
   at: string;
   endpoint: string;
@@ -345,8 +345,26 @@ export type SystemStatus = {
   config: ConfigSection[];
   /** Vacío hasta que llega el primer latido; se vacía al reiniciar STR. */
   plcHeartbeats: PlcHeartbeat[];
-  /** Los 20 más recientes; se vacía al reiniciar STR. */
-  plcRejections: PlcRejection[];
+  /** Los 20 más recientes, también de antes del último arranque. null si la base no respondió. */
+  plcRejections: PlcRejection[] | null;
 };
 
 export const getStatus = () => getJson<SystemStatus>("/api/status");
+
+/**
+ * Deja de vigilar el latido de una estación. Si STR ya no la tenía, el resultado es el mismo: no se marca como error.
+ * La estación va en la consulta: en la ruta, «.» y «..» (que PlcIds acepta) llevarían el request a otra ruta.
+ */
+export async function forgetPlcStation(station: string): Promise<void> {
+  const response = await fetch(`/api/plc/heartbeats?station=${encodeURIComponent(station)}`, { method: "DELETE" });
+  if (response.ok) return;
+  let data: Record<string, unknown> = {};
+  try {
+    data = (await response.json()) as Record<string, unknown>;
+  } catch {
+    /* respuesta sin cuerpo, como el 404 de una ruta que no existe */
+  }
+  // Solo el 404 del endpoint dice que la estación ya no estaba; cualquier otro es un error.
+  if (response.status === 404 && data.missing === true) return;
+  throw new Error(typeof data.error === "string" ? data.error : `Error ${response.status} al quitar la estación`);
+}

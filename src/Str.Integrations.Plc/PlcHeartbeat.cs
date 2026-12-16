@@ -71,6 +71,15 @@ public sealed class PlcConnectionStatus(TimeProvider time)
         }
     }
 
+    /// <summary>
+    /// Deja de vigilar una estación hasta que vuelva a mandar latido. Sin esto, una estación de prueba o una que se retira
+    /// deja al PLC en rojo hasta reiniciar STR. Devuelve false si STR no tenía latido de esa estación.
+    /// </summary>
+    public bool Forget(string station)
+    {
+        lock (_lock) return _heartbeats.Remove(station);
+    }
+
     public IReadOnlyList<PlcHeartbeat> Snapshot()
     {
         lock (_lock) return _heartbeats.Values.OrderBy(h => h.Station, StringComparer.Ordinal).ToList();

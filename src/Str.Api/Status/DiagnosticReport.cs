@@ -54,9 +54,11 @@ public sealed class DiagnosticReport(
         foreach (var h in s.PlcHeartbeats)
             text.AppendLine($"- {h.Station}: {Utc(h.ReceivedAt)}.");
 
-        Section(text, $"Requests del PLC rechazados (los {FailedLimit} más recientes en esta corrida)");
-        if (s.PlcRejections.Count == 0) text.AppendLine("Ninguno.");
-        foreach (var r in s.PlcRejections.Take(FailedLimit))
+        // De la base: incluye los de antes del último arranque, como los que llegaron justo antes de detener STR.
+        Section(text, $"Requests del PLC rechazados (los {FailedLimit} más recientes)");
+        if (s.PlcRejections is null) text.AppendLine(WithoutDatabase);
+        else if (s.PlcRejections.Count == 0) text.AppendLine("Ninguno.");
+        foreach (var r in (s.PlcRejections ?? []).Take(FailedLimit))
             text.AppendLine($"- {Utc(r.At)} {r.StatusCode} {r.Endpoint}" +
                 (r.Station is null ? "" : $", estación {r.Station}") +
                 (r.RequestId is null ? "" : $", id {r.RequestId}") + $": {Shorten(r.Reason)}");

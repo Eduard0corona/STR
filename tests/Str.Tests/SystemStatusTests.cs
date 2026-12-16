@@ -32,7 +32,8 @@ public sealed class SystemStatusTests
     }
 
     internal static async Task<StatusResponse> Build(
-        StrDbContext db, SizerOptions sizer, PlcConnectionStatus? plc = null, FakeTimeProvider? clock = null)
+        StrDbContext db, SizerOptions sizer, PlcConnectionStatus? plc = null, FakeTimeProvider? clock = null,
+        PlcRejections? rejections = null)
     {
         var time = clock ?? new FakeTimeProvider(T0);
         await using var services = new ServiceCollection().BuildServiceProvider();
@@ -40,7 +41,7 @@ public sealed class SystemStatusTests
             new StatusQueries(db),
             new SizerConnectionStatus(time),
             plc ?? new PlcConnectionStatus(time),
-            new PlcRejections(time),
+            rejections ?? InMemoryRejectedRequestLog.Plc(time),
             new ServiceRunRecorder(
                 services.GetRequiredService<IServiceScopeFactory>(), time, NullLogger<ServiceRunRecorder>.Instance),
             Options.Create(sizer),
@@ -65,6 +66,8 @@ public sealed class SystemStatusTests
 
         // Una lista vacía diría «sin huecos registrados»: el técnico creería que no faltan lecturas de ningún periodo.
         Assert.Null(response.Downtime);
+        // Lo mismo con los rechazos del PLC: «Ninguno» diría que el PLC no ha mandado nada mal formado.
+        Assert.Null(response.PlcRejections);
         Assert.Equal(HealthState.Bad, response.Components.Single(c => c.Key == "database").State);
         Assert.All(response.Components.Where(c => c.Key is "sizer" or "plc" or "erp"),
             c => Assert.Equal(HealthState.Off, c.State));
@@ -88,6 +91,29 @@ public sealed class SystemStatusTests
         Assert.Equal(HealthState.Bad, health.State);
         Assert.Contains("No llega el latido del PLC (recepcion-1)", health.Message);
         Assert.Equal([new PlcHeartbeat("recepcion-1", T0)], response.PlcHeartbeats);
+    }
+
+    [Fact]
+    public async Task A_station_removed_from_the_dashboard_no_longer_turns_the_plc_red()
+    {
+        var options = new DbContextOptionsBuilder<StrDbContext>()
+            .UseNpgsql("Host=127.0.0.1;Port=1;Database=str;Username=str;Password=str;Timeout=2").Options;
+        await using var db = new StrDbContext(options);
+        var time = new FakeTimeProvider(T0);
+        var plc = new PlcConnectionStatus(time);
+        plc.HeartbeatReceived("prueba-mecatronico");
+        plc.HeartbeatReceived("recepcion-1");
+        time.Advance(TimeSpan.FromMinutes(5));
+        plc.HeartbeatReceived("recepcion-1");
+
+        Assert.True(plc.Forget("prueba-mecatronico"));
+        var response = await Build(db, new SizerOptions(), plc, time);
+
+        // Queda la estación que sí manda latido: con comunicación, aunque la base no responda.
+        var health = response.Components.Single(c => c.Key == "plc");
+        Assert.Equal(HealthState.Ok, health.State);
+        Assert.DoesNotContain("prueba-mecatronico", health.Message);
+        Assert.Equal([new PlcHeartbeat("recepcion-1", T0.AddMinutes(5))], response.PlcHeartbeats);
     }
 }
 
