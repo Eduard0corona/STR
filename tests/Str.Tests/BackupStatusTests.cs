@@ -35,6 +35,28 @@ public sealed class BackupMonitorTests : IDisposable
         Assert.Equal(new BackupSnapshot(missing, 0, null, null, null, "la carpeta no existe"), snapshot);
     }
 
+    [UnixPermissionsFact]
+    public void A_folder_that_cannot_be_read_says_its_group_must_be_str()
+    {
+        // Como queda /var/backups/str si en una instalación existente falta el chgrp str: existe, pero STR no la lista.
+        var locked = Directory.CreateDirectory(Path.Combine(_dir, "sin-permiso")).FullName;
+        System.IO.File.SetUnixFileMode(locked, UnixFileMode.None);
+        try
+        {
+            var snapshot = new BackupMonitor(new BackupOptions { Directory = locked }).Check();
+
+            Assert.Equal(
+                new BackupSnapshot(locked, 0, null, null, null,
+                    "STR no tiene permiso para leerla; su grupo tiene que ser str (docs/despliegue.md)"),
+                snapshot);
+        }
+        finally
+        {
+            // Sin esto, Dispose no podría borrarla.
+            System.IO.File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
     [Fact]
     public void Only_finished_backups_count_and_the_newest_one_is_the_last()
     {
@@ -166,5 +188,18 @@ public sealed class BackupInSystemStatusTests : IDisposable
         var backup = response.Components.Single(c => c.Key == "backup");
         Assert.Equal(HealthState.Bad, backup.State);
         Assert.Contains("hace 30 h", backup.Message);
+    }
+}
+
+/// <summary>
+/// Una prueba de permisos de archivos. Root lee aunque la carpeta no dé permiso, así que como root se salta; el CI corre
+/// como usuario normal. En Windows no hay modos de Unix.
+/// </summary>
+public sealed class UnixPermissionsFactAttribute : FactAttribute
+{
+    public UnixPermissionsFactAttribute()
+    {
+        if (OperatingSystem.IsWindows()) Skip = "Usa permisos de Unix.";
+        else if (Environment.IsPrivilegedProcess) Skip = "Como root no se puede negar la lectura; corre como usuario normal.";
     }
 }
