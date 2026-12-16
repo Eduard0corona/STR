@@ -51,11 +51,33 @@ FROM inbox_messages
 GROUP BY 1, 2
 ORDER BY 1, 2;
 
-\echo '== PackComplete por minuto, en los minutos en que hubo alguno'
-WITH por_minuto AS (
-    SELECT date_trunc('minute', received_at) AS minuto, count(*) AS packs
+-- El ritmo de la línea se mide con la hora del evento en el Sizer (EventTime), no con received_at: tras una caída de
+-- STR o del callback, la recuperación mete de golpe los packs atrasados y en received_at parecerían una ráfaga.
+-- La expresión regular evita que un EventTime raro detenga la consulta; ese pack se cuenta con received_at.
+\echo '== PackComplete: hora del evento en el Sizer contra entrada a STR (más de 1 min: casi siempre la recuperación)'
+WITH packs AS (
+    SELECT received_at,
+           CASE WHEN payload::jsonb->>'EventTime' ~ '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d'
+                THEN (payload::jsonb->>'EventTime')::timestamptz END AS hora_evento
     FROM inbox_messages
     WHERE event_type = 'PackComplete'
+)
+SELECT count(*) AS packs,
+       count(*) FILTER (WHERE hora_evento IS NULL) AS sin_hora_evento,
+       count(*) FILTER (WHERE received_at - hora_evento > interval '1 minute') AS entraron_mas_de_1_min_despues,
+       round(max(extract(epoch FROM received_at - hora_evento))::numeric, 1) AS atraso_maximo_s
+FROM packs;
+
+\echo '== PackComplete por minuto del Sizer, en los minutos en que hubo alguno'
+WITH packs AS (
+    SELECT received_at,
+           CASE WHEN payload::jsonb->>'EventTime' ~ '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d'
+                THEN (payload::jsonb->>'EventTime')::timestamptz END AS hora_evento
+    FROM inbox_messages
+    WHERE event_type = 'PackComplete'
+), por_minuto AS (
+    SELECT date_trunc('minute', coalesce(hora_evento, received_at)) AS minuto, count(*) AS packs
+    FROM packs
     GROUP BY 1
 )
 SELECT count(*) AS minutos,
@@ -65,10 +87,16 @@ SELECT count(*) AS minutos,
        max(packs) AS maximo
 FROM por_minuto;
 
-\echo '== Los 5 minutos con más PackComplete'
-SELECT date_trunc('minute', received_at) AS minuto, count(*) AS packs
-FROM inbox_messages
-WHERE event_type = 'PackComplete'
+\echo '== Los 5 minutos del Sizer con más PackComplete'
+WITH packs AS (
+    SELECT received_at,
+           CASE WHEN payload::jsonb->>'EventTime' ~ '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d'
+                THEN (payload::jsonb->>'EventTime')::timestamptz END AS hora_evento
+    FROM inbox_messages
+    WHERE event_type = 'PackComplete'
+)
+SELECT date_trunc('minute', coalesce(hora_evento, received_at)) AS minuto, count(*) AS packs
+FROM packs
 GROUP BY 1
 ORDER BY 2 DESC
 LIMIT 5;
