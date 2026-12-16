@@ -38,7 +38,7 @@ SELECT source AS origen, event_type AS tipo, count(*) AS mensajes,
        min(received_at) AS primero, max(received_at) AS ultimo,
        count(*) FILTER (WHERE processed_at IS NULL AND attempts < 10) AS en_cola,
        count(*) FILTER (WHERE processed_at IS NULL AND attempts >= 10) AS abandonados,
-       count(*) FILTER (WHERE attempts > 1) AS con_reintentos,
+       count(*) FILTER (WHERE attempts > 0) AS con_reintentos,
        pg_size_pretty(sum(pg_column_size(payload))) AS contenido,
        round(avg(pg_column_size(payload))) AS bytes_promedio
 FROM inbox_messages
@@ -95,7 +95,7 @@ LIMIT 10;
 \echo '== Envíos al ERP'
 SELECT destination AS destino, count(*) AS envios,
        count(*) FILTER (WHERE processed_at IS NULL) AS pendientes,
-       count(*) FILTER (WHERE attempts > 1) AS con_reintentos
+       count(*) FILTER (WHERE attempts > 0) AS con_reintentos
 FROM outbox_messages
 GROUP BY destination;
 
