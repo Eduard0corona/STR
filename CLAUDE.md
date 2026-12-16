@@ -22,6 +22,7 @@ dotnet run --project src/Str.Api         # http://localhost:5080
 cd web && npm install && npm run dev     # http://localhost:5173
 cd web && npm run build                  # typecheck + build del frontend
 deploy/publish.sh                        # arma lo que se copia a planta (docs/despliegue.md)
+sudo deploy/update.sh                    # en planta, desde el paquete: actualiza (despliegue.md, sección 4)
 ```
 
 El esquema está en migraciones de EF Core (`src/Str.Infrastructure/Persistence/Migrations`). En desarrollo la API
@@ -191,7 +192,9 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
   cada evento. Lee el inbox (`GET /api/sizer-events`), no llama al Sizer, y solo consulta mientras su vista está abierta.
 - En planta corre como servicio de systemd; la API autocontenida sirve también el dashboard (`Web:Root`) y la base se
   respalda a diario con `pg_dump` (`deploy/`, `docs/despliegue.md`, ADR 0015). Probado en un contenedor, no en el
-  servidor de planta. Restaurar un respaldo todavía no es seguro con `Sizer:SubscribeOnStartup` encendida: los
+  servidor de planta. Se actualiza con `deploy/update.sh` desde el paquete: comprueba antes de detener STR, respalda,
+  migra, cambia los archivos y comprueba que arranque con el commit nuevo; deja la versión de antes en
+  `/opt/str/anterior` para `--volver`. Probado con systemd real en un contenedor (Ubuntu 24.04, PostgreSQL 16). Restaurar un respaldo todavía no es seguro con `Sizer:SubscribeOnStartup` encendida: los
   `PackComplete` recuperados se ligan con bins equivocados (`docs/despliegue.md`, «Respaldos»).
 - Antes de salir a producción hay que quitar el panel «Simulador de la línea». En planta lo que manda se liga con los
   packs, bins y pesos reales, así que no se usa en cuanto pase fruta. Antes de quitarlo hace falta otra forma de

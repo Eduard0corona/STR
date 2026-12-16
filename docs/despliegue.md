@@ -19,7 +19,8 @@ Cómo instalar, actualizar y operar STR en el servidor de planta. La decisión y
 |---|---|
 | `/opt/str/api` | La API, autocontenida: no hace falta instalar .NET. |
 | `/opt/str/web` | El dashboard compilado. Lo sirve la misma API (`Web__Root`). |
-| `/opt/str/deploy` | `backup.sh` y las unidades de systemd. |
+| `/opt/str/deploy` | `backup.sh`, `update.sh` y las unidades de systemd. |
+| `/opt/str/anterior` | La versión de antes de la última actualización, para volver a ella (sección 4). |
 | `/etc/str/str.env` | La configuración, con la contraseña de la base. Dueño `root:str`, permisos 640. |
 | `/var/backups/str` | Los respaldos diarios. Dueño `postgres`, permisos 750. |
 | `/etc/systemd/system/` | `str-api.service`, `str-backup.service` y `str-backup.timer`. |
@@ -108,6 +109,47 @@ trae `deploy/str.env.example`. Un cambio en una línea que ya existe no llega as
   ([prueba de carga](pruebas/2026-12-14-carga-plc-v1.md)). Para comprobarlo sin mostrar la contraseña,
   `sudo grep -c "^ConnectionStrings__Str=.*Maximum Pool Size" /etc/str/str.env` da `1` si la conexión ya lo lleva; un
   comentario con esas palabras no cuenta.
+
+Copia el paquete nuevo (`out/str`) al servidor, por ejemplo a `/tmp/str-nueva`, y desde ahí:
+
+```bash
+cd /tmp/str-nueva
+sudo deploy/update.sh
+```
+
+`deploy/update.sh` hace lo mismo que los pasos a mano de abajo, en ese orden, y se detiene al primer error:
+
+1. **Comprueba, sin detener STR:**
+   - que el paquete esté completo y que haya una instalación;
+   - que entre a la base como `str` (pide la contraseña una vez, o la toma de `PGPASSWORD`);
+   - que haya espacio.
+
+   Muestra la versión instalada y la nueva, las migraciones que faltan y las claves que trae la plantilla y no tiene
+   `/etc/str/str.env`, solo sus nombres. Pide confirmación (`--si` la omite).
+2. **Respalda la base** (`str-backup.service`). Si el respaldo falla, para ahí sin haber cambiado nada.
+3. **Detiene STR y aplica las migraciones.**
+4. **Cambia los archivos.** La versión instalada pasa a `/opt/str/anterior`, se copia la nueva y se recargan las
+   unidades de systemd.
+5. **Arranca STR y comprueba**, esperando hasta 90 s:
+   - que responda `/health`;
+   - que alcance la base (`/api/overview`);
+   - que `/api/status` diga el commit nuevo.
+
+Todo queda en `/var/log/str-actualizacion-AAAAMMDD-HHMMSS.log`, sin la contraseña. Si algo falla, dice qué hacer según
+hasta dónde llegó. Al terminar, abre la vista Técnico y revisa la salud de las conexiones.
+
+### Volver a la versión anterior
+
+```bash
+sudo /opt/str/deploy/update.sh --volver
+```
+
+Detiene STR, regresa lo que quedó en `/opt/str/anterior` y comprueba que arranque con esa versión. La que se descarta
+queda en `/opt/str/descartada`. La base se queda como está: las migraciones de la versión descartada no se deshacen.
+Suelen ser compatibles con la anterior, porque agregan tablas o columnas. Si la anterior no arranca por ellas, hay
+que restaurar el respaldo que se hizo antes de actualizar (sección 6, con sus cuidados).
+
+### Paso a paso, sin el script
 
 ```bash
 cd /tmp/str-nueva
