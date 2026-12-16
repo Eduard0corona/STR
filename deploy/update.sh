@@ -59,6 +59,9 @@ que_hacer() {
       echo "Para regresar a la versión de antes:"
       echo "  sudo $opt/deploy/update.sh --volver"
       echo "(si $opt/deploy quedó incompleto: sudo $paquete/deploy/update.sh --volver)" ;;
+    volver-detenido)
+      echo "No se cambió ningún archivo en $opt: sigue la versión instalada. Si STR no está corriendo, arráncalo con"
+      echo "  sudo systemctl start str-api" ;;
     volver)
       echo "La vuelta no terminó. Revisa qué hay en $opt y en $opt/anterior antes de seguir (docs/despliegue.md)." ;;
   esac
@@ -95,14 +98,18 @@ pedir_contrasena() {
     || falla "No se pudo entrar a la base $PGDATABASE en $PGHOST como $PGUSER."
 }
 
-confirmar_o_salir() {
-  [ "$confirmar" -eq 1 ] || return 0
+preguntar() {
   local respuesta
   read -r -p "$1 [s/N] " respuesta
   case "$respuesta" in
-    s | S | si | sí | Si | Sí) ;;
-    *) echo "Cancelado. No se cambió nada."; exit 0 ;;
+    s | S | si | sí | Si | Sí) return 0 ;;
+    *) return 1 ;;
   esac
+}
+
+confirmar_o_salir() {
+  [ "$confirmar" -eq 1 ] || return 0
+  preguntar "$1" || { echo "Cancelado. No se cambió nada."; exit 0; }
 }
 
 # Espera a que STR responda, que alcance la base y que corra la versión esperada.
@@ -130,30 +137,32 @@ comprobar() {
 
 # Lo que quede sin procesar en el inbox lo procesará la versión anterior. Si no conoce su tipo (por ejemplo, las
 # lecturas del contrato v1 al volver a una versión de antes de ese contrato), lo reintenta MaxAttempts (10) veces,
-# detiene la cola mientras tanto y lo abandona, y un mensaje abandonado no se reprocesa. Por eso se revisa antes de
-# detener STR. Con --si no se vuelve si hay alguno o si no se pudo revisar.
+# detiene la cola mientras tanto y lo abandona, y un mensaje abandonado no se reprocesa. --volver lo revisa antes de
+# detener STR y otra vez ya detenido: lo que entre en medio, o lo que el apagado deje a medias, solo se ve entonces.
+# Devuelve 0 si no queda nada, 1 si queda algo y 2 si no se pudo revisar.
 revisar_inbox() {
-  if [ -z "${PGPASSWORD:-}" ] && [ "$confirmar" -eq 1 ]; then
-    read -r -s -p "Contraseña del rol $PGUSER de PostgreSQL (para revisar el inbox): " PGPASSWORD
-    echo
-    export PGPASSWORD
-  fi
   local pendientes
   # -w: sin contraseña, psql falla en vez de preguntarla.
   if ! pendientes="$(psql -X -q -w -t -A -F ' ' -c "SELECT source, event_type, count(*) FROM inbox_messages
       WHERE processed_at IS NULL AND attempts < 10 GROUP BY 1, 2 ORDER BY 1, 2")"; then
     echo "AVISO: no se pudo revisar el inbox en la base $PGDATABASE ($PGHOST, rol $PGUSER)."
-    [ "$confirmar" -eq 1 ] \
-      || falla "Con --si no se vuelve sin revisar el inbox. Da la contraseña en PGPASSWORD o córrelo sin --si."
-    return 0
+    return 2
   fi
   [ -n "$pendientes" ] || { echo "El inbox no tiene mensajes sin procesar."; return 0; }
   echo "AVISO: el inbox tiene mensajes sin procesar (origen, tipo y cuántos):"
   while IFS= read -r linea; do echo "  $linea"; done <<< "$pendientes"
   echo "  Los va a procesar la versión anterior. Si no conoce alguno de esos tipos, lo abandona tras 10 intentos y se"
-  echo "  pierde. Lo más seguro es volver cuando el inbox esté vacío (vista Técnico); docs/despliegue.md, sección 4."
-  [ "$confirmar" -eq 1 ] \
-    || falla "Con --si no se vuelve mientras haya mensajes sin procesar. Revísalos o córrelo sin --si."
+  echo "  pierde. Lo más seguro es volver con la línea detenida y el inbox vacío (docs/despliegue.md, sección 4)."
+  return 1
+}
+
+# Si con STR ya detenido queda algo en el inbox y no se regresa, la versión instalada vuelve a correr como estaba.
+arrancar_instalada() {
+  paso "Arrancando otra vez la versión instalada, sin cambiar nada"
+  systemctl reset-failed str-api 2> /dev/null || true
+  systemctl start str-api
+  if [ "$actual" != desconocida ]; then comprobar "$actual"; fi
+  etapa="comprobaciones"
 }
 
 copiar_unidades() {
@@ -172,12 +181,37 @@ if [ "$modo" = "volver" ]; then
   echo "Anterior:  $anterior"
   echo "La base se queda como está: las migraciones de la versión instalada no se deshacen. Si la anterior no"
   echo "arranca por ellas, hay que restaurar el respaldo de antes de actualizar (docs/despliegue.md, «Respaldos»)."
-  revisar_inbox
+  if [ -z "${PGPASSWORD:-}" ] && [ "$confirmar" -eq 1 ]; then
+    read -r -s -p "Contraseña del rol $PGUSER de PostgreSQL (para revisar el inbox): " PGPASSWORD
+    echo
+    export PGPASSWORD
+  fi
+  inbox=0
+  revisar_inbox || inbox=$?
+  if [ "$confirmar" -eq 0 ]; then
+    [ "$inbox" -ne 1 ] \
+      || falla "Con --si no se vuelve mientras haya mensajes sin procesar. Revísalos o córrelo sin --si."
+    [ "$inbox" -ne 2 ] \
+      || falla "Con --si no se vuelve sin revisar el inbox. Da la contraseña en PGPASSWORD o córrelo sin --si."
+  fi
   confirmar_o_salir "¿Regresar a la versión anterior? STR se detiene mientras tanto."
 
-  etapa="volver"
+  etapa="volver-detenido"
   paso "Deteniendo STR"
   systemctl stop str-api
+  paso "Revisando el inbox otra vez, con STR detenido"
+  inbox=0
+  revisar_inbox || inbox=$?
+  if [ "$inbox" -ne 0 ]; then
+    if [ "$confirmar" -eq 0 ] \
+      || ! preguntar "¿Regresar de todos modos? Si no, vuelve a arrancar la versión instalada."; then
+      arrancar_instalada
+      falla "No se regresó: con STR detenido, el inbox no quedó vacío o no se pudo revisar." \
+        "Vuelve a intentarlo con la línea detenida."
+    fi
+  fi
+
+  etapa="volver"
   paso "Cambiando los archivos"
   rm -rf "$opt/descartada"
   mkdir -p "$opt/descartada"
@@ -276,6 +310,7 @@ comprobar "$nueva"
 
 paso "Listo: STR pasó de $actual a $nueva."
 if [ -f "$opt/anterior/VERSION" ]; then
-  echo "La versión $(cat "$opt/anterior/VERSION") quedó en $opt/anterior. Para regresar: sudo $opt/deploy/update.sh --volver"
+  echo "La versión $(cat "$opt/anterior/VERSION") quedó en $opt/anterior."
+  echo "Para regresar: sudo $opt/deploy/update.sh --volver"
 fi
 echo "Abre la vista Técnico y revisa la salud de las conexiones."

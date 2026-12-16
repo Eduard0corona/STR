@@ -146,14 +146,21 @@ hasta dónde llegó. Al terminar, abre la vista Técnico y revisa la salud de la
 sudo /opt/str/deploy/update.sh --volver
 ```
 
-Antes de detener STR revisa el inbox (pide la contraseña de la base, o la toma de `PGPASSWORD`). Lo que quede sin
-procesar lo va a procesar la versión anterior. Si no conoce su tipo, por ejemplo las lecturas del contrato v1 al volver
-a una versión de antes de ese contrato, lo reintenta 10 veces, detiene la cola mientras tanto y lo abandona; un
-mensaje abandonado no se puede reprocesar. Por eso muestra lo que queda sin procesar, por origen y tipo, y lo más
-seguro es volver con el inbox vacío. Con `--si` no vuelve si queda algo o si no pudo revisarlo.
+Lo que quede sin procesar en el inbox lo va a procesar la versión anterior. Si no conoce su tipo, por ejemplo las
+lecturas del contrato v1 al volver a una versión de antes de ese contrato, lo reintenta 10 veces, detiene la cola
+mientras tanto y lo abandona; un mensaje abandonado no se puede reprocesar. Lo más seguro es volver con la línea
+detenida, para que el PLC no mande nada, y con el inbox vacío.
 
-Luego detiene STR, regresa lo que quedó en `/opt/str/anterior` y comprueba que arranque con esa versión. La que se
-descarta queda en `/opt/str/descartada`. La base se queda como está: las migraciones de la versión descartada no se
+Por eso el script revisa el inbox dos veces (pide la contraseña de la base, o la toma de `PGPASSWORD`) y muestra lo
+que queda sin procesar, por origen y tipo:
+
+1. **Antes de detener STR.** Con `--si`, si queda algo o no pudo revisarlo, para ahí sin cambiar nada.
+2. **Ya con STR detenido**, porque lo que entró en medio, o lo que el apagado dejó a medias, solo se ve entonces. Si
+   queda algo, con `--si` vuelve a arrancar la versión instalada sin cambiar nada; sin `--si` pregunta si regresa de
+   todos modos.
+
+Luego regresa lo que quedó en `/opt/str/anterior` y comprueba que arranque con esa versión. La que se descarta queda
+en `/opt/str/descartada`. La base se queda como está: las migraciones de la versión descartada no se
 deshacen. Suelen ser compatibles con la anterior, porque agregan tablas o columnas, pero lo que agregó la versión
 descartada no funciona mientras corre la anterior. Por ejemplo, al volver a una versión de antes de la recepción v1
 del PLC, `POST /integrations/plc/v1/reception/reads` no existe y el PLC recibe `404`. Si la anterior no arranca por
