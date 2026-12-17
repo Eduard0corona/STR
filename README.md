@@ -141,7 +141,7 @@ Están marcados como PROVISIONAL o PENDIENTE en el código. Cambian cuando respo
 | Bin de entrada | Una lectura = un bin; el peso va a la lectura más antigua sin peso | `InboundBin` |
 | Bin de salida | El PLC manda la salida; se liga con el pack más antiguo sin bin de esa salida | `TraceabilityService` |
 | Cierre de lote | Al llegar `BatchChange` de un lote, se cierran los demás activos | `OnBatchChangedAsync` |
-| Operador | Sin usuarios ni roles; el nombre llega en la petición | `Endpoints.MapOperator` |
+| Operador | Usuarios y roles propios de STR (ADR 0022); el nombre sale de la sesión | `Endpoints.MapOperator` |
 
 ## Contrato provisional del PLC
 

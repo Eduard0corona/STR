@@ -121,6 +121,31 @@ tarjeta «Certificado» desde otro dispositivo, o si cambió la IP del servidor:
 **STR no arranca después de configurar HTTPS.** `journalctl -u str-api -n 30` dice qué archivo falta o no se puede
 leer. Normalmente es `/etc/str/tls/str.crt` o `str.key`: emítelo con `deploy/certificados.sh servidor`.
 
+## Usuarios y sesión
+
+**«Usuario o contraseña incorrectos.»** STR no dice cuál de los dos está mal, a propósito. Tras 5 intentos fallidos
+seguidos el usuario queda bloqueado 15 minutos y el mensaje lo dice con la hora. Un administrador ve el bloqueo en la
+vista Usuarios; darle una contraseña temporal lo desbloquea.
+
+**«Demasiados intentos. Espera un minuto.»** Desde un mismo dispositivo se puede intentar entrar 10 veces por minuto,
+con cualquier usuario.
+
+**Olvidé mi contraseña.** Un administrador te da una temporal en la vista Usuarios («Contraseña temporal»); al entrar,
+STR pide cambiarla. Si el que la olvidó es el único administrador, en el servidor:
+`sudo /opt/str/deploy/admin.sh restablecer <usuario>`.
+
+**«Tu sesión se cerró. Vuelve a entrar.»** Pasaron 30 minutos sin que la persona usara el dashboard (los refrescos
+automáticos no cuentan), 12 horas desde que entró, o un administrador la desactivó. Es lo esperado: vuelve a entrar.
+
+**No veo una pestaña.** Cada rol ve lo suyo (ADR 0022): por ejemplo, Técnico solo Soporte y Admin. Un administrador
+cambia los roles en la vista Usuarios; aplica en la siguiente acción, sin volver a entrar.
+
+**Alguien dejó la planta.** Desactívalo en la vista Usuarios: su sesión se cierra en ese momento y ya no puede entrar.
+No se borra: la bitácora conserva lo que hizo. No se puede desactivar al último administrador activo.
+
+**¿Quién liberó este bin?** La vista Bitácora, para Calidad, Dueños y Admin: quién hizo qué y cuándo, con filtros por
+usuario, acción y fechas. La bitácora no se puede cambiar ni borrar, ni desde la base.
+
 ## STR
 
 **Hay huecos en «Cuándo no estuvo corriendo STR».** En esos periodos STR estuvo detenido o caído. Lo que mandó el PLC

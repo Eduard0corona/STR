@@ -123,15 +123,26 @@ comprobar() {
     sleep 2
   done
   echo "Responde en $url/health."
-  # /health no consulta la base; /api/overview sí.
-  curl -fsS -o /dev/null "$url/api/overview" \
-    || falla "STR arrancó pero no alcanza la base: $url/api/overview no respondió 200."
-  echo "Alcanza la base."
   # Primero la respuesta completa: con pipefail, «curl | grep -q» falla si grep cierra antes de que curl termine.
-  local estado
-  estado="$(curl -fsS "$url/api/status")" || falla "STR no respondió $url/api/status."
-  grep -q "$esperada" <<< "$estado" \
-    || falla "STR responde, pero no con la versión $esperada (lo dice /api/status). ¿Arrancó la que no era?"
+  local listo estado
+  if listo="$(curl -fsS "$url/health/ready" 2> /dev/null)"; then
+    # Desde la versión con usuarios, /api pide sesión; /health/ready dice sin ella, solo a localhost, si alcanza la
+    # base y qué versión corre.
+    grep -q '"database":"ok"' <<< "$listo" \
+      || falla "STR arrancó pero no alcanza la base (lo dice $url/health/ready)."
+    echo "Alcanza la base."
+    grep -q "$esperada" <<< "$listo" \
+      || falla "STR responde, pero no con la versión $esperada (lo dice /health/ready). ¿Arrancó la que no era?"
+  else
+    # Una versión de antes de los usuarios (al volver con --volver) no tiene /health/ready, y su /api no pide sesión.
+    # /health no consulta la base; /api/overview sí.
+    curl -fsS -o /dev/null "$url/api/overview" \
+      || falla "STR arrancó pero no alcanza la base: $url/api/overview no respondió 200."
+    echo "Alcanza la base."
+    estado="$(curl -fsS "$url/api/status")" || falla "STR no respondió $url/api/status."
+    grep -q "$esperada" <<< "$estado" \
+      || falla "STR responde, pero no con la versión $esperada (lo dice /api/status). ¿Arrancó la que no era?"
+  fi
   echo "Corre la versión $esperada."
 }
 
