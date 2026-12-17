@@ -26,7 +26,9 @@ public static class StatusConfig
         // En planta escucha en los endpoints de Kestrel (HTTPS para personas y HTTP para integraciones, ADR 0021); en
         // desarrollo, en Urls o la dirección por omisión. La llave del certificado no se muestra, solo el certificado.
         var endpoints = config.GetSection("Kestrel:Endpoints").GetChildren()
-            .Select(e => e["Url"]).Where(u => !string.IsNullOrWhiteSpace(u)).ToList();
+            .Select(e => e["Url"]).Where(u => !string.IsNullOrWhiteSpace(u))
+            // Primero la de las personas: la configuración las entrega ordenadas por nombre (Http antes que Https).
+            .OrderByDescending(u => u!.StartsWith("https:", StringComparison.OrdinalIgnoreCase)).ToList();
         var listen = endpoints.Count > 0 ? string.Join(", ", endpoints) : config["Urls"];
         var certificate = config[CertificateMonitor.PathKey];
 
