@@ -35,6 +35,7 @@ builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddScoped<IRealtimeNotifier, SignalRNotifier>();
 builder.Services.AddSingleton<IErpPublisher, LoggingErpPublisher>();
 builder.Services.AddScoped<TraceabilityService>();
+builder.Services.AddStrAuth(builder.Configuration);
 
 // Sizer
 builder.Services.AddScoped<IInboxHandler, SizerInboxHandler>();
@@ -92,6 +93,7 @@ await using (var scope = app.Services.CreateAsyncScope())
 
 SecurityHeaders.Use(app);
 DashboardFiles.Use(app);
+app.UseStrAuth();
 app.MapStrEndpoints();
 app.MapHub<MonitorHub>("/hubs/monitor");
 
