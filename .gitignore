@@ -7,3 +7,5 @@ dist/
 appsettings.Development.json
 # Lo que arma deploy/publish.sh para copiar a planta.
 out/
+# Lo que deja docs/pruebas/volumen/medir-volumen.ps1: trae códigos de lote de la planta.
+volumen-*.txt
