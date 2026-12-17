@@ -1,12 +1,17 @@
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Str.Application.Abstractions;
+using Str.Infrastructure.Audit;
+using Str.Infrastructure.Identity;
 using Str.Domain.Traceability;
 
 namespace Str.Infrastructure.Persistence;
 
 public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
-    : DbContext(options), IUnitOfWork, IStrDbContext
+    // Los usuarios viven en la misma base y la misma cadena de migraciones: el despliegue aplica un solo migraciones.sql.
+    : IdentityDbContext<StrUser, IdentityRole<long>, long>(options), IUnitOfWork, IStrDbContext
 {
     public DbSet<InboxMessage> Inbox => Set<InboxMessage>();
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
@@ -18,9 +23,39 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
     public DbSet<ServiceRun> ServiceRuns => Set<ServiceRun>();
     public DbSet<InboxRecoveryCursor> InboxRecoveryCursors => Set<InboxRecoveryCursor>();
     public DbSet<RejectedRequestRecord> RejectedRequests => Set<RejectedRequestRecord>();
+    public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
+        base.OnModelCreating(b);
+        b.Entity<StrUser>(e =>
+        {
+            e.ToTable("users");
+            e.Property(x => x.DisplayName).HasMaxLength(100);
+            e.Property(x => x.PinHash).HasMaxLength(200);
+        });
+        b.Entity<IdentityRole<long>>().ToTable("roles");
+        b.Entity<IdentityUserRole<long>>().ToTable("user_roles");
+        b.Entity<IdentityUserClaim<long>>().ToTable("user_claims");
+        b.Entity<IdentityUserLogin<long>>().ToTable("user_logins");
+        b.Entity<IdentityUserToken<long>>().ToTable("user_tokens");
+        b.Entity<IdentityRoleClaim<long>>().ToTable("role_claims");
+
+        b.Entity<AuditEntry>(e =>
+        {
+            e.ToTable("audit_log");
+            e.Property(x => x.UserName).HasMaxLength(256);
+            e.Property(x => x.Device).HasMaxLength(100);
+            e.Property(x => x.Action).HasMaxLength(100);
+            e.Property(x => x.Target).HasMaxLength(200);
+            e.Property(x => x.Result).HasMaxLength(20);
+            e.Property(x => x.Ip).HasMaxLength(64);
+            e.Property(x => x.Detail).HasMaxLength(500);
+            e.HasIndex(x => x.At);
+            e.HasIndex(x => new { x.UserName, x.At });
+            e.HasIndex(x => new { x.Action, x.At });
+        });
+
         b.Entity<InboxMessage>(e =>
         {
             e.ToTable("inbox_messages");

@@ -49,7 +49,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     {
         await using var db = CreateContext();
         await db.Database.ExecuteSqlRawAsync(
-            "TRUNCATE inbox_messages, outbox_messages, pack_lots, outbound_bins, packs, inbound_bins, lots, service_runs, inbox_recovery_cursors, rejected_requests RESTART IDENTITY CASCADE");
+            "TRUNCATE inbox_messages, outbox_messages, pack_lots, outbound_bins, packs, inbound_bins, lots, service_runs, inbox_recovery_cursors, rejected_requests, audit_log, user_roles, user_claims, user_logins, user_tokens, role_claims, users, roles RESTART IDENTITY CASCADE");
     }
 }
 
