@@ -51,6 +51,7 @@ public static class AuthSetup
     public static IServiceCollection AddStrAuth(this IServiceCollection services, IConfiguration config)
     {
         services.AddStrIdentity();
+        services.AddLoginLimit();
         var requireHttps = config.GetValue(RequireHttpsKey, true);
         services
             .AddAuthentication(IdentityConstants.ApplicationScheme)
@@ -130,6 +131,7 @@ public static class AuthSetup
     public static void UseStrAuth(this WebApplication app)
     {
         app.UseAuthentication();
+        app.UseRateLimiter();
         app.UseAuthorization();
         // Además de SameSite=Strict: un formulario de otro sitio no puede mandar un header propio sin que el navegador
         // pida permiso (CORS), y STR no lo da.

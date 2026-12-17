@@ -20,13 +20,27 @@ public static class Endpoints
 {
     public static void MapStrEndpoints(this WebApplication app)
     {
-        app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+        MapHealth(app);
 
         MapIntegrations(app);
         MapOperator(app);
         MapPlcStations(app);
         MapQueries(app);
         if (app.Environment.IsDevelopment()) MapSimulation(app);
+    }
+
+    internal static void MapHealth(WebApplication app)
+    {
+        app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+
+        // Para update.sh, que corre en el mismo servidor: si alcanza la base y qué versión corre, sin sesión. Desde la red
+        // no existe, para no anunciar la versión a quien no ha iniciado sesión.
+        app.MapGet("/health/ready", async (HttpContext http, StrDbContext db, CancellationToken ct) =>
+        {
+            if (http.Connection.RemoteIpAddress is not { } ip || !System.Net.IPAddress.IsLoopback(ip)) return Results.NotFound();
+            var database = await db.Database.CanConnectAsync(ct) ? "ok" : "error";
+            return Results.Ok(new { database, version = Str.Infrastructure.Monitoring.AppVersion.Current });
+        }).AllowAnonymous();
     }
 
     private static async Task<string> ReadBodyAsync(HttpRequest request, CancellationToken ct)
