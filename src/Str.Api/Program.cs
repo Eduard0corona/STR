@@ -96,6 +96,5 @@ DashboardFiles.Use(app);
 app.UseStrAuth();
 AuthEndpoints.Map(app);
 app.MapStrEndpoints();
-app.MapHub<MonitorHub>("/hubs/monitor");
 
 app.Run();

@@ -71,6 +71,8 @@ public static class AuthSetup
             });
         services.AddAuthorization(o =>
         {
+            // Todo endpoint pide sesión salvo los que dicen AllowAnonymous (salud, integraciones, inicio de sesión).
+            o.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
             foreach (var (policy, roles) in Policies.RolesOf)
                 o.AddPolicy(policy, p => p.RequireAuthenticatedUser().RequireRole(roles));
         });

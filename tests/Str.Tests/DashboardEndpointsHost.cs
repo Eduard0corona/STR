@@ -55,7 +55,6 @@ public sealed class DashboardEndpointsHost : IAsyncDisposable
         host._app = builder.Build();
         host._app.UseStrAuth();
         AuthEndpoints.Map(host._app);
-        Str.Api.Endpoints.MapHealth(host._app);
         map?.Invoke(host._app);
         await host._app.StartAsync();
         return host;

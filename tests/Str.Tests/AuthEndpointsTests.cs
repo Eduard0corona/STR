@@ -22,7 +22,10 @@ public sealed class AuthEndpointsTests(PostgresFixture pg) : IAsyncLifetime
     {
         await pg.ResetAsync();
         _host = await DashboardEndpointsHost.StartAsync(pg, map: app =>
-            app.MapGet("/api/probe", () => "ok").RequireAuthorization(Policies.ViewOperation));
+        {
+            Str.Api.Endpoints.MapHealth(app);
+            app.MapGet("/api/probe", () => "ok").RequireAuthorization(Policies.ViewOperation);
+        });
     }
 
     public async Task DisposeAsync() => await _host.DisposeAsync();
