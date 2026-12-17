@@ -76,6 +76,7 @@ var backupOptions = builder.Configuration.GetSection(BackupOptions.SectionName).
 backupOptions.Validate();
 builder.Services.AddSingleton(backupOptions);
 builder.Services.AddSingleton(new BackupMonitor(backupOptions));
+builder.Services.AddSingleton(new CertificateMonitor(builder.Configuration[CertificateMonitor.PathKey]));
 
 var app = builder.Build();
 

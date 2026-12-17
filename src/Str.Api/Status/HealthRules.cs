@@ -215,6 +215,29 @@ public static class HealthRules
         return new(key, name, HealthState.Ok, $"Último respaldo hace {Ago(age)} ({detail}).", last);
     }
 
+    /// <summary>Un mes de aviso: reemitirlo pide la llave de la autoridad, que no vive en el servidor (ADR 0021).</summary>
+    public static readonly TimeSpan CertificateWarning = TimeSpan.FromDays(30);
+
+    /// <summary>Si el certificado HTTPS sigue vigente. Vencido, los navegadores rechazan el dashboard.</summary>
+    public static ComponentHealth Certificate(CertificateSnapshot? c, DateTimeOffset now)
+    {
+        const string key = "certificate", name = "Certificado";
+        if (c is null) return new(key, name, HealthState.Off, "No se usa HTTPS.", null);
+        if (c.Error is not null || c.NotAfter is not { } notAfter)
+            return new(key, name, HealthState.Bad, $"No se puede leer {c.Path}: {c.Error}.", null);
+
+        var date = notAfter.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        if (notAfter <= now)
+            return new(key, name, HealthState.Bad,
+                $"El certificado venció el {date}: los navegadores rechazan el dashboard. Reemítelo con " +
+                "«deploy/certificados.sh servidor» (docs/despliegue.md).", null);
+        var days = (int)Math.Floor((notAfter - now).TotalDays);
+        if (notAfter - now <= CertificateWarning)
+            return new(key, name, HealthState.Warn,
+                $"El certificado vence en {days} días ({date}). Reemítelo con «deploy/certificados.sh servidor».", null);
+        return new(key, name, HealthState.Ok, $"Vigente hasta el {date}.", null);
+    }
+
     internal static string Size(long bytes) =>
         bytes < 1024 * 1024 ? $"{Math.Max(1, bytes / 1024)} KB"
         : bytes < 1024L * 1024 * 1024 ? $"{bytes / (1024 * 1024)} MB"

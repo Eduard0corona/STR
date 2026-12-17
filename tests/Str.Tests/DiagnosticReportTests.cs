@@ -66,6 +66,7 @@ public sealed class DiagnosticReportTests(PostgresFixture pg) : IAsyncLifetime
             rejections ?? new PlcRejections(pg.RejectedRequestLog(), _time),
             new BackupMonitor(new BackupOptions()),
             new BackupOptions(),
+            new CertificateMonitor(null),
             new ServiceRunRecorder(
                 services.GetRequiredService<IServiceScopeFactory>(), _time, NullLogger<ServiceRunRecorder>.Instance),
             options,
