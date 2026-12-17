@@ -23,6 +23,7 @@ cd web && npm install && npm run dev     # http://localhost:5173
 cd web && npm run build                  # typecheck + build del frontend
 deploy/publish.sh                        # arma lo que se copia a planta (docs/despliegue.md)
 sudo deploy/update.sh                    # en planta, desde el paquete: actualiza (despliegue.md, sección 4)
+sudo deploy/certificados.sh servidor <ip> # en planta: certificado HTTPS de la autoridad propia (ADR 0021)
 ```
 
 El esquema está en migraciones de EF Core (`src/Str.Infrastructure/Persistence/Migrations`). En desarrollo la API
@@ -146,7 +147,7 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (325 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
+- `dotnet test Str.slnx` pasa completo (337 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
@@ -203,6 +204,11 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
   migra, cambia los archivos y comprueba que arranque con el commit nuevo; deja la versión de antes en
   `/opt/str/anterior` para `--volver`. Probado con systemd real en un contenedor (Ubuntu 24.04, PostgreSQL 16). Restaurar un respaldo todavía no es seguro con `Sizer:SubscribeOnStartup` encendida: los
   `PackComplete` recuperados se ligan con bins equivocados (`docs/despliegue.md`, «Respaldos»).
+- HTTPS (ADR 0021): en planta STR escucha HTTPS en el 443 para las personas y HTTP en el 5080, que por ahora sigue
+  sirviendo todo, con un certificado de una autoridad propia (`deploy/certificados.sh`). La vista Técnico avisa antes
+  de que venza («Certificado»). Es la fase 1 del diseño de seguridad
+  (`docs/superpowers/specs/2026-12-17-seguridad-design.md`); usuarios, PIN y claves de equipos van en las siguientes.
+  Probado con systemd real en un contenedor, no en el servidor de planta.
 - Antes de salir a producción hay que quitar el panel «Simulador de la línea». En planta lo que manda se liga con los
   packs, bins y pesos reales, así que no se usa en cuanto pase fruta. Antes de quitarlo hace falta otra forma de
   registrar lotes (E1, E8). Detalle en `docs/despliegue.md`, «Pendiente».

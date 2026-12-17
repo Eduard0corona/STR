@@ -105,6 +105,22 @@ de PostgreSQL en el servidor (despliegue.md, «Si arranca pero no guarda nada»)
 | «Todavía no hay ningún respaldo…», en amarillo | Recién instalado: el primero se hace a las 02:30. | Nada, o uno a mano con `sudo systemctl start str-backup.service`. |
 | «No se vigila: Backup:Directory está vacío», en gris | Falta la línea `Backup__Directory` en `/etc/str/str.env`. | Agregarla (despliegue.md, sección 4) y reiniciar STR. |
 
+## El certificado HTTPS
+
+| Lo que dice la tarjeta | Qué pasa | Qué hacer |
+|---|---|---|
+| «El certificado vence en N días…», en amarillo | Falta un mes o menos para que venza. Vencido, los navegadores rechazan el dashboard. | Reemitirlo con `deploy/certificados.sh servidor` y la llave de la autoridad, que está fuera del servidor (despliegue.md, «Certificado HTTPS»). Reiniciar STR después. |
+| «El certificado venció…», en rojo | Los navegadores muestran una advertencia y no deberían entrar. El PLC y el Sizer siguen por HTTP en el 5080. | Lo mismo, ya. No aceptar la advertencia del navegador. |
+| «No se puede leer …», en rojo | STR arrancó, pero el archivo del certificado ya no se puede leer (lo movieron o le cambiaron permisos). Al siguiente reinicio, STR no arrancará. | Revisar `/etc/str/tls` (dueño `root:str`, permisos 640) o reemitirlo. |
+| «No se usa HTTPS.», en gris | `str.env` no configura HTTPS: STR va solo por HTTP. | Configurarlo (despliegue.md, sección 4, «Desde HTTPS con autoridad propia»). |
+
+**El navegador muestra una advertencia de seguridad al abrir STR.** No la aceptes. Si es un dispositivo nuevo, falta
+instalarle la autoridad de la planta (despliegue.md, «Certificado HTTPS»). Si antes entraba sin advertencia, revisa la
+tarjeta «Certificado» desde otro dispositivo, o si cambió la IP del servidor: el certificado lleva la IP.
+
+**STR no arranca después de configurar HTTPS.** `journalctl -u str-api -n 30` dice qué archivo falta o no se puede
+leer. Normalmente es `/etc/str/tls/str.crt` o `str.key`: emítelo con `deploy/certificados.sh servidor`.
+
 ## STR
 
 **Hay huecos en «Cuándo no estuvo corriendo STR».** En esos periodos STR estuvo detenido o caído. Lo que mandó el PLC
