@@ -146,7 +146,7 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (288 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`).
+- `dotnet test Str.slnx` pasa completo (325 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
@@ -176,10 +176,14 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
   rechazaba conexiones al rol sin `SUPERUSER` y el PLC recibía `503`.
 - Un peso que no queda en ningún bin se guarda en `unlinked_weights` (clave única por evento) y se ve en «Pesos sin
   lectura», en la vista Técnico; si su lectura llega después, se liga. Los requests del PLC rechazados (`400`, `409`)
-  se guardan en memoria (`PlcRejections`) y se ven en la vista Técnico y en el diagnóstico.
+  se guardan en la base (`rejected_requests`, los 1000 más recientes, sin clave única: es un registro, no un evento) y
+  se ven en la vista Técnico y en el diagnóstico, también después de reiniciar STR. Si la base no responde, el PLC
+  recibe su respuesta igual y el rechazo queda solo en el log.
 - El latido, `POST /integrations/plc/v1/heartbeat`, guarda en memoria el último de cada estación
   (`PlcConnectionStatus`, como `SizerConnectionStatus`) y no pasa por el inbox: no cambia la trazabilidad. Si una
-  estación deja de mandarlo por más de `Plc:HeartbeatTimeoutSeconds` (30 s), la vista Técnico pone al PLC en rojo.
+  estación deja de mandarlo por más de `Plc:HeartbeatTimeoutSeconds` (30 s), la vista Técnico pone al PLC en rojo hasta
+  que vuelve, o hasta quitarla con «Quitar» (`DELETE /api/plc/heartbeats?station=…`), para una estación de prueba o
+  una que ya no se usa.
 - La recuperación de eventos del Sizer lleva su propio cursor por tipo de evento (`inbox_recovery_cursors`, ADR 0017):
   hasta dónde no hay huecos. Empieza antes de la primera suscripción en el último id del Sizer, sin traer el
   historial, y avanza con lo que trae `GetEvents` y con lo que el callback entregó seguido. Con el callback bloqueado
@@ -190,6 +194,9 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
   ADR 0018). La guía de fallas por síntoma está en `docs/operacion.md`.
 - El panel «Eventos del Sizer», en la vista Técnico, muestra lo que mandó el Sizer, tal como llegó, y qué hizo STR con
   cada evento. Lee el inbox (`GET /api/sizer-events`), no llama al Sizer, y solo consulta mientras su vista está abierta.
+- La vista Técnico muestra si el respaldo está al día (ADR 0020): STR lista `Backup:Directory` (en planta
+  `/var/backups/str`, del grupo `str`) y pone «Respaldo» en rojo si el último `str-*.dump` tiene más de
+  `Backup:MaxAgeHours` (26 h) o si no puede leer la carpeta. No depende de la base ni abre los respaldos.
 - En planta corre como servicio de systemd; la API autocontenida sirve también el dashboard (`Web:Root`) y la base se
   respalda a diario con `pg_dump` (`deploy/`, `docs/despliegue.md`, ADR 0015). Probado en un contenedor, no en el
   servidor de planta. Se actualiza con `deploy/update.sh` desde el paquete: comprueba antes de detener STR, respalda,

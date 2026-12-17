@@ -67,13 +67,14 @@ y no reemplaza al primero. «No había lectura validada o liberada sin peso»: e
 
 **«Requests del PLC rechazados», en la vista Técnico.** Lo que el PLC mandó y STR no aceptó, con el motivo: un campo
 que falta, un formato que no sirve (`400`) o un id que ya se usó con otro contenido (`409`). Es lo primero que hay que
-ver al conectar el PLC. Se vacía al reiniciar STR; el log del servicio guarda todos.
+ver al conectar el PLC. Se guardan en la base, así que siguen ahí después de reiniciar STR (los 1000 más recientes); el
+log del servicio guarda todos.
 
 ## El PLC
 
 | Lo que dice la tarjeta | Qué pasa | Qué hacer |
 |---|---|---|
-| «No llega el latido de … desde hace …», en rojo | Esa estación del PLC mandaba latido y dejó de llegar por más de `Plc:HeartbeatTimeoutSeconds`: STR no tiene comunicación con ella. Lo que mande mientras tanto debería quedar en el CSV del PLC (M4). | Revisar la red entre el PLC y STR (cable, switch, la PC con dos redes) y que el PLC siga corriendo. Al volver el latido de esa estación, la tarjeta se pone verde sola. Si la estación ya no existe (un latido de prueba, un nombre que cambió), sigue en rojo hasta reiniciar STR (`sudo systemctl restart str-api`): el rojo no caduca, para que un PLC sin comunicación toda la noche no amanezca en verde. |
+| «No llega el latido de … desde hace …», en rojo | Esa estación del PLC mandaba latido y dejó de llegar por más de `Plc:HeartbeatTimeoutSeconds`: STR no tiene comunicación con ella. Lo que mande mientras tanto debería quedar en el CSV del PLC (M4). | Revisar la red entre el PLC y STR (cable, switch, la PC con dos redes) y que el PLC siga corriendo. Al volver el latido de esa estación, la tarjeta se pone verde sola. Si la estación ya no existe (un latido de prueba, un nombre que cambió), quítala con «Quitar», junto a su último latido en la tarjeta del PLC: el rojo no caduca solo, para que un PLC sin comunicación toda la noche no amanezca en verde. Quitar una estación real apaga su aviso hasta su siguiente latido. |
 | «Todavía no llega ningún evento ni latido del PLC», en gris | Nunca ha llegado un evento del PLC, y ningún latido desde que arrancó STR. | Si la línea trabaja, revisar la comunicación con el PLC. |
 | «Recibiendo eventos. Todavía no llega ningún latido…» | Ya llegó algún evento del PLC (la hora del último está abajo), pero ningún latido desde que arrancó STR. Así no se distingue una línea parada de un PLC sin comunicación. Justo después de reiniciar STR se ve así hasta el primer latido. | Si el PLC ya debería mandar latido, revisar con el mecatrónico la dirección y la estación que usa. |
 | «N eventos del PLC están reintentando» o «…se abandonaron…» | Como en el Sizer. | Igual que en el Sizer. |
@@ -92,6 +93,17 @@ Hoy el único destino es `log`: los envíos se escriben en el log del servidor; 
 **«Base de datos: falla. No responde: …».** STR sigue arrancado, pero no puede guardar lo que llega. Revisar el servicio
 de PostgreSQL en el servidor (despliegue.md, «Si arranca pero no guarda nada»). Mientras tanto, la tarjeta de
 «Cuándo no estuvo corriendo STR» dice que no se pudo consultar.
+
+## El respaldo
+
+| Lo que dice la tarjeta | Qué pasa | Qué hacer |
+|---|---|---|
+| «El último respaldo es de hace … h…», en rojo | El respaldo de anoche no se hizo: no hay uno de las últimas 26 h (`Backup:MaxAgeHours`). | Ver por qué con `journalctl -u str-backup` (despliegue.md, «Respaldos») y hacer uno a mano con `sudo systemctl start str-backup.service`. Si no se arregla, avisar a soporte: sin respaldo, una falla del disco se lleva el historial. |
+| «El último respaldo tiene fecha … en el futuro…», en rojo | El reloj del servidor estuvo adelantado cuando se hizo ese respaldo. Ese archivo siempre sería el más nuevo, así que taparía un respaldo que deje de hacerse. | Corregir el reloj del servidor (`timedatectl` dice si se sincroniza) y avisar a soporte: la hora también importa en la trazabilidad. Con el reloj bien, hacer uno a mano con `sudo systemctl start str-backup.service` y mover el archivo con fecha futura fuera de la carpeta. |
+| «No se puede leer …: la carpeta no existe», en rojo | `Backup__Directory` en `/etc/str/str.env` apunta a una carpeta que no está: mal escrita, o nunca se creó. | Revisar esa línea (lo normal es `/var/backups/str`) y reiniciar STR. Si la carpeta nunca se creó: `sudo install -d -o postgres -g str -m 750 /var/backups/str` (despliegue.md, sección 2). |
+| «No se puede leer …: STR no tiene permiso para leerla…», en rojo | La carpeta existe, pero no es del grupo `str`: pasa en una instalación de antes del respaldo visible. | `sudo chgrp str /var/backups/str` (despliegue.md, sección 4). |
+| «Todavía no hay ningún respaldo…», en amarillo | Recién instalado: el primero se hace a las 02:30. | Nada, o uno a mano con `sudo systemctl start str-backup.service`. |
+| «No se vigila: Backup:Directory está vacío», en gris | Falta la línea `Backup__Directory` en `/etc/str/str.env`. | Agregarla (despliegue.md, sección 4) y reiniciar STR. |
 
 ## STR
 

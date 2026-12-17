@@ -246,6 +246,10 @@ Deja de mandar latidos más de 30 segundos (`Plc:HeartbeatTimeoutSeconds`).
 **Esperado:** en la vista Técnico, el PLC sale en rojo: «No llega el latido del PLC (recepcion-1) desde hace … s».
 Al mandar otro latido (paso A), vuelve a «Con comunicación».
 
+Una estación que no va a volver a mandar latido, como una de prueba, se quita con «Quitar», junto a su último latido en
+la tarjeta del PLC. **Esperado:** pide confirmar en la misma fila; al confirmar, la estación desaparece y el PLC deja de
+estar en rojo por ella. Si vuelve a mandar latido, aparece otra vez.
+
 El PLC real mandaría el latido solo; para ver cómo se ve, este ciclo manda uno cada 10 s hasta que lo detengas con
 Ctrl+C:
 
@@ -255,8 +259,9 @@ while ($true) { Plc Post "/integrations/plc/v1/heartbeat" ([ordered]@{ station =
 
 ## I. STR detenido
 
-Antes de detenerlo, copia el diagnóstico («Copiar diagnóstico», en la vista Técnico) y guárdalo: los rechazos de los
-pasos F y G y el último latido viven en memoria y se pierden al detener STR.
+Antes de detenerlo, copia el diagnóstico («Copiar diagnóstico», en la vista Técnico) y guárdalo: el último latido de
+cada estación vive en memoria y se pierde al detener STR. Los rechazos de los pasos F y G quedan en la base y se ven
+también después de arrancar otra vez.
 
 Detén STR (Ctrl+C en su ventana) y manda una lectura:
 

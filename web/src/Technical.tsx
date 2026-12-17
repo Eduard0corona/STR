@@ -4,13 +4,19 @@ import { ConfigPanel, DowntimePanel, HealthPanel } from "./Health";
 import { count, kg, pretty, when } from "./format";
 import SizerEvents from "./SizerEvents";
 
-type Props = { data: Overview | null; active: boolean; status: SystemStatus | null; statusError: string | null };
+type Props = {
+  data: Overview | null;
+  active: boolean;
+  status: SystemStatus | null;
+  statusError: string | null;
+  refreshStatus: () => void;
+};
 
 /** Diagnóstico: lo que llegó, lo que falló y lo que se mandó al ERP, tal cual. */
-export default function Technical({ data, active, status, statusError }: Props) {
+export default function Technical({ data, active, status, statusError, refreshStatus }: Props) {
   return (
     <>
-      <HealthPanel status={status} error={statusError} />
+      <HealthPanel status={status} error={statusError} onChanged={refreshStatus} />
       <DiagnosticsPanel />
 
       {/* La salud no depende del overview: si la base no responde, el overview falla y la salud sigue ahí. */}
@@ -112,10 +118,12 @@ export default function Technical({ data, active, status, statusError }: Props) 
       {status && (
         <section className="panel">
           <h2>
-            Requests del PLC rechazados <small>en esta corrida, los 20 más recientes</small>
+            Requests del PLC rechazados <small>los 20 más recientes</small>
           </h2>
-          {status.plcRejections.length === 0 ? (
-            <p className="hint">Ninguno desde que arrancó STR.</p>
+          {status.plcRejections === null ? (
+            <p className="hint">No se pudo consultar: la base no responde. Mientras tanto, cada rechazo queda en el log de STR.</p>
+          ) : status.plcRejections.length === 0 ? (
+            <p className="hint">Ninguno.</p>
           ) : (
             <div className="table-wrap">
               <table>

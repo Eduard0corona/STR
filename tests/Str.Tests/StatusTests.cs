@@ -438,7 +438,8 @@ public sealed class StatusConfigTests
 
     private static string Json(IConfiguration config, SizerOptions? sizer = null, TraceabilityOptions? trace = null) =>
         JsonSerializer.Serialize(StatusConfig.Build(
-            sizer ?? new SizerOptions(), new PlcOptions(), trace ?? new TraceabilityOptions(), config, new Env()));
+            sizer ?? new SizerOptions(), new PlcOptions(), trace ?? new TraceabilityOptions(), new BackupOptions(), config,
+            new Env()));
 
     private static IConfiguration Config(params (string Key, string Value)[] values) =>
         new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build();
@@ -471,13 +472,15 @@ public sealed class StatusConfigTests
     {
         var sections = StatusConfig.Build(
             new SizerOptions { SubscribeOnStartup = true }, new PlcOptions { HeartbeatTimeoutSeconds = 45 },
-            new TraceabilityOptions(), Config(), new Env());
+            new TraceabilityOptions(), new BackupOptions(), Config(), new Env());
         var items = sections.SelectMany(s => s.Items).ToDictionary(i => i.Key + "|" + i.Label, i => i.Value);
 
         Assert.Equal("todas", items["Traceability:BinOutletIds|Salidas que llenan bins"]);
         Assert.Equal("sí", items["Sizer:SubscribeOnStartup|Suscribirse al arrancar"]);
         Assert.Equal("no", items["Traceability:ActivateBatchesInSizer|Activar lotes en el Sizer"]);
         Assert.Equal("45 s", items["Plc:HeartbeatTimeoutSeconds|Sin comunicación si no llega latido en"]);
+        Assert.Equal("sin configurar: no se vigila", items["Backup:Directory|Carpeta de respaldos"]);
+        Assert.Equal("26 h", items["Backup:MaxAgeHours|En rojo si el último tiene más de"]);
     }
 }
 

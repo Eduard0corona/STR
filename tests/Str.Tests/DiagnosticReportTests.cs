@@ -63,7 +63,9 @@ public sealed class DiagnosticReportTests(PostgresFixture pg) : IAsyncLifetime
             queries,
             sizer,
             plc ?? new PlcConnectionStatus(_time),
-            rejections ?? new PlcRejections(_time),
+            rejections ?? new PlcRejections(pg.RejectedRequestLog(), _time),
+            new BackupMonitor(new BackupOptions()),
+            new BackupOptions(),
             new ServiceRunRecorder(
                 services.GetRequiredService<IServiceScopeFactory>(), _time, NullLogger<ServiceRunRecorder>.Instance),
             options,
@@ -103,8 +105,8 @@ public sealed class DiagnosticReportTests(PostgresFixture pg) : IAsyncLifetime
         sizer.CallbackReceived();
         var plc = new PlcConnectionStatus(_time);
         plc.HeartbeatReceived("recepcion-1");
-        var rejections = new PlcRejections(_time);
-        rejections.Record(PlcReception.ReadsEndpoint, 400, "recepcion-1", "R-1", "Falta occurredAt.");
+        var rejections = new PlcRejections(pg.RejectedRequestLog(), _time);
+        await rejections.RecordAsync(PlcReception.ReadsEndpoint, 400, "recepcion-1", "R-1", "Falta occurredAt.");
 
         await using var read = pg.CreateContext();
         var text = await Report(read, sizer, plc, rejections);
@@ -178,8 +180,10 @@ public sealed class DiagnosticReportTests(PostgresFixture pg) : IAsyncLifetime
 
         Assert.Contains("- Base de datos: falla.", text);
         Assert.Contains("Última falla: Subscribe 2026-12-10 08:00:00 UTC, falló: Connection refused", text);
-        // La recuperación, los eventos sin procesar, los pesos sin lectura y los huecos salen de la base.
-        Assert.Equal(4, text.Split("No se pudo consultar: la base no responde.").Length - 1);
+        // Los rechazos del PLC, la recuperación, los eventos sin procesar, los pesos sin lectura y los huecos salen de la base.
+        Assert.Equal(5, text.Split("No se pudo consultar: la base no responde.").Length - 1);
+        Assert.Contains("Requests del PLC rechazados (los 10 más recientes)" + Environment.NewLine +
+            "No se pudo consultar: la base no responde.", text);
         Assert.Contains("Configuración", text);
     }
 }

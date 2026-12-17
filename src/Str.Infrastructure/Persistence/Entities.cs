@@ -47,6 +47,22 @@ public sealed class ServiceRun
 }
 
 /// <summary>
+/// Un request de una integración que STR rechazó (<see cref="Application.Abstractions.RejectedRequest"/>). El Id da el
+/// orden de llegada y sirve para dejar solo los más recientes de cada origen.
+/// </summary>
+public sealed class RejectedRequestRecord
+{
+    public long Id { get; set; }
+    public string Source { get; set; } = "";
+    public DateTimeOffset At { get; set; }
+    public string Endpoint { get; set; } = "";
+    public int StatusCode { get; set; }
+    public string? Station { get; set; }
+    public string? RequestId { get; set; }
+    public string Reason { get; set; } = "";
+}
+
+/// <summary>
 /// Hasta dónde llegó la recuperación de un origen y tipo de evento: todo lo que hay hasta LastSequence ya está en el
 /// inbox, o pasó antes de que STR se suscribiera. Avanza con lo que trae la recuperación y con lo que el callback
 /// entregó sin huecos. InboxWatermark es el mayor id del inbox al crearlo o tras un reinicio de la numeración: solo lo

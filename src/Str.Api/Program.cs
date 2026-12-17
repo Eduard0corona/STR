@@ -66,8 +66,15 @@ builder.Services.Configure<PlcOptions>(plcSection);
 builder.Services.AddSingleton(plcOptions);
 builder.Services.AddSingleton(sp => new PlcConnectionStatus(sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddSingleton(sp => new PlcRejections(
-    sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<PlcRejections>>()));
+    sp.GetRequiredService<IRejectedRequestLog>(), sp.GetRequiredService<TimeProvider>(),
+    sp.GetRequiredService<ILogger<PlcRejections>>()));
 builder.Services.AddScoped<PlcReception>();
+
+// Respaldo: STR no lo hace (str-backup.timer), solo mira si el último está al día.
+var backupOptions = builder.Configuration.GetSection(BackupOptions.SectionName).Get<BackupOptions>() ?? new BackupOptions();
+backupOptions.Validate();
+builder.Services.AddSingleton(backupOptions);
+builder.Services.AddSingleton(new BackupMonitor(backupOptions));
 
 var app = builder.Build();
 

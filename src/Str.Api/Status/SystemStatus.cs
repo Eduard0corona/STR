@@ -14,7 +14,10 @@ public sealed record RunInfo(DateTimeOffset StartedAt, string Version, string En
 /// decide si pueden faltar lecturas o pesos de un periodo.
 /// </param>
 /// <param name="PlcHeartbeats">El último latido de cada estación del PLC en esta corrida; no depende de la base.</param>
-/// <param name="PlcRejections">Los últimos requests del PLC que STR rechazó, del más reciente al más viejo.</param>
+/// <param name="PlcRejections">
+/// Los últimos requests del PLC que STR rechazó, del más reciente al más viejo, aunque sean de antes del último arranque.
+/// Null si la base no respondió: no es lo mismo que no haber ninguno.
+/// </param>
 public sealed record StatusResponse(
     DateTimeOffset CheckedAt,
     RunInfo Run,
@@ -22,7 +25,7 @@ public sealed record StatusResponse(
     IReadOnlyList<Downtime>? Downtime,
     IReadOnlyList<ConfigSection> Config,
     IReadOnlyList<PlcHeartbeat> PlcHeartbeats,
-    IReadOnlyList<PlcRejection> PlcRejections);
+    IReadOnlyList<PlcRejection>? PlcRejections);
 
 /// <summary>Arma GET /api/status: la salud de cada componente, los huecos en que STR no corrió y su configuración.</summary>
 public sealed class SystemStatus(
@@ -30,6 +33,8 @@ public sealed class SystemStatus(
     SizerConnectionStatus sizer,
     PlcConnectionStatus plc,
     PlcRejections rejections,
+    BackupMonitor backup,
+    BackupOptions backupOptions,
     ServiceRunRecorder run,
     IOptions<SizerOptions> sizerOptions,
     IOptions<PlcOptions> plcOptions,
@@ -59,6 +64,7 @@ public sealed class SystemStatus(
             new("str", "STR", HealthState.Ok, "Corriendo.", run.StartedAt),
         };
         IReadOnlyList<Downtime>? downtime = null;
+        IReadOnlyList<PlcRejection>? plcRejections = null;
 
         try
         {
@@ -66,6 +72,7 @@ public sealed class SystemStatus(
             var plcActivity = await queries.SourceAsync(PlcEventIngestor.Source, now - AbandonedWindow, ct);
             var outbox = await queries.OutboxAsync(ct);
             downtime = await queries.DowntimeAsync(now - DowntimeWindow, now, ct);
+            plcRejections = await rejections.RecentAsync(RejectionsShown, ct);
 
             components.Add(HealthRules.Database(null));
             components.Add(HealthRules.Sizer(new SizerHealthInput(
@@ -86,6 +93,7 @@ public sealed class SystemStatus(
             // El estado tiene que responder justo cuando la base falla: es cuando más se necesita.
             log.LogWarning(ex, "No se pudo consultar la base para el estado del dashboard");
             downtime = null;
+            plcRejections = null;
             components.Add(HealthRules.Database(ex));
             components.Add(HealthRules.WithoutDatabase("sizer", "Sizer"));
             // El latido vive en memoria: si la red de planta se cae con la base, el aviso del PLC tiene que seguir.
@@ -93,13 +101,16 @@ public sealed class SystemStatus(
             components.Add(HealthRules.WithoutDatabase("erp", "ERP"));
         }
 
+        // Fuera del try: el respaldo no depende de la base, y su aviso importa más justo cuando la base falla.
+        components.Add(HealthRules.Backup(backup.Check(), now, TimeSpan.FromHours(backupOptions.MaxAgeHours)));
+
         return new StatusResponse(
             now,
             new RunInfo(run.StartedAt, run.Version, env.EnvironmentName),
             components,
             downtime,
-            StatusConfig.Build(options, plcOptions.Value, trace, config, env),
+            StatusConfig.Build(options, plcOptions.Value, trace, backupOptions, config, env),
             heartbeats,
-            rejections.Snapshot(RejectionsShown));
+            plcRejections);
     }
 }
