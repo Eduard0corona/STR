@@ -71,23 +71,29 @@ autofirmado con la advertencia aceptada (enseña a ignorar alertas) y certificad
 - ASP.NET Core Identity y autoridad propia para HTTPS.
 - Roles: operador, administrador y dueños, más los que se propusieron y el usuario no corrigió: supervisor de turno,
   calidad e inocuidad, y soporte técnico.
+- Simulador (opción B): el supervisor registra lotes desde Operación, y el Simulador sigue en planta solo para
+  administrador y soporte, y solo mientras un interruptor esté encendido.
+- Habrá al menos una pantalla fija que muestra una vista todo el día sin que nadie inicie sesión.
 
 ## Diseño
 
 ### Roles y permisos
 
-Un usuario puede tener varios roles. La estación de línea no es un rol de persona: es una cuenta de dispositivo.
+Un usuario puede tener varios roles. La estación de línea y la pantalla fija no son roles de persona: son cuentas de
+dispositivo.
 
-| Acción | Estación de línea | Operador | Supervisor | Calidad | Dueños | Soporte | Admin |
-|---|---|---|---|---|---|---|---|
-| Ver Operación (bins en revisión, resumen, tiempo real) | Sí | Sí | Sí | Sí | Sí | Sí | Sí |
-| Liberar o rechazar un bin | Con PIN de operador o supervisor | Sí | Sí | No | No | No | No |
-| Registrar un lote | No | No | Sí | No | No | No | No |
-| Consultar trazabilidad (por bin de salida o lote) | No | No | Sí | Sí | Sí | Sí | Sí |
-| Vista Técnico: salud, configuración, diagnóstico, eventos del Sizer, pesos sin lectura, rechazos del PLC, respaldo | No | No | Solo la salud | No | No | Sí | Sí |
-| Quitar una estación del latido; consultas manuales al Sizer | No | No | No | No | No | Sí | Sí |
-| Usuarios, roles, estaciones y claves de equipos | No | No | No | No | No | No | Sí |
-| Ver la bitácora de auditoría | No | No | No | Sí | Sí | No | Sí |
+| Acción | Estación de línea | Pantalla fija | Operador | Supervisor | Calidad | Dueños | Soporte | Admin |
+|---|---|---|---|---|---|---|---|---|
+| Ver Operación (bins en revisión, resumen, tiempo real) | Sí | Si el admin la elige | Sí | Sí | Sí | Sí | Sí | Sí |
+| Liberar o rechazar un bin | Con PIN de operador o supervisor | No | Sí | Sí | No | No | No | No |
+| Registrar un lote (desde Operación) | No | No | No | Sí | No | No | No | No |
+| Consultar trazabilidad (por bin de salida o lote) | No | No | No | Sí | Sí | Sí | Sí | Sí |
+| Salud de las conexiones (parte de la vista Técnico) | No | Si el admin la elige | No | Sí | No | No | Sí | Sí |
+| Resto de la vista Técnico: configuración, diagnóstico, eventos del Sizer, pesos sin lectura, rechazos del PLC, respaldo | No | No | No | No | No | No | Sí | Sí |
+| Quitar una estación del latido; consultas manuales al Sizer | No | No | No | No | No | No | Sí | Sí |
+| Simulador de la línea, mientras su interruptor esté encendido | No | No | No | No | No | No | Sí | Sí |
+| Usuarios, roles, dispositivos y claves de equipos | No | No | No | No | No | No | No | Sí |
+| Ver la bitácora de auditoría | No | No | No | No | Sí | Sí | No | Sí |
 
 El operador casi siempre actúa desde la estación con su PIN; también puede iniciar sesión en una PC con su contraseña.
 El administrador no libera bins por su rol: si también supervisa, se le asignan los dos roles.
@@ -128,6 +134,14 @@ El administrador no libera bins por su rol: si también supervisa, se le asignan
   funcionando (decisión de Claude). Con 6 dígitos y 5 intentos cada 15 minutos por usuario, probar PIN no es práctico.
 - El PIN solo sirve desde una estación registrada; desde una PC el operador usa su contraseña.
 
+### Pantalla fija
+
+- Cuenta de dispositivo como la estación, registrada igual por el administrador, con la misma sesión larga y revocable.
+- Solo lectura: no tiene botones ni PIN, y no puede copiar el diagnóstico.
+- El administrador elige qué muestra, entre Operación y la salud de las conexiones (decisión de Claude: lo demás de la
+  vista Técnico trae configuración y detalles que no deben quedar a la vista de cualquiera que pase).
+- Se actualiza sola por SignalR y refrescos, como hoy; su sesión no vence por falta de uso.
+
 ### Equipos: PLC y Sizer
 
 - **PLC:** el administrador crea una clave por estación del PLC. Se muestra una sola vez, se guarda con hash y se puede
@@ -148,11 +162,21 @@ El administrador no libera bins por su rol: si también supervisa, se le asignan
   con el mecatrónico (pregunta nueva para la lista M) (decisión de Claude).
 - Las claves se exigen desde el principio. Un interruptor de configuración permite aceptar sin clave durante la puesta en
   marcha; mientras esté encendido, la vista Técnico pone al PLC o al Sizer en rojo.
-- **El simulador (pendiente de decidir con el usuario).** La vista «Simulador de la línea» está en todas las
-  compilaciones y se dejó en planta a propósito durante la puesta en marcha (`docs/despliegue.md`, sección 7); solo
-  `/api/sim/pack-complete` es exclusivo de `Development`. Es además la única forma de registrar lotes desde el dashboard.
-  Sus pasos de PLC van del navegador a `/integrations/*`, que con este diseño pasa al puerto de integraciones, cerrado por
-  IP y con clave.
+### Simulador de la línea (opción B, elegida por el usuario)
+
+- Hoy la vista «Simulador de la línea» está en todas las compilaciones y se dejó en planta a propósito durante la puesta
+  en marcha (`docs/despliegue.md`, sección 7); solo `/api/sim/pack-complete` es exclusivo de `Development`. Es la única
+  forma de registrar lotes desde el dashboard, y sus pasos de PLC van del navegador a `/integrations/*`.
+- **Registrar lote** pasa a Operación, para el supervisor. Ya no depende del Simulador.
+- El Simulador sigue en planta solo para administrador y soporte, y solo mientras el interruptor de configuración
+  `Simulator:Enabled` esté encendido. Viene apagado. Mientras esté encendido, la vista Técnico lo marca en rojo, porque
+  lo que manda se liga con datos reales.
+- Sus pasos de PLC dejan de ir del navegador a `/integrations/*`: van por HTTPS a endpoints del dashboard que piden
+  sesión y rol, y STR los mete por el mismo camino que un request del PLC (inbox con clave única), como la estación
+  `simulador`. Ninguna clave del PLC llega al navegador.
+- Hace lo mismo que hoy en planta, nada más: `/api/sim/pack-complete` sigue solo en `Development` (decisión de Claude:
+  no ampliar lo que el Simulador puede hacer con datos reales).
+- Cada paso del Simulador queda en la bitácora a nombre de quien lo usó.
 
 ### Puertos y HTTPS
 
@@ -182,8 +206,8 @@ El administrador no libera bins por su rol: si también supervisa, se le asignan
 - Tabla de bitácora, solo de inserción: quién (usuario y, si aplica, estación), rol, acción, objeto, resultado, hora e
   IP.
 - Se registra: inicio y cierre de sesión, intentos fallidos de contraseña y PIN, bloqueos, cada liberación y rechazo,
-  registro de lotes, cambios de usuarios, roles, PIN, estaciones y claves de equipos, y requests de equipos rechazados
-  por credencial.
+  registro de lotes, cada paso del Simulador, cambios de usuarios, roles, PIN, dispositivos y claves de equipos, y
+  requests de equipos rechazados por credencial.
 - La liberación y el rechazo ya guardan quién lo hizo en el bin (`ReviewedBy`). Ahora ese valor sale del usuario
   autenticado (su nombre de usuario, que no cambia) y no del cuerpo de la petición, como hoy.
 - La bitácora se ve en una pantalla para los roles con permiso. STR no tiene acción para editarla ni borrarla.
@@ -204,7 +228,9 @@ El administrador no libera bins por su rol: si también supervisa, se le asignan
 - Menú de usuario: nombre, roles, cambiar contraseña y PIN, cerrar sesión.
 - Las vistas y botones se muestran según el rol; el servidor revisa el permiso de todos modos.
 - Modo estación: Operación con la lista de nombres y el teclado de PIN, pensados para guantes.
-- Administración: usuarios, roles, estaciones y claves de equipos.
+- Modo pantalla fija: la vista que eligió el administrador, sin botones.
+- «Registrar lote» en Operación, para el supervisor.
+- Administración: usuarios, roles, dispositivos (estaciones de línea y pantallas fijas) y claves de equipos del PLC.
 - Bitácora de auditoría, con filtros por usuario, acción y fecha.
 
 ## Preguntas que quedan abiertas con otros
@@ -217,5 +243,5 @@ El administrador no libera bins por su rol: si también supervisa, se le asignan
 
 - Cómo se organizan las políticas en el código, los nombres de tablas y endpoints, y cómo se prueban.
 - Cómo se hashean las claves de equipos y cómo se enmascara la clave del Sizer en los logs.
-- Cómo sigue funcionando el simulador en desarrollo.
+- Si en `Development` el interruptor del Simulador viene encendido.
 - El orden de construcción, siempre con pruebas y sin romper el despliegue actual.
