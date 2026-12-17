@@ -33,7 +33,7 @@ public sealed class SystemStatusTests
 
     internal static async Task<StatusResponse> Build(
         StrDbContext db, SizerOptions sizer, PlcConnectionStatus? plc = null, FakeTimeProvider? clock = null,
-        PlcRejections? rejections = null)
+        PlcRejections? rejections = null, BackupOptions? backup = null)
     {
         var time = clock ?? new FakeTimeProvider(T0);
         await using var services = new ServiceCollection().BuildServiceProvider();
@@ -42,6 +42,8 @@ public sealed class SystemStatusTests
             new SizerConnectionStatus(time),
             plc ?? new PlcConnectionStatus(time),
             rejections ?? InMemoryRejectedRequestLog.Plc(time),
+            new BackupMonitor(backup ?? new BackupOptions()),
+            backup ?? new BackupOptions(),
             new ServiceRunRecorder(
                 services.GetRequiredService<IServiceScopeFactory>(), time, NullLogger<ServiceRunRecorder>.Instance),
             Options.Create(sizer),

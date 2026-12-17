@@ -33,6 +33,8 @@ public sealed class SystemStatus(
     SizerConnectionStatus sizer,
     PlcConnectionStatus plc,
     PlcRejections rejections,
+    BackupMonitor backup,
+    BackupOptions backupOptions,
     ServiceRunRecorder run,
     IOptions<SizerOptions> sizerOptions,
     IOptions<PlcOptions> plcOptions,
@@ -99,12 +101,15 @@ public sealed class SystemStatus(
             components.Add(HealthRules.WithoutDatabase("erp", "ERP"));
         }
 
+        // Fuera del try: el respaldo no depende de la base, y su aviso importa más justo cuando la base falla.
+        components.Add(HealthRules.Backup(backup.Check(), now, TimeSpan.FromHours(backupOptions.MaxAgeHours)));
+
         return new StatusResponse(
             now,
             new RunInfo(run.StartedAt, run.Version, env.EnvironmentName),
             components,
             downtime,
-            StatusConfig.Build(options, plcOptions.Value, trace, config, env),
+            StatusConfig.Build(options, plcOptions.Value, trace, backupOptions, config, env),
             heartbeats,
             plcRejections);
     }
