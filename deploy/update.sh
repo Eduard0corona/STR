@@ -258,7 +258,7 @@ fi
 
 paso "Comprobando el paquete y la instalación"
 [ "$paquete" != "$opt" ] || falla "Para actualizar, corre el update.sh del paquete nuevo, no el de $opt."
-for f in api/Str.Api web/index.html migraciones.sql VERSION deploy/backup.sh deploy/update.sh deploy/certificados.sh deploy/str.env.example \
+for f in api/Str.Api web/index.html migraciones.sql VERSION deploy/backup.sh deploy/update.sh deploy/certificados.sh deploy/admin.sh deploy/str.env.example \
   deploy/systemd/str-api.service deploy/systemd/str-backup.service deploy/systemd/str-backup.timer; do
   [ -e "$paquete/$f" ] || falla "Al paquete $paquete le falta $f. Ármalo con deploy/publish.sh."
 done

@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Text.Json.Serialization;
 using Str.Api;
 using Str.Api.Hubs;
@@ -16,6 +17,13 @@ var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("Str")
     ?? throw new InvalidOperationException("Falta ConnectionStrings:Str");
+
+// «Str.Api admin …» (deploy/admin.sh): solo la base y los usuarios, sin levantar el servidor.
+if (args is ["admin", ..])
+{
+    Environment.ExitCode = await AdminCommand.RunFromProgramAsync(args[1..], connectionString);
+    return;
+}
 
 var sizerSection = builder.Configuration.GetSection(SizerOptions.SectionName);
 builder.Services.Configure<SizerOptions>(sizerSection);
