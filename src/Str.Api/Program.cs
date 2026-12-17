@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Str.Api;
 using Str.Api.Hubs;
+using Str.Api.Security;
 using Str.Api.Status;
 using Str.Api.Workers;
 using Str.Application.Abstractions;
@@ -88,6 +89,7 @@ await using (var scope = app.Services.CreateAsyncScope())
         app.Lifetime.ApplicationStopping);
 }
 
+SecurityHeaders.Use(app);
 DashboardFiles.Use(app);
 app.MapStrEndpoints();
 app.MapHub<MonitorHub>("/hubs/monitor");
