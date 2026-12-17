@@ -230,11 +230,11 @@ public static class HealthRules
         if (notAfter <= now)
             return new(key, name, HealthState.Bad,
                 $"El certificado venció el {date}: los navegadores rechazan el dashboard. Reemítelo con " +
-                "«deploy/certificados.sh servidor» (docs/despliegue.md).", null);
+                "«deploy/certificados.sh servidor» y reinicia STR (docs/despliegue.md).", null);
         var days = (int)Math.Floor((notAfter - now).TotalDays);
         if (notAfter - now <= CertificateWarning)
             return new(key, name, HealthState.Warn,
-                $"El certificado vence en {days} días ({date}). Reemítelo con «deploy/certificados.sh servidor».", null);
+                $"El certificado vence en {days} días ({date}). Reemítelo con «deploy/certificados.sh servidor» y reinicia STR: hasta entonces sigue usando el de ahora.", null);
         return new(key, name, HealthState.Ok, $"Vigente hasta el {date}.", null);
     }
 

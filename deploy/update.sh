@@ -165,6 +165,23 @@ arrancar_instalada() {
   etapa="comprobaciones"
 }
 
+# Si str.env pide escuchar en un puerto menor a 1024 (por ejemplo HTTPS en el 443), que solo se abre con
+# CAP_NET_BIND_SERVICE. Una URL https sin puerto es el 443.
+puerto_privilegiado() {
+  local url puerto
+  while IFS= read -r url; do
+    if [[ "$url" =~ ^https?://[^/]*:([0-9]+) ]]; then
+      puerto="${BASH_REMATCH[1]}"
+    elif [[ "$url" =~ ^https:// ]]; then
+      puerto=443
+    else
+      puerto=80
+    fi
+    [ "$((10#$puerto))" -lt 1024 ] && return 0
+  done < <(grep -E '^(Urls|Kestrel__Endpoints__[A-Za-z0-9_]+__Url)=' "$1" 2> /dev/null | cut -d= -f2- | tr ';' '\n')
+  return 1
+}
+
 copiar_unidades() {
   cp "$opt/deploy/systemd/str-api.service" "$opt/deploy/systemd/str-backup.service" \
     "$opt/deploy/systemd/str-backup.timer" "$units/"
@@ -177,6 +194,14 @@ if [ "$modo" = "volver" ]; then
   fi
   actual="$(cat "$opt/VERSION" 2> /dev/null || echo desconocida)"
   anterior="$(cat "$opt/anterior/VERSION")"
+  # Las versiones de antes de HTTPS (ADR 0021) traen una unidad sin CAP_NET_BIND_SERVICE: con str.env escuchando en
+  # el 443, la anterior no podría abrirlo y STR se quedaría sin arrancar justo al volver. Se detiene antes de tocar nada.
+  if puerto_privilegiado "$etc/str.env" \
+    && ! grep -q "CAP_NET_BIND_SERVICE" "$opt/anterior/deploy/systemd/str-api.service" 2> /dev/null; then
+    falla "La versión anterior no puede escuchar en un puerto menor a 1024, y $etc/str.env lo pide (HTTPS en el 443). \
+Antes de volver, cambia en $etc/str.env las líneas Kestrel__Endpoints__... por Urls=http://0.0.0.0:5080 y vuelve a \
+correr esto (docs/despliegue.md, sección 4)."
+  fi
   echo "Instalada: $actual"
   echo "Anterior:  $anterior"
   echo "La base se queda como está: las migraciones de la versión instalada no se deshacen. Si la anterior no"

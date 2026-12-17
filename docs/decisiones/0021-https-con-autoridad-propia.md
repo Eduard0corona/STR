@@ -37,3 +37,10 @@ internet garantizado, y el PLC y el Sizer no se sabe si hablan HTTPS.
 - Cambiar la IP del servidor o renovar el certificado pide la llave de la autoridad, que está fuera del servidor.
 - El PLC y el Sizer siguen por HTTP en el 5080 hasta saber si soportan HTTPS (preguntas al mecatrónico y prueba con el
   emulador del Sizer).
+- HSTS no protege mientras se entre por IP: los navegadores lo ignoran en direcciones IP (RFC 6797, 8.1). Si se usa el
+  nombre del servidor, el navegador lo fija a HTTPS en todos sus puertos por un año, y abrir `http://<nombre>:5080`
+  desde ese navegador deja de funcionar. El PLC y el Sizer no se afectan (no son navegadores). Para revisar el 5080 a
+  mano, usar la IP o `curl`.
+- Las versiones de antes de esta ADR traen una unidad de systemd sin `CAP_NET_BIND_SERVICE`: con `str.env` en el 443
+  no arrancan. Por eso `str.env` se cambia después de actualizar, y `update.sh --volver` se detiene si la versión
+  anterior no podría abrir el puerto configurado (docs/despliegue.md, sección 4).

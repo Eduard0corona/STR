@@ -79,8 +79,8 @@ de la planta aceptarían como STR. Se vuelve a necesitar para renovar el certifi
 Técnico avisa 30 días antes) o si cambia la IP del servidor: el certificado lleva la IP, y con otra el navegador lo
 rechaza.
 
-Instala `/etc/str/ca/ca.crt` (es público; cópialo como quieras) **una vez en cada dispositivo** que abra el
-dashboard:
+Instala `/etc/str/ca/ca.crt` **una vez en cada dispositivo** que abra el dashboard. Es público: sácalo con
+`sudo cp /etc/str/ca/ca.crt /tmp/ && sudo chmod 644 /tmp/ca.crt` y cópialo como quieras (USB, `scp`, correo):
 
 - **Windows:** doble clic en `ca.crt` → Instalar certificado → Equipo local → «Colocar todos los certificados en el
   siguiente almacén» → Entidades de certificación raíz de confianza. Chrome y Edge lo toman de ahí; Firefox, si tiene
@@ -125,7 +125,7 @@ Para comprobar, aquí y después de cada actualización:
 
 ```bash
 systemctl status str-api
-curl --cacert /etc/str/ca/ca.crt https://<ip-del-servidor>/health   # {"status":"ok"} por HTTPS
+sudo curl --cacert /etc/str/ca/ca.crt https://<ip-del-servidor>/health   # {"status":"ok"} por HTTPS
 curl http://localhost:5080/health      # {"status":"ok"}
 curl -f -o /dev/null http://localhost:5080/api/overview && echo "base: ok"   # /health no consulta la base
 cat /opt/str/VERSION                   # el commit instalado: el mismo que out/str/VERSION donde se armó
@@ -143,11 +143,19 @@ esperar a la noche, `sudo systemctl start str-backup.service`.
 trae `deploy/str.env.example`. Un cambio en una línea que ya existe no llega así; esos van aquí, y se aplican con
 `sudoedit /etc/str/str.env` antes de arrancar:
 
-- **Desde HTTPS con autoridad propia (ADR 0021, diciembre de 2026):** crea la autoridad y el certificado (sección 2,
-  «Certificado HTTPS»), y en `str.env` cambia la línea `Urls=...` por las cuatro `Kestrel__Endpoints__...` de la
-  plantilla. Hazlo **antes** de actualizar: si `str.env` apunta a un certificado que no existe, STR no arranca, y
-  `journalctl -u str-api` dice qué archivo falta. Si no las agregas, STR sigue solo por HTTP en el 5080, como antes, y
-  «Certificado» sale en gris. Abre también el 443 en el firewall.
+- **Desde HTTPS con autoridad propia (ADR 0021, diciembre de 2026):** en este orden.
+  1. Antes de actualizar, crea la autoridad y el certificado (sección 2, «Certificado HTTPS») y abre el 443 en el
+     firewall. No toques todavía `str.env`.
+  2. Actualiza con `update.sh` como siempre. La versión nueva trae la unidad de systemd con el permiso para escuchar en
+     el 443, y sigue por HTTP en el 5080 mientras `str.env` diga `Urls=...`.
+  3. Después, en `str.env` cambia la línea `Urls=...` por las cuatro `Kestrel__Endpoints__...` de la plantilla y
+     reinicia con `sudo systemctl restart str-api`. Comprueba con `sudo curl --cacert /etc/str/ca/ca.crt https://<ip>/health`.
+
+  Al revés no funciona: la versión de antes no tiene ese permiso, y con `str.env` pidiendo el 443 no arranca. Por lo
+  mismo, `update.sh --volver` a una versión de antes de HTTPS se detiene sin cambiar nada y pide regresar `str.env` a
+  `Urls=http://0.0.0.0:5080` primero. Si `str.env` apunta a un certificado que no existe, STR no arranca, y
+  `journalctl -u str-api` dice qué archivo falta. Sin las líneas nuevas, STR sigue solo por HTTP y «Certificado» sale
+  en gris.
 - **Desde el respaldo visible en la vista Técnico (ADR 0020, diciembre de 2026):** agrega
   `Backup__Directory=/var/backups/str` y corre `sudo chgrp str /var/backups/str`, para que STR pueda listar los
   respaldos. Sin la línea, «Respaldo» sale en gris en la vista Técnico; sin el grupo, en rojo, con el motivo.

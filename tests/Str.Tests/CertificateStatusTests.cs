@@ -45,6 +45,8 @@ public sealed class CertificateStatusTests : IDisposable
 
         Assert.Equal(HealthState.Warn, health.State);
         Assert.Contains("vence en 30 días", health.Message);
+        // La tarjeta lee el archivo, no lo que cargó Kestrel: sin reiniciar, se pondría verde y STR seguiría con el viejo.
+        Assert.Contains("reinicia STR", health.Message);
     }
 
     [Fact]
@@ -58,6 +60,7 @@ public sealed class CertificateStatusTests : IDisposable
 
         Assert.Equal(HealthState.Bad, health.State);
         Assert.Contains("venció", health.Message);
+        Assert.Contains("reinicia STR", health.Message);
     }
 
     [Fact]
