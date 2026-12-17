@@ -69,6 +69,7 @@ export default function SizerEvents({ refreshKey, active }: { refreshKey: unknow
   const [tick, setTick] = useState(0);
   // Solo cuenta la respuesta de la consulta más reciente.
   const latest = useRef(0);
+  const shownType = useRef(type);
 
   useEffect(() => {
     if (!active) return;
@@ -82,7 +83,10 @@ export default function SizerEvents({ refreshKey, active }: { refreshKey: unknow
     // Con la vista cerrada no se consulta; al abrirla se pide lo último.
     if (!active) return;
     const id = ++latest.current;
-    getSizerEvents(type)
+    // Solo el cambio de filtro lo pide la persona; el reloj y los avisos no cuentan como uso de la sesión.
+    const background = shownType.current === type;
+    shownType.current = type;
+    getSizerEvents(type, background)
       .then((result) => {
         if (id !== latest.current) return;
         setEvents(result);

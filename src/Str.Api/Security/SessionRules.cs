@@ -17,11 +17,23 @@ public static class SessionRules
     public static readonly TimeSpan PersonMaximum = TimeSpan.FromHours(12);
     public static readonly TimeSpan DeviceMaximum = TimeSpan.FromDays(30);
 
+    /// <summary>
+    /// Acorta la inactividad de una persona, para probar el cierre sin esperar 30 minutos. Solo acorta: un valor mayor
+    /// se ignora, para que la configuración no pueda dejar sesiones abiertas más tiempo del diseño.
+    /// </summary>
+    public const string IdleMinutesKey = "Auth:PersonIdleMinutes";
+
+    public static TimeSpan IdleFrom(IConfiguration config) =>
+        config.GetValue<double?>(IdleMinutesKey) is { } m && m > 0 && m < PersonIdle.TotalMinutes
+            ? TimeSpan.FromMinutes(m)
+            : PersonIdle;
+
     public static SessionDecision Evaluate(
-        DateTimeOffset issued, DateTimeOffset lastActivity, DateTimeOffset now, bool background, bool device)
+        DateTimeOffset issued, DateTimeOffset lastActivity, DateTimeOffset now, bool background, bool device,
+        TimeSpan? personIdle = null)
     {
         if (now - issued >= (device ? DeviceMaximum : PersonMaximum)) return SessionDecision.Expire;
-        if (!device && now - lastActivity >= PersonIdle) return SessionDecision.Expire;
+        if (!device && now - lastActivity >= (personIdle ?? PersonIdle)) return SessionDecision.Expire;
         return background ? SessionDecision.Keep : SessionDecision.Touch;
     }
 }

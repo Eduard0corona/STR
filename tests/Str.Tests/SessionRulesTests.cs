@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Str.Api.Security;
 
 namespace Str.Tests;
@@ -42,5 +43,19 @@ public sealed class SessionRulesTests
             SessionRules.Evaluate(Now.AddDays(-1), Now.AddHours(-2), Now, background: true, device: true));
         Assert.Equal(SessionDecision.Expire,
             SessionRules.Evaluate(Now.AddDays(-30), Now, Now, background: false, device: true));
+    }
+
+    [Fact]
+    public void Configuration_can_shorten_the_idle_limit_but_never_lengthen_it()
+    {
+        static TimeSpan Idle(string? minutes) => SessionRules.IdleFrom(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [SessionRules.IdleMinutesKey] = minutes }).Build());
+
+        Assert.Equal(TimeSpan.FromMinutes(1), Idle("1"));
+        Assert.Equal(SessionRules.PersonIdle, Idle("600"));
+        Assert.Equal(SessionRules.PersonIdle, Idle("0"));
+        Assert.Equal(SessionRules.PersonIdle, Idle(null));
+        Assert.Equal(SessionDecision.Expire,
+            SessionRules.Evaluate(Now.AddMinutes(-5), Now.AddMinutes(-2), Now, background: false, device: false, TimeSpan.FromMinutes(1)));
     }
 }

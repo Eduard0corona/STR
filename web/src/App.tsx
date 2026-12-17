@@ -1,17 +1,46 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Me } from "./api";
+import AuditLog from "./AuditLog";
+import ChangePassword from "./ChangePassword";
+import Login from "./Login";
 import Operation from "./Operation";
 import Simulator from "./Simulator";
 import Technical from "./Technical";
 import Trace, { type TraceKind, type TraceRequest } from "./Trace";
 import { useOverview } from "./useOverview";
 import { useStatus } from "./useStatus";
-import { VIEWS, useView, type View } from "./useView";
+import { useSession, type Session } from "./session";
+import UserMenu from "./UserMenu";
+import Users from "./Users";
+import { VIEWS, canSee, useView, type View } from "./useView";
 
+/** Sin sesión, el inicio de sesión; con la contraseña temporal, cambiarla; si no, el dashboard. */
 export default function App() {
+  const session = useSession();
+  if (session.loading) return <p className="hint auth">Cargando…</p>;
+  if (!session.me) return <Login session={session} />;
+  if (session.me.mustChangePassword)
+    return (
+      <main className="auth">
+        <ChangePassword forced onDone={() => void session.refresh()} />
+        <button className="link" onClick={() => void session.logout()}>
+          Salir
+        </button>
+      </main>
+    );
+  // La key rehace el dashboard si cambia el usuario: no queda nada de la sesión anterior en pantalla.
+  return <Dashboard key={session.me.userName} me={session.me} session={session} />;
+}
+
+function Dashboard({ me, session }: { me: Me; session: Session }) {
+  const allowed = useMemo(() => VIEWS.filter((v) => canSee(me.roles, v.id)).map((v) => v.id), [me.roles]);
   const { status, data, error, warning, refresh, clearWarning } = useOverview();
-  const { view, go } = useView();
-  // Se vuelve a pedir con cada cambio del overview y, por su cuenta, cada 15 s (ver useStatus).
-  const { status: systemStatus, error: statusError, refresh: refreshStatus } = useStatus(data);
+  const { view, go } = useView(allowed);
+  const technical = allowed.includes("tecnico");
+  const traceable = allowed.includes("trazabilidad");
+  // Se vuelve a pedir con cada cambio del overview y, por su cuenta, cada 15 s (ver useStatus). Solo quien ve Técnico.
+  const { status: systemStatus, error: statusError, refresh: refreshStatus } = useStatus(data, technical);
+  const canReview = me.roles.some((r) => r === "Operador" || r === "Supervisor");
   const [traceRequest, setTraceRequest] = useState<TraceRequest | null>(null);
 
   const openTrace = useCallback(
@@ -50,9 +79,10 @@ export default function App() {
           </h1>
           <span className={`pill conn-${status}`}>Tiempo real: {status}</span>
           {data && data.inboxPending > 0 && <span className="pill warn">{data.inboxPending} eventos en cola</span>}
+          <UserMenu session={session} />
         </div>
         <nav className="tabs" aria-label="Vistas">
-          {VIEWS.map((v) => (
+          {VIEWS.filter((v) => allowed.includes(v.id)).map((v) => (
             <a key={v.id} href={`#/${v.id}`} aria-current={view === v.id ? "page" : undefined}>
               {v.label}
               {badge[v.id] && <span className={`badge ${badge[v.id]!.cls}`}>{badge[v.id]!.text}</span>}
@@ -77,23 +107,43 @@ export default function App() {
 
         {/* Las vistas se quedan montadas: al cambiar de pestaña no se pierde una búsqueda ni lo escrito en el simulador. */}
         <div className="view" hidden={view !== "operacion"}>
-          {data ? <Operation data={data} refresh={refresh} openTrace={openTrace} /> : !error && <p className="hint">Cargando…</p>}
+          {data ? (
+            <Operation data={data} refresh={refresh} openTrace={traceable ? openTrace : undefined} canReview={canReview} />
+          ) : (
+            !error && <p className="hint">Cargando…</p>
+          )}
         </div>
-        <div className="view" hidden={view !== "trazabilidad"}>
-          <Trace request={traceRequest} />
-        </div>
-        <div className="view" hidden={view !== "tecnico"}>
-          <Technical
-            data={data}
-            active={view === "tecnico"}
-            status={systemStatus}
-            statusError={statusError}
-            refreshStatus={refreshStatus}
-          />
-        </div>
-        <div className="view" hidden={view !== "simulador"}>
-          <Simulator onDone={() => void refresh()} />
-        </div>
+        {traceable && (
+          <div className="view" hidden={view !== "trazabilidad"}>
+            <Trace request={traceRequest} />
+          </div>
+        )}
+        {technical && (
+          <div className="view" hidden={view !== "tecnico"}>
+            <Technical
+              data={data}
+              active={view === "tecnico"}
+              status={systemStatus}
+              statusError={statusError}
+              refreshStatus={refreshStatus}
+            />
+          </div>
+        )}
+        {allowed.includes("simulador") && (
+          <div className="view" hidden={view !== "simulador"}>
+            <Simulator onDone={() => void refresh()} />
+          </div>
+        )}
+        {allowed.includes("usuarios") && (
+          <div className="view" hidden={view !== "usuarios"}>
+            <Users me={me.userName} />
+          </div>
+        )}
+        {allowed.includes("bitacora") && (
+          <div className="view" hidden={view !== "bitacora"}>
+            <AuditLog active={view === "bitacora"} />
+          </div>
+        )}
       </main>
     </>
   );

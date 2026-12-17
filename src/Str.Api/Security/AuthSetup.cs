@@ -53,6 +53,7 @@ public static class AuthSetup
         services.AddStrIdentity();
         services.AddLoginLimit();
         var requireHttps = config.GetValue(RequireHttpsKey, true);
+        services.AddSingleton(new SessionLimits(SessionRules.IdleFrom(config)));
         services
             .AddAuthentication(IdentityConstants.ApplicationScheme)
             .AddCookie(IdentityConstants.ApplicationScheme, o =>
@@ -99,7 +100,8 @@ public static class AuthSetup
         }
         var background = context.HttpContext.Request.Headers[SessionRules.BackgroundHeader] == "1";
         var device = identity.HasClaim(c => c.Type == DeviceClaims.DeviceId);
-        var decision = SessionRules.Evaluate(issued, last, now, background, device);
+        var idle = context.HttpContext.RequestServices.GetService<SessionLimits>()?.PersonIdle;
+        var decision = SessionRules.Evaluate(issued, last, now, background, device, idle);
         if (decision == SessionDecision.Expire)
         {
             await RejectAsync(context);
@@ -190,6 +192,9 @@ public static class AuthSetup
         });
     }
 }
+
+/// <summary>La inactividad de una persona que aplica esta corrida (SessionRules.IdleFrom).</summary>
+public sealed record SessionLimits(TimeSpan PersonIdle);
 
 /// <summary>Las claims de una sesión de dispositivo (estación de línea o pantalla fija). Se usan desde la fase 3.</summary>
 public static class DeviceClaims
