@@ -28,6 +28,8 @@ public static class Endpoints
         MapOperator(app);
         MapPlcStations(app).RequireAuthorization(Policies.Technical);
         MapQueries(app);
+        UserAdminEndpoints.Map(app);
+        AuditEndpoints.Map(app);
         if (app.Environment.IsDevelopment()) MapSimulation(app);
         // Sin sesión no hay tiempo real: los avisos dicen qué bins y lotes cambian.
         app.MapHub<MonitorHub>("/hubs/monitor").RequireAuthorization(Policies.ViewOperation);

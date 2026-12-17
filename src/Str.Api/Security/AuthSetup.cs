@@ -99,18 +99,55 @@ public static class AuthSetup
         }
         var background = context.HttpContext.Request.Headers[SessionRules.BackgroundHeader] == "1";
         var device = identity.HasClaim(c => c.Type == DeviceClaims.DeviceId);
-        switch (SessionRules.Evaluate(issued, last, now, background, device))
+        var decision = SessionRules.Evaluate(issued, last, now, background, device);
+        if (decision == SessionDecision.Expire)
         {
-            case SessionDecision.Expire:
+            await RejectAsync(context);
+            return;
+        }
+
+        // La cookie no basta: el usuario pudo desactivarse o cambiar de roles desde que inició sesión. Una consulta por
+        // request, por llave primaria, en una red local con pocos usuarios.
+        var changed = false;
+        if (identity.FindFirst(ClaimTypes.NameIdentifier)?.Value is { } userId)
+        {
+            var services = context.HttpContext.RequestServices;
+            var users = services.GetRequiredService<UserManager<StrUser>>();
+            var user = await users.FindByIdAsync(userId);
+            if (user is null || !user.IsActive)
+            {
                 await RejectAsync(context);
-                break;
-            case SessionDecision.Touch:
-                identity.RemoveClaim(identity.FindFirst(SessionRules.LastActivityClaim));
-                identity.AddClaim(new Claim(SessionRules.LastActivityClaim,
-                    now.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)));
-                context.ReplacePrincipal(principal);
-                context.ShouldRenew = true;
-                break;
+                return;
+            }
+            var stampType = services.GetRequiredService<Microsoft.Extensions.Options.IOptions<IdentityOptions>>()
+                .Value.ClaimsIdentity.SecurityStampClaimType;
+            if (identity.FindFirst(stampType)?.Value != user.SecurityStamp)
+            {
+                // Roles nuevos o contraseña restablecida: se rehace la identidad con los datos de hoy y se conservan los
+                // tiempos de la sesión, que no vuelven a empezar.
+                var fresh = await services.GetRequiredService<SignInManager<StrUser>>().CreateUserPrincipalAsync(user);
+                var freshIdentity = (ClaimsIdentity)fresh.Identity!;
+                freshIdentity.AddClaims(identity.Claims
+                    .Where(c => c.Type is SessionRules.IssuedClaim or SessionRules.LastActivityClaim or DeviceClaims.DeviceId)
+                    .Select(c => new Claim(c.Type, c.Value)));
+                if (user.MustChangePassword) freshIdentity.AddClaim(new Claim(AuthEndpoints.MustChangeClaim, "1"));
+                principal = fresh;
+                identity = freshIdentity;
+                changed = true;
+            }
+        }
+
+        if (decision == SessionDecision.Touch)
+        {
+            identity.RemoveClaim(identity.FindFirst(SessionRules.LastActivityClaim));
+            identity.AddClaim(new Claim(SessionRules.LastActivityClaim,
+                now.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)));
+            changed = true;
+        }
+        if (changed)
+        {
+            context.ReplacePrincipal(principal);
+            context.ShouldRenew = true;
         }
     }
 
