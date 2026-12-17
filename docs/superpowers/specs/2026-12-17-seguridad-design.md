@@ -108,7 +108,8 @@ El administrador no libera bins por su rol: si también supervisa, se le asignan
 ### Sesiones
 
 - Cookie `HttpOnly`, `Secure`, `SameSite=Strict`, con prefijo `__Host-`. Mismo origen, sin CORS.
-- Personas: se cierra tras 30 minutos sin uso y a las 12 horas como máximo.
+- Personas: se cierra tras 30 minutos sin uso y a las 12 horas como máximo. Solo cuenta como uso lo que hace la
+  persona: los refrescos automáticos y SignalR no renuevan el plazo (decisión de Claude: si no, nunca se cerraría).
 - Estación de línea: sesión de dispositivo larga (30 días, se renueva con el uso), revocable por el administrador.
 - Las peticiones que cambian algo llevan protección contra CSRF además de `SameSite`.
 - SignalR usa la misma cookie: sin sesión no se conecta.
@@ -121,25 +122,37 @@ El administrador no libera bins por su rol: si también supervisa, se le asignan
 - La estación solo ve Operación. Al tocar Liberar o Rechazar, el operador elige su nombre en una lista de botones grandes
   y escribe su PIN en un teclado numérico grande. La lista es la de operadores y supervisores activos.
 - PIN de 6 dígitos, guardado con hash como una contraseña. Lo pone el administrador y el usuario lo cambia en su perfil.
-- 5 PIN fallidos seguidos bloquean el PIN de ese usuario 15 minutos. Además, la estación se pausa 5 minutos si suma 10
-  PIN fallidos en 10 minutos, para que no se pueda probar PIN contra todos.
+- 5 PIN fallidos seguidos bloquean el PIN de ese usuario 15 minutos. El bloqueo es por usuario, nunca de la estación:
+  los errores de otros no pueden dejar al supervisor sin liberar, y un bin en revisión detiene la línea. Si una estación
+  suma 10 PIN fallidos en 10 minutos, la vista Técnico lo marca en rojo y queda en la bitácora, pero la estación sigue
+  funcionando (decisión de Claude). Con 6 dígitos y 5 intentos cada 15 minutos por usuario, probar PIN no es práctico.
 - El PIN solo sirve desde una estación registrada; desde una PC el operador usa su contraseña.
 
 ### Equipos: PLC y Sizer
 
-- El administrador crea una **clave por equipo**: una por estación del PLC y una para el Sizer. Se muestra una sola vez,
-  se guarda con hash y se puede revocar.
-- **PLC:** manda la clave en un header en cada request. La clave está ligada a su estación: si el `station` del request
+- **PLC:** el administrador crea una clave por estación del PLC. Se muestra una sola vez, se guarda con hash y se puede
+  revocar. El PLC la manda en un header en cada request. La clave está ligada a su estación: si el `station` del request
   no es el de la clave, se rechaza. Hay que confirmar con el mecatrónico que el PLC puede mandar un header (pregunta
   nueva para la lista M).
-- **Sizer:** su callback no puede mandar headers, así que la clave va en la ruta del callback que STR registra al
-  suscribirse. Los logs de STR la enmascaran.
+- **Sizer:** su callback no puede mandar headers, así que la clave va en la ruta del callback. STR necesita la URL
+  completa en cada `Subscribe` y `UnSubscribe`, así que la clave del Sizer **no** va en la pantalla de claves ni se
+  guarda con hash: vive dentro de `Sizer__CallbackUrl`, en `/etc/str/str.env`, como la contraseña de la base. STR la
+  compara en tiempo constante y los logs, el diagnóstico y la vista Técnico la enmascaran. Para cambiarla se edita
+  `str.env` y se reinicia STR: al apagar da de baja la URL vieja y al arrancar suscribe la nueva, solo si
+  `Sizer:SubscribeOnStartup` está encendida; si está apagada, STR no llama al Sizer y la suscripción la hace quien la
+  hace hoy (decisión de Claude: no agrega llamadas al Sizer ni llaves que respaldar).
 - Un request sin clave o con clave equivocada se rechaza con `401` y se registra como los rechazos de hoy, visible en la
-  vista Técnico.
+  vista Técnico. STR no guarda el cuerpo de esos requests para meterlos después: sería una entrada que se salta la clave.
+- **El PLC ante un `401`:** el contrato v1 agrega el `401` y propone que el PLC lo trate como el `503`: guardar en su
+  CSV y reenviar cuando se corrija la clave, porque el problema es la credencial y no el contenido. Hay que confirmarlo
+  con el mecatrónico (pregunta nueva para la lista M) (decisión de Claude).
 - Las claves se exigen desde el principio. Un interruptor de configuración permite aceptar sin clave durante la puesta en
   marcha; mientras esté encendido, la vista Técnico pone al PLC o al Sizer en rojo.
-- Durante el desarrollo, el simulador del dashboard tiene que seguir funcionando sin debilitar producción (cómo, lo
-  decide el constructor; el simulador solo existe en `Development`).
+- **El simulador (pendiente de decidir con el usuario).** La vista «Simulador de la línea» está en todas las
+  compilaciones y se dejó en planta a propósito durante la puesta en marcha (`docs/despliegue.md`, sección 7); solo
+  `/api/sim/pack-complete` es exclusivo de `Development`. Es además la única forma de registrar lotes desde el dashboard.
+  Sus pasos de PLC van del navegador a `/integrations/*`, que con este diseño pasa al puerto de integraciones, cerrado por
+  IP y con clave.
 
 ### Puertos y HTTPS
 
