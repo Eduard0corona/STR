@@ -1,6 +1,6 @@
 # Diseño: seguridad, autenticación y autorización (versión local)
 
-Fecha: 17 de diciembre de 2026. Estado: borrador para aprobar.
+Fecha: 17 de diciembre de 2026. Estado: aprobado por el usuario el 17 de diciembre de 2026.
 
 ## Por qué
 
