@@ -7,9 +7,10 @@
 # Uso, con PowerShell 7, desde la carpeta del repositorio, con STR y PostgreSQL (docker compose) arrancados:
 #   ./docs/pruebas/volumen/medir-volumen.ps1
 #   ./docs/pruebas/volumen/medir-volumen.ps1 -ConRespaldo     # mide también cuánto tarda y pesa un pg_dump
-#   ./docs/pruebas/volumen/medir-volumen.ps1 -StrUsuario soporte
+#   ./docs/pruebas/volumen/medir-volumen.ps1 -StrUsuario soporte -Str https://<ip-de-STR>
 #       con una versión de STR que pide sesión: entra con ese usuario (Soporte o Admin) antes de medir y pregunta la
-#       contraseña sin mostrarla. -Usuario sigue siendo el rol de PostgreSQL.
+#       contraseña sin mostrarla. -Usuario sigue siendo el rol de PostgreSQL. Con HTTPS configurado, el dashboard ya no
+#       responde por el 5080 (redirige a HTTPS): usa la dirección HTTPS, con la autoridad de la planta instalada.
 # Deja todo en volumen-AAAAMMDD-HHMM.txt, en la carpeta donde lo corras.
 param(
     [string]$Str = "http://localhost:5080",

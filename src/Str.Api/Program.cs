@@ -100,6 +100,7 @@ await using (var scope = app.Services.CreateAsyncScope())
 }
 
 SecurityHeaders.Use(app);
+HttpsForPeople.Use(app);
 DashboardFiles.Use(app);
 app.UseStrAuth();
 AuthEndpoints.Map(app);

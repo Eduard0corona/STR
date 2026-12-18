@@ -160,7 +160,9 @@ trae `deploy/str.env.example`. Un cambio en una línea que ya existe no llega as
   nadie entra al dashboard hasta que haya un administrador: créalo en seguida con
   `sudo /opt/str/deploy/admin.sh crear <usuario> "<Nombre>"` y da de alta a los demás desde la vista Usuarios. El PLC
   y el Sizer siguen igual. `update.sh` comprueba con `/health/ready`, porque `/api` ya pide sesión.
-  `docs/pruebas/volumen/medir-volumen.ps1` necesita entonces `-StrUsuario` (Soporte o Admin).
+  Por el 5080 ya solo responden `/integrations/*` y `/health`: el dashboard abierto por HTTP va a HTTPS antes de
+  pedir la contraseña. `docs/pruebas/volumen/medir-volumen.ps1` necesita entonces `-StrUsuario` (Soporte o Admin) y
+  `-Str https://<ip-del-servidor>`.
 - **Desde HTTPS con autoridad propia (ADR 0021, diciembre de 2026):** en este orden.
   1. Antes de actualizar, crea la autoridad y el certificado (sección 2, «Certificado HTTPS») y abre el 443 en el
      firewall. No toques todavía `str.env`.

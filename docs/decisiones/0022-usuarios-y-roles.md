@@ -44,6 +44,9 @@ hizo qué. La planta no tiene dominio de Windows. Esta es su fase 2; necesita la
 - **El primer administrador se crea en el servidor**, con `deploy/admin.sh crear`, que corre la API en modo comando
   con la configuración de `/etc/str/str.env`. `admin.sh restablecer` recupera a un administrador que olvidó su
   contraseña. Los demás usuarios se crean en el dashboard con una contraseña temporal que hay que cambiar al entrar.
+- **Las personas, por HTTPS.** Con `Auth:RequireHttps` (por omisión) y HTTPS configurado, lo que llega por HTTP y no es
+  `/integrations/*` ni `/health` va a HTTPS (`307`); un `POST` se rechaza (`400`) en vez de redirigirse, para no
+  reenviar una contraseña que ya viajó en claro. Sin HTTPS configurado no hay a dónde mandar, y nadie puede entrar.
 - **`/health/ready`**, solo desde el mismo servidor y sin sesión, dice si STR alcanza la base y qué versión corre: lo
   usa `update.sh`, porque `/api` ya pide sesión.
 

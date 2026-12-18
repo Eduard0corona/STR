@@ -216,7 +216,7 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
   cierra a los 30 min sin uso (los refrescos mandan `X-STR-Background: 1` y no cuentan) o a las 12 h, y en cada request
   se revisa que el usuario siga activo. Contraseña de 12 o más, sin las comunes; bloqueo de 5 intentos por 15 min.
   La bitácora (`audit_log`) solo admite inserciones (trigger). El primer administrador se crea con `deploy/admin.sh`;
-  `update.sh` comprueba con `/health/ready`. Las integraciones todavía no piden clave (fase 4), y el operador entra con
+  `update.sh` comprueba con `/health/ready`. Por HTTP solo quedan `/integrations/*` y `/health`; lo demás va a HTTPS. Las integraciones todavía no piden clave (fase 4), y el operador entra con
   usuario y contraseña hasta el PIN de la estación (fase 3). Registrar lotes pide Supervisor.
 - Antes de salir a producción hay que quitar el panel «Simulador de la línea». En planta lo que manda se liga con los
   packs, bins y pesos reales, así que no se usa en cuanto pase fruta. Antes de quitarlo hace falta otra forma de
