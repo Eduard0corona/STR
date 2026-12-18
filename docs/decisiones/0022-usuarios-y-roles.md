@@ -74,6 +74,7 @@ hizo qué. La planta no tiene dominio de Windows. Esta es su fase 2; necesita la
   siguiente consulta, que da 401. Se acepta: los avisos no traen trazabilidad completa y un cliente hecho a propósito
   ya tenía la sesión.
 - Desde la red, cualquiera que conozca un nombre de usuario puede bloquearlo 15 minutos con 5 intentos, por ejemplo a
-  un supervisor al empezar el turno. Riesgo abierto: se decide con el bloqueo por IP y usuario o con espera creciente
-  (pendiente con el usuario).
+  un supervisor al empezar el turno. Se acepta hasta la fase 3 (decisión del 18 de diciembre de 2026): con el PIN en
+  la estación, operadores y supervisores ya no dependen de la contraseña en la línea. Si después hace falta, las
+  opciones son bloquear por dispositivo y usuario o una espera creciente.
 - La bitácora crece sin límite. A unos cientos de filas por día, no pesa frente a los eventos del Sizer.
