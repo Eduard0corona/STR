@@ -76,6 +76,42 @@ public sealed class AuthEndpointsTests(PostgresFixture pg) : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal("Usuario o contraseña incorrectos.", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+        // Lo escrito como usuario no se guarda: a veces es la contraseña, en el campo equivocado.
+        await using var db = pg.CreateContext();
+        var entry = await db.AuditLog.SingleAsync(a => a.Action == "login-failed");
+        Assert.Null(entry.UserName);
+        Assert.Equal("usuario desconocido", entry.Detail);
+    }
+
+    [Fact]
+    public async Task Changing_the_password_ends_the_other_sessions()
+    {
+        await _host.CreateUserAsync("ana", Roles.Supervisor);
+        var stolen = _host.NewClient();
+        var own = _host.NewClient();
+        foreach (var c in new[] { stolen, own })
+            await c.PostAsJsonAsync("/auth/login", new { userName = "ana", password = DashboardEndpointsHost.Password });
+        Assert.Equal("ok", await stolen.GetStringAsync("/api/probe"));
+
+        var changed = await own.PostAsJsonAsync("/auth/password", new { current = DashboardEndpointsHost.Password, @new = "nueva-frase-de-temporada" });
+
+        Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+        Assert.Equal("ok", await own.GetStringAsync("/api/probe"));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await stolen.GetAsync("/api/probe")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_wrong_current_password_counts_toward_the_lockout()
+    {
+        var client = await _host.SignedInAs("ana", Roles.Supervisor);
+
+        for (var i = 0; i < 4; i++)
+            Assert.Equal(HttpStatusCode.BadRequest,
+                (await client.PostAsJsonAsync("/auth/password", new { current = $"adivina-{i}-xxxxxx", @new = "nueva-frase-de-temporada" })).StatusCode);
+        var fifth = await client.PostAsJsonAsync("/auth/password", new { current = "adivina-5-xxxxxx", @new = "nueva-frase-de-temporada" });
+
+        Assert.Equal(HttpStatusCode.Locked, fifth.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/probe")).StatusCode);
     }
 
     [Fact]

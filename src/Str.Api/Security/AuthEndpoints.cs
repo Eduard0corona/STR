@@ -62,7 +62,10 @@ public static class AuthEndpoints
         if (user is null || !user.IsActive || string.IsNullOrEmpty(request.Password))
         {
             // La misma respuesta para un usuario que no existe, uno desactivado o una contraseña mala: no se revela cuál.
-            await audit.RecordNowAsync(new AuditEvent(AuditActions.LoginFailed, "fail", UserName: Cut(userName), Ip: Ip(http),
+            // También el mismo tiempo: sin esto, un usuario que no existe contesta antes, porque no se calcula el hash.
+            users.PasswordHasher.VerifyHashedPassword(user ?? new StrUser(), DummyHash.Value, request.Password ?? "");
+            // De un usuario desconocido no se guarda lo escrito: a veces es la contraseña, tecleada en el campo equivocado.
+            await audit.RecordNowAsync(new AuditEvent(AuditActions.LoginFailed, "fail", UserName: user?.UserName, Ip: Ip(http),
                 Detail: user is null ? "usuario desconocido" : user.IsActive ? "sin contraseña" : "usuario desactivado"), ct);
             return Results.Json(new { error = BadCredentials }, statusCode: StatusCodes.Status401Unauthorized);
         }
@@ -86,13 +89,15 @@ public static class AuthEndpoints
         return Results.Ok(await MeOf(users, user));
     }
 
-    private static string Cut(string s) => s.Length <= 100 ? s : s[..100];
+    private static readonly Lazy<string> DummyHash =
+        new(() => new PasswordHasher<StrUser>().HashPassword(new StrUser(), Guid.NewGuid().ToString()));
 
     private static async Task SignInAsync(HttpContext http, SignInManager<StrUser> signIn, StrUser user, DateTimeOffset now)
     {
         var principal = await signIn.CreateUserPrincipalAsync(user);
         var identity = (ClaimsIdentity)principal.Identity!;
         identity.AddClaims(AuthSetup.SessionClaims(now));
+        identity.AddClaim(new Claim(AuthSetup.PasswordClaim, AuthSetup.PasswordFingerprint(user.PasswordHash)));
         if (user.MustChangePassword) identity.AddClaim(new Claim(MustChangeClaim, "1"));
         // Cookie de sesión del navegador: no sobrevive a cerrarlo, y las reglas de 30 min y 12 h la cortan antes.
         await http.SignInAsync(IdentityConstants.ApplicationScheme, principal,
@@ -121,6 +126,18 @@ public static class AuthEndpoints
     {
         var user = await users.GetUserAsync(http.User);
         if (user is null) return Results.Unauthorized();
+        // La contraseña actual cuenta para el bloqueo, como al entrar: con una sesión robada no se puede adivinar sin freno.
+        var current = await signIn.CheckPasswordSignInAsync(user, request.Current ?? "", lockoutOnFailure: true);
+        if (current.IsLockedOut)
+        {
+            await audit.RecordNowAsync(new AuditEvent(AuditActions.Locked, "fail", UserName: user.UserName, Ip: Ip(http),
+                Detail: "al cambiar la contraseña"), ct);
+            await http.SignOutAsync(IdentityConstants.ApplicationScheme);
+            return Results.Json(new { error = "Demasiados intentos fallidos. Espera antes de volver a intentar." },
+                statusCode: StatusCodes.Status423Locked);
+        }
+        if (!current.Succeeded)
+            return Results.BadRequest(new { errors = new[] { "La contraseña actual no es correcta." } });
         var result = await users.ChangePasswordAsync(user, request.Current ?? "", request.New ?? "");
         if (!result.Succeeded)
             return Results.BadRequest(new { errors = result.Errors.Select(e => e.Description).ToArray() });

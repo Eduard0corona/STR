@@ -118,6 +118,29 @@ public sealed class AdminCommandTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Reset_brings_back_a_deactivated_admin_without_the_role()
+    {
+        await Run($"{Pw}\n{Pw}\n", "crear", "admin");
+        await using (var scope = _services.CreateAsyncScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<StrUser>>();
+            var user = (await users.FindByNameAsync("admin"))!;
+            await users.RemoveFromRoleAsync(user, Roles.Admin);
+            user.IsActive = false;
+            await users.UpdateAsync(user);
+        }
+
+        var (code, _) = await Run("otra-frase-larga-x\notra-frase-larga-x\n", "restablecer", "admin");
+
+        Assert.Equal(0, code);
+        await using var check = _services.CreateAsyncScope();
+        var um = check.ServiceProvider.GetRequiredService<UserManager<StrUser>>();
+        var admin = (await um.FindByNameAsync("admin"))!;
+        Assert.True(admin.IsActive);
+        Assert.True(await um.IsInRoleAsync(admin, Roles.Admin));
+    }
+
+    [Fact]
     public async Task Bad_usage_exits_with_2()
     {
         Assert.Equal(2, (await Run("", "borrar", "admin")).Code);

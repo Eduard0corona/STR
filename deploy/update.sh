@@ -136,8 +136,9 @@ comprobar() {
   else
     # Una versión de antes de los usuarios (al volver con --volver) no tiene /health/ready, y su /api no pide sesión.
     # /health no consulta la base; /api/overview sí.
+    # /health/ready solo responde a localhost: con STR_URL apuntando a otra dirección no se puede comprobar así.
     curl -fsS -o /dev/null "$url/api/overview" \
-      || falla "STR arrancó pero no alcanza la base: $url/api/overview no respondió 200."
+      || falla "STR arrancó pero no alcanza la base: $url/api/overview no respondió 200. Si STR_URL no es localhost, quítala: desde la versión con usuarios, la comprobación usa /health/ready, que solo responde en el mismo servidor."
     echo "Alcanza la base."
     estado="$(curl -fsS "$url/api/status")" || falla "STR no respondió $url/api/status."
     grep -q "$esperada" <<< "$estado" \

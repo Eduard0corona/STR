@@ -34,7 +34,7 @@ export default function App() {
 
 function Dashboard({ me, session }: { me: Me; session: Session }) {
   const allowed = useMemo(() => VIEWS.filter((v) => canSee(me.roles, v.id)).map((v) => v.id), [me.roles]);
-  const { status, data, error, warning, refresh, clearWarning } = useOverview();
+  const { status, data, error, warning, refresh, refreshBackground, clearWarning } = useOverview();
   const { view, go } = useView(allowed);
   const technical = allowed.includes("tecnico");
   const traceable = allowed.includes("trazabilidad");
@@ -60,8 +60,9 @@ function Dashboard({ me, session }: { me: Me; session: Session }) {
   // El overview solo se vuelve a pedir con un aviso de SignalR, y si la base cayó y volvió con la línea parada no llega
   // ninguno. Cuando el estado dice que la base responde y el overview sigue con error, se pide otra vez.
   useEffect(() => {
-    if (error && systemStatus && !databaseDown) void refresh();
-  }, [systemStatus, error, databaseDown, refresh]);
+    // Lo pide el sondeo de 15 s, no la persona: no cuenta como uso de la sesión.
+    if (error && systemStatus && !databaseDown) refreshBackground();
+  }, [systemStatus, error, databaseDown, refreshBackground]);
   const bad = systemStatus?.components.filter((c) => c.state === "Bad").length ?? 0;
   const warn = systemStatus?.components.filter((c) => c.state === "Warn").length ?? 0;
   if (statusError) badge.tecnico = { text: "!", cls: "bad" };

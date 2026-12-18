@@ -128,7 +128,8 @@ de usuario. Una frase de varias palabras sirve. El administrador entra por `http
 **Usuarios** da de alta a los demás con una contraseña temporal, que cada quien cambia al entrar. Roles y qué ve cada uno: ADR 0022.
 
 Si se olvida la contraseña del único administrador, o se bloqueó tras 5 intentos fallidos (15 minutos):
-`sudo /opt/str/deploy/admin.sh restablecer <usuario>` pone una nueva y lo desbloquea. Queda en la bitácora como hecho
+`sudo /opt/str/deploy/admin.sh restablecer <usuario>` pone una nueva, lo desbloquea, lo activa y le devuelve el rol
+Admin. Queda en la bitácora como hecho
 desde el servidor.
 
 La conexión de la plantilla lleva `Maximum Pool Size=30`: déjalo. PostgreSQL le deja a un rol sin `SUPERUSER` 97 de
@@ -167,7 +168,9 @@ trae `deploy/str.env.example`. Un cambio en una línea que ya existe no llega as
   cookie de sesión solo viaja por HTTPS, y por HTTP nadie podría entrar. `str.env` no cambia. Después de actualizar,
   nadie entra al dashboard hasta que haya un administrador: créalo en seguida con
   `sudo /opt/str/deploy/admin.sh crear <usuario> "<Nombre>"` y da de alta a los demás desde la vista Usuarios. El PLC
-  y el Sizer siguen igual. `update.sh` comprueba con `/health/ready`, porque `/api` ya pide sesión.
+  y el Sizer siguen igual. `update.sh` comprueba con `/health/ready`, porque `/api` ya pide sesión. La unidad nueva
+  crea `/var/lib/str` (de `str`, 0700), donde STR guarda las llaves que cifran la cookie: así un reinicio no cierra las
+  sesiones. No entra al respaldo y no hace falta: si se pierde, solo hay que volver a entrar.
   Por el 5080 ya solo responden `/integrations/*` y `/health`: el dashboard abierto por HTTP va a HTTPS antes de
   pedir la contraseña. `docs/pruebas/volumen/medir-volumen.ps1` necesita entonces `-StrUsuario` (Soporte o Admin) y
   `-Str https://<ip-del-servidor>`.

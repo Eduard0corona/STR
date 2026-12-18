@@ -1,7 +1,10 @@
 using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Str.Infrastructure.Identity;
 using Str.Infrastructure.Persistence;
@@ -52,6 +55,11 @@ public static class AuthSetup
     {
         services.AddStrIdentity();
         services.AddLoginLimit();
+        // Las llaves que cifran la cookie. En memoria, cada reinicio de STR (actualizar, renovar el certificado, un
+        // Restart=on-failure) dejaría a todos fuera. systemd da /var/lib/str con StateDirectory= y lo dice en
+        // STATE_DIRECTORY; DataProtection:KeysDirectory lo cambia.
+        var dataProtection = services.AddDataProtection().SetApplicationName("STR");
+        if (KeysDirectory(config) is { } keys) dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keys));
         var requireHttps = config.GetValue(RequireHttpsKey, true);
         services.AddSingleton(new SessionLimits(SessionRules.IdleFrom(config)));
         services
@@ -79,6 +87,22 @@ public static class AuthSetup
         });
         return services;
     }
+
+    public const string KeysDirectoryKey = "DataProtection:KeysDirectory";
+    public const string PasswordClaim = "str:pw";
+
+    public static string? KeysDirectory(IConfiguration config) =>
+        config[KeysDirectoryKey] is { Length: > 0 } configured ? configured
+        : Environment.GetEnvironmentVariable("STATE_DIRECTORY") is { Length: > 0 } state ? Path.Combine(state.Split(':')[0], "keys")
+        : null;
+
+    /// <summary>
+    /// Una huella de la contraseña vigente, que va en la cookie. Si la contraseña cambia (la cambió su dueño o un
+    /// administrador le dio una temporal), las sesiones abiertas con la anterior dejan de servir: una cookie robada no
+    /// sobrevive al cambio. No revela nada del hash: son 16 caracteres de un SHA-256 del hash.
+    /// </summary>
+    public static string PasswordFingerprint(string? passwordHash) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(passwordHash ?? "")))[..16];
 
     /// <summary>Los tiempos de la sesión, guardados en la cookie como segundos Unix.</summary>
     public static IEnumerable<Claim> SessionClaims(DateTimeOffset now) =>
@@ -116,7 +140,8 @@ public static class AuthSetup
             var services = context.HttpContext.RequestServices;
             var users = services.GetRequiredService<UserManager<StrUser>>();
             var user = await users.FindByIdAsync(userId);
-            if (user is null || !user.IsActive)
+            if (user is null || !user.IsActive
+                || (!device && identity.FindFirst(PasswordClaim)?.Value != PasswordFingerprint(user.PasswordHash)))
             {
                 await RejectAsync(context);
                 return;
@@ -130,7 +155,8 @@ public static class AuthSetup
                 var fresh = await services.GetRequiredService<SignInManager<StrUser>>().CreateUserPrincipalAsync(user);
                 var freshIdentity = (ClaimsIdentity)fresh.Identity!;
                 freshIdentity.AddClaims(identity.Claims
-                    .Where(c => c.Type is SessionRules.IssuedClaim or SessionRules.LastActivityClaim or DeviceClaims.DeviceId)
+                    .Where(c => c.Type is SessionRules.IssuedClaim or SessionRules.LastActivityClaim or DeviceClaims.DeviceId
+                        or PasswordClaim)
                     .Select(c => new Claim(c.Type, c.Value)));
                 if (user.MustChangePassword) freshIdentity.AddClaim(new Claim(AuthEndpoints.MustChangeClaim, "1"));
                 principal = fresh;
@@ -215,7 +241,7 @@ public sealed class SpanishIdentityErrors : IdentityErrorDescriber
         new() { Code = nameof(DuplicateUserName), Description = $"Ya existe el usuario «{userName}»." };
 
     public override IdentityError InvalidUserName(string? userName) =>
-        new() { Code = nameof(InvalidUserName), Description = $"«{userName}» no es un nombre de usuario válido: usa letras, números, punto, guion o guion bajo." };
+        new() { Code = nameof(InvalidUserName), Description = $"«{userName}» no es un nombre de usuario válido: usa letras, números, punto, guion, guion bajo, arroba o «+»." };
 
     public override IdentityError DefaultError() =>
         new() { Code = nameof(DefaultError), Description = "No se pudo completar la operación." };

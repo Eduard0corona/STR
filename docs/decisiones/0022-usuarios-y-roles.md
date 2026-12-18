@@ -20,11 +20,17 @@ hizo qué. La planta no tiene dominio de Windows. Esta es su fase 2; necesita la
   `X-STR-Background: 1` y no cuentan como uso; si contaran, una pestaña abierta en Técnico no cerraría nunca.
   `Auth:PersonIdleMinutes` acorta la inactividad para probarla; un valor mayor que 30 se ignora.
 - **En cada request se revisa al usuario en la base**: si está desactivado, la sesión se cierra; si cambió su sello de
-  seguridad (roles nuevos, contraseña restablecida), la sesión toma los datos nuevos sin volver a entrar. Es una
-  consulta por llave primaria, en una red local con pocos usuarios.
+  seguridad (roles nuevos), la sesión toma los datos nuevos sin volver a entrar. La cookie lleva además una huella de
+  la contraseña (16 caracteres de un SHA-256 del hash): si la contraseña cambió, la sesión se cierra, salvo la que hizo
+  el cambio, que se emite de nuevo. Así una cookie robada no sobrevive a un cambio de contraseña. Es una consulta por
+  llave primaria, en una red local con pocos usuarios.
+- **Las llaves que cifran la cookie** van a `/var/lib/str/keys` (`StateDirectory=str` en la unidad, 0700;
+  `DataProtection:KeysDirectory` lo cambia). En memoria, cada reinicio cerraría todas las sesiones.
 - **Contraseña:** 12 caracteres o más, sin reglas de composición, rechazando las 10 000 más comunes, las que llevan el
-  nombre de usuario y las de un solo carácter repetido. **Bloqueo:** 5 intentos fallidos, 15 minutos. Además, 10
-  intentos de inicio de sesión por minuto por IP. El mensaje de error es el mismo para usuario y contraseña.
+  nombre de usuario y las de un solo carácter repetido. **Bloqueo:** 5 intentos fallidos, 15 minutos, también al
+  cambiar la contraseña con la actual equivocada. Además, 10 intentos de inicio de sesión por minuto por IP. El mensaje
+  y el tiempo de respuesta son los mismos para usuario y contraseña. De un usuario desconocido, la bitácora no guarda
+  lo escrito: a veces es la contraseña en el campo equivocado.
 - **Roles y qué ve cada uno** (`Str.Api.Security.Policies`; el dashboard oculta lo demás, pero quien decide es la API):
 
   | Rol | Ve | Puede |
@@ -37,10 +43,15 @@ hizo qué. La planta no tiene dominio de Windows. Esta es su fase 2; necesita la
   | Admin | Todo, más Usuarios | Administrar usuarios |
 
   Un usuario puede tener varios roles. Siempre queda al menos un administrador activo: quitarle el rol o desactivar al
-  último responde `409`.
+  último responde `409`. La revisión va dentro de la transacción, con un bloqueo de PostgreSQL, para que dos
+  administradores que se quitan el rol a la vez no dejen cero.
+  El diseño da al Supervisor la salud de las conexiones; hoy solo la ve la vista Técnico (Soporte y Admin). La
+  política `Health` queda definida para cuando la salud tenga su propia vista.
 - **Bitácora** (`audit_log`): inicio y cierre de sesión, intentos fallidos, bloqueos, cambios de contraseña,
   liberaciones, rechazos, lotes registrados y todo cambio de usuarios. Un trigger de PostgreSQL rechaza `UPDATE` y
-  `DELETE`. La entrada de una liberación va en la misma transacción que la liberación.
+  `DELETE`; no detiene `TRUNCATE` ni a quien sea dueño de la tabla, que puede quitar el trigger. Protege de errores y
+  de la aplicación, no del administrador de la base. La entrada de una liberación va en la misma transacción que la
+  liberación.
 - **El primer administrador se crea en el servidor**, con `deploy/admin.sh crear`, que corre la API en modo comando
   con la configuración de `/etc/str/str.env`. `admin.sh restablecer` recupera a un administrador que olvidó su
   contraseña. Los demás usuarios se crean en el dashboard con una contraseña temporal que hay que cambiar al entrar.
@@ -58,4 +69,11 @@ hizo qué. La planta no tiene dominio de Windows. Esta es su fase 2; necesita la
 - El operador en la línea todavía entra con usuario y contraseña; el PIN en la estación es la fase 3.
 - Registrar lotes pide el rol Supervisor. Hoy solo se registran desde el Simulador, que ven Soporte y Admin: para usarlo
   hace falta además el rol Supervisor, hasta que la fase 3 lleve el registro de lotes a Operación.
+- SignalR revisa la sesión al conectar. Una conexión abierta sigue recibiendo avisos (qué cambió, y en un aviso de
+  peso, la estación y el peso) después de desactivar al usuario, hasta que se cierra; el dashboard la cierra con la
+  siguiente consulta, que da 401. Se acepta: los avisos no traen trazabilidad completa y un cliente hecho a propósito
+  ya tenía la sesión.
+- Desde la red, cualquiera que conozca un nombre de usuario puede bloquearlo 15 minutos con 5 intentos, por ejemplo a
+  un supervisor al empezar el turno. Riesgo abierto: se decide con el bloqueo por IP y usuario o con espera creciente
+  (pendiente con el usuario).
 - La bitácora crece sin límite. A unos cientos de filas por día, no pesa frente a los eventos del Sizer.

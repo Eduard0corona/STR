@@ -16,7 +16,11 @@ api="${STR_API:-/opt/str/api/Str.Api}"
 
 # str.env no es un script: la cadena de conexión lleva «;» y un «source» la partiría. Se exporta línea por línea.
 while IFS= read -r linea || [ -n "$linea" ]; do
-  [[ "$linea" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && export "${linea?}"
+  [[ "$linea" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || continue
+  nombre="${BASH_REMATCH[1]}" valor="${BASH_REMATCH[2]}"
+  # systemd acepta el valor entre comillas y se las quita; aquí también.
+  if [[ "$valor" =~ ^\"(.*)\"$ || "$valor" =~ ^\'(.*)\'$ ]]; then valor="${BASH_REMATCH[1]}"; fi
+  export "$nombre=$valor"
 done < "$etc/str.env"
 
 exec "$api" admin "$@"

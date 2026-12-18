@@ -135,16 +135,24 @@ STR pide cambiarla. Si el que la olvidó es el único administrador, en el servi
 `sudo /opt/str/deploy/admin.sh restablecer <usuario>`.
 
 **«Tu sesión se cerró. Vuelve a entrar.»** Pasaron 30 minutos sin que la persona usara el dashboard (los refrescos
-automáticos no cuentan), 12 horas desde que entró, o un administrador la desactivó. Es lo esperado: vuelve a entrar.
+automáticos no cuentan), 12 horas desde que entró, cambió su contraseña en otro lado, o un administrador la desactivó o
+le dio una temporal. Es lo esperado: vuelve a entrar. Reiniciar o actualizar STR no cierra las sesiones.
 
 **No veo una pestaña.** Cada rol ve lo suyo (ADR 0022): por ejemplo, Técnico solo Soporte y Admin. Un administrador
-cambia los roles en la vista Usuarios; aplica en la siguiente acción, sin volver a entrar.
+cambia los roles en la vista Usuarios; aplica en la siguiente acción, sin volver a entrar. Una pestaña nueva aparece
+al recargar la página.
 
-**Alguien dejó la planta.** Desactívalo en la vista Usuarios: su sesión se cierra en ese momento y ya no puede entrar.
+**Alguien dejó la planta.** Desactívalo en la vista Usuarios: su sesión se cierra en su siguiente consulta y ya no
+puede entrar. Un aviso en tiempo real que ya estaba conectado puede seguir llegándole a esa pestaña hasta que la cierre;
+el dashboard lo saca al inicio de sesión con la siguiente consulta.
 No se borra: la bitácora conserva lo que hizo. No se puede desactivar al último administrador activo.
 
 **¿Quién liberó este bin?** La vista Bitácora, para Calidad, Dueños y Admin: quién hizo qué y cuándo, con filtros por
-usuario, acción y fechas. La bitácora no se puede cambiar ni borrar, ni desde la base.
+usuario, acción y fechas. STR no tiene forma de cambiar ni borrar una entrada, y la base rechaza `UPDATE` y `DELETE`
+sobre la tabla. Quien tenga acceso de administrador a PostgreSQL sí podría vaciarla: protege esa contraseña.
+
+**Sospecho que alguien usa mi sesión.** Cambia tu contraseña (menú con tu nombre): las demás sesiones con la contraseña
+anterior se cierran. Un administrador logra lo mismo dándote una contraseña temporal.
 
 ## STR
 

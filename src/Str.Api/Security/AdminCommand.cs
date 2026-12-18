@@ -17,7 +17,7 @@ public static class AdminCommand
     private const string Usage = """
         Uso, como root en el servidor:
           sudo /opt/str/deploy/admin.sh crear <usuario> [nombre visible]   crea un administrador
-          sudo /opt/str/deploy/admin.sh restablecer <usuario>              contraseña nueva y desbloqueo
+          sudo /opt/str/deploy/admin.sh restablecer <usuario>              contraseña nueva, desbloqueo, activo y Admin
         """;
 
     /// <summary>Desde Program.cs: solo la base y los usuarios, sin levantar el servidor.</summary>
@@ -62,6 +62,10 @@ public static class AdminCommand
             return 1;
         }
 
+        // Todo o nada: un usuario creado sin su rol, o una contraseña cambiada sin desbloqueo, dejaría a medias la única
+        // forma de entrar.
+        var db = scope.ServiceProvider.GetRequiredService<StrDbContext>();
+        await using var tx = await db.Database.BeginTransactionAsync();
         IdentityResult result;
         if (existing is null)
         {
@@ -73,8 +77,8 @@ public static class AdminCommand
                 result = await users.AddToRoleAsync(user, Roles.Admin);
             }
             if (result.Succeeded)
-                await audit.RecordNowAsync(new AuditEvent(AuditActions.UserCreated, "ok", UserName: "(servidor)",
-                    Target: userName, Detail: "administrador creado desde el servidor"), default);
+                audit.Add(new AuditEvent(AuditActions.UserCreated, "ok", UserName: "(servidor)",
+                    Target: userName, Detail: "administrador creado desde el servidor"));
         }
         else
         {
@@ -87,13 +91,22 @@ public static class AdminCommand
             }
             if (result.Succeeded)
             {
+                // Es la forma de recuperar la administración: el usuario queda activo y con el rol Admin, aunque alguien
+                // lo hubiera desactivado o se lo hubiera quitado.
                 await users.SetLockoutEndDateAsync(existing, null);
                 await users.ResetAccessFailedCountAsync(existing);
                 existing.MustChangePassword = false;
-                await users.UpdateAsync(existing);
-                await audit.RecordNowAsync(new AuditEvent(AuditActions.UserPasswordReset, "ok", UserName: "(servidor)",
-                    Target: userName, Detail: "contraseña restablecida desde el servidor"), default);
+                existing.IsActive = true;
+                result = await users.UpdateAsync(existing);
             }
+            if (result.Succeeded && !await users.IsInRoleAsync(existing, Roles.Admin))
+            {
+                await EnsureRoleAsync(scope.ServiceProvider, Roles.Admin);
+                result = await users.AddToRoleAsync(existing, Roles.Admin);
+            }
+            if (result.Succeeded)
+                audit.Add(new AuditEvent(AuditActions.UserPasswordReset, "ok", UserName: "(servidor)",
+                    Target: userName, Detail: "contraseña restablecida desde el servidor; activo y con rol Admin"));
         }
 
         if (!result.Succeeded)
@@ -102,6 +115,8 @@ public static class AdminCommand
             await output.WriteLineAsync("No se cambió nada.");
             return 1;
         }
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
         await output.WriteLineAsync($"Listo: «{userName}» puede iniciar sesión en el dashboard.");
         return 0;
     }

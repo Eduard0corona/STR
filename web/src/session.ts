@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, getMe, login as apiLogin, logout as apiLogout, setUnauthorizedHandler, type Me } from "./api";
+import {
+  ApiError,
+  getMe,
+  login as apiLogin,
+  logout as apiLogout,
+  setForbiddenHandler,
+  setUnauthorizedHandler,
+  type Me,
+} from "./api";
 
 /**
  * Quién usa el dashboard. Sin sesión, `me` es null y App muestra el inicio de sesión. Cualquier 401 de STR (sesión
@@ -29,8 +37,26 @@ export function useSession() {
         return null;
       });
     });
+    // Varias consultas pueden dar 403 a la vez: se pregunta una sola vez cada pocos segundos.
+    let last = 0;
+    setForbiddenHandler(() => {
+      if (Date.now() - last < 5000) return;
+      last = Date.now();
+      void getMe()
+        .then((fresh) =>
+          setMe((current) =>
+            current && JSON.stringify(current) === JSON.stringify(fresh) ? current : fresh,
+          ),
+        )
+        .catch(() => {
+          /* un 401 ya lo atiende su manejador */
+        });
+    });
     void refresh();
-    return () => setUnauthorizedHandler(() => {});
+    return () => {
+      setUnauthorizedHandler(() => {});
+      setForbiddenHandler(() => {});
+    };
   }, [refresh]);
 
   const login = useCallback(async (userName: string, password: string) => {

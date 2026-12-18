@@ -91,6 +91,13 @@ public static class UserAdminEndpoints
     private static async Task<bool> AnotherActiveAdminAsync(UserManager<StrUser> users, StrUser user) =>
         (await users.GetUsersInRoleAsync(Roles.Admin)).Any(u => u.IsActive && u.Id != user.Id);
 
+    /// <summary>
+    /// Dentro de la transacción, antes de revisar si queda otro administrador: sin esto, dos administradores que se
+    /// quitan el rol al mismo tiempo ven cada uno al otro y quedan cero. Se libera con el commit o el rollback.
+    /// </summary>
+    private static Task LockAdminsAsync(StrDbContext db, CancellationToken ct) =>
+        db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(4207221)", ct);
+
     private static IResult LastAdmin() =>
         Results.Conflict(new { error = "Es el único administrador activo: primero da el rol Admin a otro usuario." });
 
@@ -101,12 +108,13 @@ public static class UserAdminEndpoints
         if (user is null) return Results.NotFound();
         var (roles, error) = CheckRoles(request.Roles);
         if (error is not null) return Error(error);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await LockAdminsAsync(db, ct);
         var current = await users.GetRolesAsync(user);
         if (current.Contains(Roles.Admin) && !roles.Contains(Roles.Admin) && user.IsActive
             && !await AnotherActiveAdminAsync(users, user))
             return LastAdmin();
 
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
         foreach (var role in roles)
             if (!await roleManager.RoleExistsAsync(role))
                 await roleManager.CreateAsync(new IdentityRole<long>(role));
@@ -156,10 +164,11 @@ public static class UserAdminEndpoints
         var user = await users.FindByIdAsync(id.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (user is null) return Results.NotFound();
         if (user.IsActive == active) return Results.NoContent();
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await LockAdminsAsync(db, ct);
         if (!active && await users.IsInRoleAsync(user, Roles.Admin) && !await AnotherActiveAdminAsync(users, user))
             return LastAdmin();
 
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
         user.IsActive = active;
         await users.UpdateAsync(user);
         // Desactivar corta las sesiones abiertas: la validación de la cookie revisa IsActive en cada request.

@@ -112,10 +112,19 @@ export class ApiError extends Error {
 }
 
 let onUnauthorized: () => void = () => {};
+let onForbidden: () => void = () => {};
 
 /** La sesión registra aquí qué hacer cuando STR contesta 401: volver al inicio de sesión. */
 export function setUnauthorizedHandler(handler: () => void) {
   onUnauthorized = handler;
+}
+
+/**
+ * Y cuando contesta 403: los roles pudieron cambiar, o un administrador le dio una contraseña temporal, con la sesión
+ * abierta. La sesión vuelve a preguntar quién es, y el dashboard muestra las pestañas o la pantalla que tocan.
+ */
+export function setForbiddenHandler(handler: () => void) {
+  onForbidden = handler;
 }
 
 export type RequestOptions = {
@@ -153,6 +162,7 @@ export async function request<T>(url: string, opts: RequestOptions = {}): Promis
   if (!response.ok) {
     // /auth/login contesta 401 a una contraseña mala: eso no es una sesión vencida.
     if (response.status === 401 && !url.startsWith("/auth/login")) onUnauthorized();
+    if (response.status === 403) onForbidden();
     const d = (data ?? {}) as { error?: unknown; errors?: unknown };
     const errors = Array.isArray(d.errors) ? d.errors.filter((e): e is string => typeof e === "string") : [];
     const message =

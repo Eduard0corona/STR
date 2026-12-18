@@ -34,10 +34,10 @@ export function useOverview() {
   }, []);
 
   const refresh = useCallback(() => load(false), [load]);
+  const refreshBackground = useCallback(() => void load(true), [load]);
 
   useEffect(() => {
     void refresh();
-    const refreshBackground = () => void load(true);
 
     const connection = new HubConnectionBuilder()
       .withUrl("/hubs/monitor", { headers: { "X-STR-Background": "1" } })
@@ -70,7 +70,7 @@ export function useOverview() {
       cancelled = true;
       if (connection.state !== HubConnectionState.Disconnected) void connection.stop();
     };
-  }, [refresh, load]);
+  }, [refresh, refreshBackground]);
 
-  return { status, data, error, warning, refresh, clearWarning: () => setWarning(null) };
+  return { status, data, error, warning, refresh, refreshBackground, clearWarning: () => setWarning(null) };
 }

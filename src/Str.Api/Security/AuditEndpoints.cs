@@ -19,7 +19,12 @@ public static class AuditEndpoints
         DateTimeOffset? to, int? limit, CancellationToken ct)
     {
         var query = db.AuditLog.AsNoTracking();
-        if (!string.IsNullOrWhiteSpace(user)) query = query.Where(a => a.UserName == user.Trim());
+        // Los nombres de usuario no distinguen mayúsculas al entrar (Identity los normaliza); al buscar, tampoco.
+        if (!string.IsNullOrWhiteSpace(user))
+        {
+            var name = user.Trim().ToLowerInvariant();
+            query = query.Where(a => a.UserName != null && a.UserName.ToLower() == name);
+        }
         if (!string.IsNullOrWhiteSpace(action)) query = query.Where(a => a.Action == action.Trim());
         if (from is { } f) query = query.Where(a => a.At >= f.ToUniversalTime());
         if (to is { } t) query = query.Where(a => a.At <= t.ToUniversalTime());
