@@ -79,6 +79,14 @@ de la planta aceptarían como STR. Se vuelve a necesitar para renovar el certifi
 Técnico avisa 30 días antes) o si cambia la IP del servidor: el certificado lleva la IP, y con otra el navegador lo
 rechaza.
 
+Al renovarlo, reinicia STR (`sudo systemctl restart str-api`): Kestrel carga el certificado al arrancar. La tarjeta
+«Certificado» lee el archivo del disco, así que se pone en verde aunque no se haya reiniciado. Para ver la fecha del
+que STR sirve de verdad:
+
+```bash
+echo | openssl s_client -connect <ip-del-servidor>:443 2>/dev/null | openssl x509 -noout -enddate
+```
+
 Instala `/etc/str/ca/ca.crt` **una vez en cada dispositivo** que abra el dashboard. Es público: sácalo con
 `sudo cp /etc/str/ca/ca.crt /tmp/ && sudo chmod 644 /tmp/ca.crt` y cópialo como quieras (USB, `scp`, correo):
 
