@@ -23,7 +23,14 @@ public static class StatusConfig
     {
         var (server, database) = Database(config.GetConnectionString("Str"));
         var webRoot = config[DashboardFiles.RootKey];
-        var urls = config["Urls"];
+        // En planta escucha en los endpoints de Kestrel (HTTPS para personas y HTTP para integraciones, ADR 0021); en
+        // desarrollo, en Urls o la dirección por omisión. La llave del certificado no se muestra, solo el certificado.
+        var endpoints = config.GetSection("Kestrel:Endpoints").GetChildren()
+            .Select(e => e["Url"]).Where(u => !string.IsNullOrWhiteSpace(u))
+            // Primero la de las personas: la configuración las entrega ordenadas por nombre (Http antes que Https).
+            .OrderByDescending(u => u!.StartsWith("https:", StringComparison.OrdinalIgnoreCase)).ToList();
+        var listen = endpoints.Count > 0 ? string.Join(", ", endpoints) : config["Urls"];
+        var certificate = config[CertificateMonitor.PathKey];
 
         return
         [
@@ -61,7 +68,10 @@ public static class StatusConfig
             new("Servidor",
             [
                 new("ASPNETCORE_ENVIRONMENT", "Entorno", env.EnvironmentName),
-                new("Urls", "Escucha en", string.IsNullOrWhiteSpace(urls) ? "la dirección por omisión" : urls),
+                new(endpoints.Count > 0 ? "Kestrel:Endpoints" : "Urls", "Escucha en",
+                    string.IsNullOrWhiteSpace(listen) ? "la dirección por omisión" : listen),
+                new(CertificateMonitor.PathKey, "Certificado HTTPS",
+                    string.IsNullOrWhiteSpace(certificate) ? "sin HTTPS" : certificate),
                 new(DashboardFiles.RootKey, "Dashboard compilado",
                     string.IsNullOrWhiteSpace(webRoot) ? "sin configurar: lo sirve Vite (desarrollo)" : webRoot),
                 new("", "Versión", AppVersion.Current),

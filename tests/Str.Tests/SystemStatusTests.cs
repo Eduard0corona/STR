@@ -33,7 +33,7 @@ public sealed class SystemStatusTests
 
     internal static async Task<StatusResponse> Build(
         StrDbContext db, SizerOptions sizer, PlcConnectionStatus? plc = null, FakeTimeProvider? clock = null,
-        PlcRejections? rejections = null, BackupOptions? backup = null)
+        PlcRejections? rejections = null, BackupOptions? backup = null, string? certificatePath = null)
     {
         var time = clock ?? new FakeTimeProvider(T0);
         await using var services = new ServiceCollection().BuildServiceProvider();
@@ -44,6 +44,7 @@ public sealed class SystemStatusTests
             rejections ?? InMemoryRejectedRequestLog.Plc(time),
             new BackupMonitor(backup ?? new BackupOptions()),
             backup ?? new BackupOptions(),
+            new CertificateMonitor(certificatePath),
             new ServiceRunRecorder(
                 services.GetRequiredService<IServiceScopeFactory>(), time, NullLogger<ServiceRunRecorder>.Instance),
             Options.Create(sizer),
@@ -54,6 +55,21 @@ public sealed class SystemStatusTests
             time,
             NullLogger<SystemStatus>.Instance);
         return await status.BuildAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Without_the_database_the_certificate_card_still_shows()
+    {
+        var options = new DbContextOptionsBuilder<StrDbContext>()
+            .UseNpgsql("Host=127.0.0.1;Port=1;Database=str;Username=str;Password=str;Timeout=2").Options;
+        await using var db = new StrDbContext(options);
+
+        // Con HTTPS configurado pero el archivo ausente: el aviso tiene que verse aunque la base no responda.
+        var response = await Build(db, new SizerOptions(), certificatePath: "/no/existe/str.crt");
+
+        var certificate = response.Components.Single(c => c.Key == "certificate");
+        Assert.Equal(HealthState.Bad, certificate.State);
+        Assert.Contains("/no/existe/str.crt", certificate.Message);
     }
 
     [Fact]

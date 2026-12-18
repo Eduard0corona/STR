@@ -10,8 +10,9 @@ Cómo instalar, actualizar y operar STR en el servidor de planta. La decisión y
 - PostgreSQL 17 en el mismo servidor.
 - Un solo servidor: si se cae, STR se detiene. Qué hace la línea en ese caso y si hace falta un respaldo es la
   pregunta E12 ([preguntas-abiertas.md](preguntas-abiertas.md)).
-- Sin usuarios ni roles todavía (E3): el dashboard queda abierto para quien llegue al puerto 5080 desde la red de
-  planta. Igual que la API del Sizer, no debe quedar expuesto a internet.
+- Sin usuarios ni roles todavía (E3): el dashboard queda abierto para quien llegue a STR desde la red de planta. Ya
+  va por HTTPS (ADR 0021); los usuarios llegan en la fase siguiente del diseño de seguridad. Igual que la API del
+  Sizer, no debe quedar expuesto a internet.
 
 ## Qué se instala
 
@@ -19,9 +20,11 @@ Cómo instalar, actualizar y operar STR en el servidor de planta. La decisión y
 |---|---|
 | `/opt/str/api` | La API, autocontenida: no hace falta instalar .NET. |
 | `/opt/str/web` | El dashboard compilado. Lo sirve la misma API (`Web__Root`). |
-| `/opt/str/deploy` | `backup.sh`, `update.sh` y las unidades de systemd. |
+| `/opt/str/deploy` | `backup.sh`, `update.sh`, `certificados.sh` y las unidades de systemd. |
 | `/opt/str/anterior` | La versión de antes de la última actualización, para volver a ella (sección 4). |
 | `/etc/str/str.env` | La configuración, con la contraseña de la base. Dueño `root:str`, permisos 640. |
+| `/etc/str/ca` | La autoridad certificadora de la planta (`ca.crt`). Su llave, `ca.key`, no se queda aquí: va a un medio externo (ADR 0021). |
+| `/etc/str/tls` | El certificado HTTPS del servidor y su llave (`str.crt`, `str.key`). Dueño `root:str`, permisos 640. |
 | `/var/backups/str` | Los respaldos diarios. Dueño `postgres`, grupo `str` (STR los lista para la vista Técnico), permisos 750. |
 | `/etc/systemd/system/` | `str-api.service`, `str-backup.service` y `str-backup.timer`. |
 
@@ -52,8 +55,49 @@ sudo -u postgres psql -c "\password str"
 sudo -u postgres createdb -O str str
 ```
 
-Abre el puerto 5080/tcp desde la red de planta: por ahí llegan los eventos del Sizer y entra el dashboard. Con `ufw`:
-`sudo ufw allow from <red de planta> to any port 5080 proto tcp`.
+Abre los puertos desde la red de planta. Por el 443 (HTTPS) entran el dashboard y la API; por el 5080 (HTTP) llegan
+los eventos del Sizer y los requests del PLC. Con `ufw`:
+
+```bash
+sudo ufw allow from <red de planta> to any port 443 proto tcp
+sudo ufw allow from <red de planta> to any port 5080 proto tcp
+```
+
+### Certificado HTTPS
+
+STR usa un certificado emitido por una autoridad propia de la planta (ADR 0021). Con la IP fija del servidor, y su
+nombre si la red tiene uno:
+
+```bash
+sudo /tmp/str-nueva/deploy/certificados.sh autoridad
+sudo /tmp/str-nueva/deploy/certificados.sh servidor <ip-del-servidor> [nombre]
+```
+
+Luego, **saca la llave de la autoridad del servidor**: cópiala a una memoria USB u otro medio que se guarde bajo llave
+y bórrala con `sudo shred -u /etc/str/ca/ca.key`. Quien tenga esa llave puede emitir certificados que los navegadores
+de la planta aceptarían como STR. Se vuelve a necesitar para renovar el certificado (vence a los 2 años; la vista
+Técnico avisa 30 días antes) o si cambia la IP del servidor: el certificado lleva la IP, y con otra el navegador lo
+rechaza.
+
+Al renovarlo, reinicia STR (`sudo systemctl restart str-api`): Kestrel carga el certificado al arrancar. La tarjeta
+«Certificado» lee el archivo del disco, así que se pone en verde aunque no se haya reiniciado. Para ver la fecha del
+que STR sirve de verdad:
+
+```bash
+echo | openssl s_client -connect <ip-del-servidor>:443 2>/dev/null | openssl x509 -noout -enddate
+```
+
+Instala `/etc/str/ca/ca.crt` **una vez en cada dispositivo** que abra el dashboard. Es público: sácalo con
+`sudo cp /etc/str/ca/ca.crt /tmp/ && sudo chmod 644 /tmp/ca.crt` y cópialo como quieras (USB, `scp`, correo):
+
+- **Windows:** doble clic en `ca.crt` → Instalar certificado → Equipo local → «Colocar todos los certificados en el
+  siguiente almacén» → Entidades de certificación raíz de confianza. Chrome y Edge lo toman de ahí; Firefox, si tiene
+  activada `security.enterprise_roots.enabled` (o se importa en su propio almacén).
+- **Android:** Ajustes → Seguridad → Cifrado y credenciales → Instalar un certificado → Certificado de CA.
+- **iPad / iPhone:** abrir `ca.crt` (por correo o AirDrop) → Ajustes → Perfil descargado → Instalar; luego Ajustes →
+  General → Información → Ajustes de confianza de certificados → activar «STR autoridad de la planta».
+
+Sin la autoridad instalada, el navegador muestra una advertencia: no la aceptes; instala la autoridad.
 
 ## 3. Primera instalación
 
@@ -89,12 +133,14 @@ Para comprobar, aquí y después de cada actualización:
 
 ```bash
 systemctl status str-api
+sudo curl --cacert /etc/str/ca/ca.crt https://<ip-del-servidor>/health   # {"status":"ok"} por HTTPS
 curl http://localhost:5080/health      # {"status":"ok"}
 curl -f -o /dev/null http://localhost:5080/api/overview && echo "base: ok"   # /health no consulta la base
 cat /opt/str/VERSION                   # el commit instalado: el mismo que out/str/VERSION donde se armó
 ```
 
-y abre `http://<servidor>:5080` en un navegador: el encabezado debe decir «Tiempo real: conectado». En la vista
+y abre `https://<ip-del-servidor>` en un navegador con la autoridad instalada: sin advertencias, y el encabezado debe
+decir «Tiempo real: conectado». «Certificado», en la vista Técnico, dice hasta cuándo vale. En la vista
 Técnico, «Salud de las conexiones» dice qué falta (por ejemplo, si el Sizer no alcanza la dirección del callback) y
 «Configuración» muestra con qué valores arrancó STR. «Respaldo» sale en amarillo hasta el primer respaldo; para no
 esperar a la noche, `sudo systemctl start str-backup.service`.
@@ -105,6 +151,19 @@ esperar a la noche, `sudo systemctl start str-backup.service`.
 trae `deploy/str.env.example`. Un cambio en una línea que ya existe no llega así; esos van aquí, y se aplican con
 `sudoedit /etc/str/str.env` antes de arrancar:
 
+- **Desde HTTPS con autoridad propia (ADR 0021, diciembre de 2026):** en este orden.
+  1. Antes de actualizar, crea la autoridad y el certificado (sección 2, «Certificado HTTPS») y abre el 443 en el
+     firewall. No toques todavía `str.env`.
+  2. Actualiza con `update.sh` como siempre. La versión nueva trae la unidad de systemd con el permiso para escuchar en
+     el 443, y sigue por HTTP en el 5080 mientras `str.env` diga `Urls=...`.
+  3. Después, en `str.env` cambia la línea `Urls=...` por las cuatro `Kestrel__Endpoints__...` de la plantilla y
+     reinicia con `sudo systemctl restart str-api`. Comprueba con `sudo curl --cacert /etc/str/ca/ca.crt https://<ip>/health`.
+
+  Al revés no funciona: la versión de antes no tiene ese permiso, y con `str.env` pidiendo el 443 no arranca. Por lo
+  mismo, `update.sh --volver` a una versión de antes de HTTPS se detiene sin cambiar nada y pide regresar `str.env` a
+  `Urls=http://0.0.0.0:5080` primero. Si `str.env` apunta a un certificado que no existe, STR no arranca, y
+  `journalctl -u str-api` dice qué archivo falta. Sin las líneas nuevas, STR sigue solo por HTTP y «Certificado» sale
+  en gris.
 - **Desde el respaldo visible en la vista Técnico (ADR 0020, diciembre de 2026):** agrega
   `Backup__Directory=/var/backups/str` y corre `sudo chgrp str /var/backups/str`, para que STR pueda listar los
   respaldos. Sin la línea, «Respaldo» sale en gris en la vista Técnico; sin el grupo, en rojo, con el motivo.
@@ -291,7 +350,8 @@ sudo systemctl start str-api
 - Si hace falta un servidor de respaldo y a dónde se copian los respaldos (E12).
 - Cómo restaurar un respaldo sin ligar packs con bins equivocados: qué hacer con los `PackComplete` que STR recupera
   del Sizer, con lo que el PLC mandó después del respaldo y con lo que el ERP ya recibió (sección 6; E12).
-- Usuarios y roles para el dashboard (E3), y cifrado si alguna vez sale de la red de planta.
+- Usuarios y roles para el dashboard (E3): diseñados (`docs/superpowers/specs/2026-12-17-seguridad-design.md`), en
+  construcción por fases. El acceso desde fuera de la planta queda para una versión futura.
 - La distribución y la arquitectura del servidor (`deploy/publish.sh` arma `linux-x64` por defecto; `STR_RUNTIME`
   lo cambia).
 - **Quitar el panel «Simulador de la línea» antes de salir a producción.** Se deja mientras se configura la planta

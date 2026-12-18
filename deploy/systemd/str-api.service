@@ -23,6 +23,9 @@ RestartSec=5
 # Sizer:MinSecondsBetweenCalls x eventos + 20 s: 40 s con los valores de appsettings.json. 120 s alcanzan para una
 # pausa de hasta 25 s con 4 eventos; si se alarga más, sube este valor o systemd la detiene a mitad de la baja.
 TimeoutStopSec=120
+# El servicio corre como str, sin root: esta es la única capacidad que necesita, para escuchar en el 443 (HTTPS).
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full

@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Str.Api;
 using Str.Api.Hubs;
+using Str.Api.Security;
 using Str.Api.Status;
 using Str.Api.Workers;
 using Str.Application.Abstractions;
@@ -75,6 +76,7 @@ var backupOptions = builder.Configuration.GetSection(BackupOptions.SectionName).
 backupOptions.Validate();
 builder.Services.AddSingleton(backupOptions);
 builder.Services.AddSingleton(new BackupMonitor(backupOptions));
+builder.Services.AddSingleton(new CertificateMonitor(builder.Configuration[CertificateMonitor.PathKey]));
 
 var app = builder.Build();
 
@@ -88,6 +90,7 @@ await using (var scope = app.Services.CreateAsyncScope())
         app.Lifetime.ApplicationStopping);
 }
 
+SecurityHeaders.Use(app);
 DashboardFiles.Use(app);
 app.MapStrEndpoints();
 app.MapHub<MonitorHub>("/hubs/monitor");

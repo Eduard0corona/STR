@@ -468,6 +468,22 @@ public sealed class StatusConfigTests
     }
 
     [Fact]
+    public void Kestrel_endpoints_are_shown_with_the_certificate_but_not_its_key()
+    {
+        var sections = StatusConfig.Build(new SizerOptions(), new PlcOptions(), new TraceabilityOptions(), new BackupOptions(),
+            Config(("Kestrel:Endpoints:Https:Url", "https://0.0.0.0:443"),
+                ("Kestrel:Endpoints:Http:Url", "http://0.0.0.0:5080"),
+                ("Kestrel:Endpoints:Https:Certificate:Path", "/etc/str/tls/str.crt"),
+                ("Kestrel:Endpoints:Https:Certificate:KeyPath", "/etc/str/tls/str.key")),
+            new Env());
+        var items = sections.SelectMany(s => s.Items).ToDictionary(i => i.Key + "|" + i.Label, i => i.Value);
+
+        Assert.Equal("https://0.0.0.0:443, http://0.0.0.0:5080", items["Kestrel:Endpoints|Escucha en"]);
+        Assert.Equal("/etc/str/tls/str.crt", items["Kestrel:Endpoints:Https:Certificate:Path|Certificado HTTPS"]);
+        Assert.DoesNotContain(sections.SelectMany(s => s.Items), i => i.Value.Contains("str.key"));
+    }
+
+    [Fact]
     public void Empty_bin_outlets_read_as_all_and_flags_read_as_yes_or_no()
     {
         var sections = StatusConfig.Build(

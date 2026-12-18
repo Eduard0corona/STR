@@ -35,6 +35,7 @@ public sealed class SystemStatus(
     PlcRejections rejections,
     BackupMonitor backup,
     BackupOptions backupOptions,
+    CertificateMonitor certificate,
     ServiceRunRecorder run,
     IOptions<SizerOptions> sizerOptions,
     IOptions<PlcOptions> plcOptions,
@@ -103,6 +104,8 @@ public sealed class SystemStatus(
 
         // Fuera del try: el respaldo no depende de la base, y su aviso importa más justo cuando la base falla.
         components.Add(HealthRules.Backup(backup.Check(), now, TimeSpan.FromHours(backupOptions.MaxAgeHours)));
+        // También fuera: un certificado vencido deja sin dashboard aunque la base esté bien, y al revés.
+        components.Add(HealthRules.Certificate(certificate.Check(), now));
 
         return new StatusResponse(
             now,
