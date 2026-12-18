@@ -109,7 +109,7 @@ de PostgreSQL en el servidor (despliegue.md, «Si arranca pero no guarda nada»)
 
 | Lo que dice la tarjeta | Qué pasa | Qué hacer |
 |---|---|---|
-| «El certificado vence en N días…», en amarillo | Falta un mes o menos para que venza. Vencido, los navegadores rechazan el dashboard. | Reemitirlo con `deploy/certificados.sh servidor` y la llave de la autoridad, que está fuera del servidor (despliegue.md, «Certificado HTTPS»). Reiniciar STR después. |
+| «El certificado vence en N días…», en amarillo | Falta un mes o menos para que venza. Vencido, los navegadores rechazan el dashboard. | Reemitirlo con `deploy/certificados.sh servidor` y la llave de la autoridad, que está fuera del servidor (despliegue.md, «Certificado HTTPS»). Reiniciar STR después: la tarjeta lee el archivo y se pone en verde aunque STR siga sirviendo el viejo hasta reiniciar. Para comprobar el que se sirve: `echo \| openssl s_client -connect <ip>:443 2>/dev/null \| openssl x509 -noout -enddate`. |
 | «El certificado venció…», en rojo | Los navegadores muestran una advertencia y no deberían entrar. El PLC y el Sizer siguen por HTTP en el 5080. | Lo mismo, ya. No aceptar la advertencia del navegador. |
 | «No se puede leer …», en rojo | STR arrancó, pero el archivo del certificado ya no se puede leer (lo movieron o le cambiaron permisos). Al siguiente reinicio, STR no arrancará. | Revisar `/etc/str/tls` (dueño `root:str`, permisos 640) o reemitirlo. |
 | «No se usa HTTPS.», en gris | `str.env` no configura HTTPS: STR va solo por HTTP. | Configurarlo (despliegue.md, sección 4, «Desde HTTPS con autoridad propia»). |
