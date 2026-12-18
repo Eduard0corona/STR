@@ -99,32 +99,97 @@ export type PlcEventBody = {
   occurredAt: string;
 };
 
-async function send(url: string, body: unknown): Promise<string> {
+/** Un error de STR con su código HTTP y, si STR lo dio, la lista de motivos (contraseña rechazada, rol desconocido). */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly errors: string[] = [],
+    readonly body: unknown = null,
+  ) {
+    super(message);
+  }
+}
+
+let onUnauthorized: () => void = () => {};
+let onForbidden: () => void = () => {};
+
+/** La sesión registra aquí qué hacer cuando STR contesta 401: volver al inicio de sesión. */
+export function setUnauthorizedHandler(handler: () => void) {
+  onUnauthorized = handler;
+}
+
+/**
+ * Y cuando contesta 403: los roles pudieron cambiar, o un administrador le dio una contraseña temporal, con la sesión
+ * abierta. La sesión vuelve a preguntar quién es, y el dashboard muestra las pestañas o la pantalla que tocan.
+ */
+export function setForbiddenHandler(handler: () => void) {
+  onForbidden = handler;
+}
+
+export type RequestOptions = {
+  method?: "GET" | "POST" | "PUT" | "DELETE";
+  body?: unknown;
+  /** Un refresco automático: no cuenta como uso, así la sesión se cierra a los 30 minutos aunque la pestaña siga abierta. */
+  background?: boolean;
+  /** La respuesta como texto, no como JSON. */
+  text?: boolean;
+};
+
+/**
+ * Toda llamada del dashboard a /api y /auth. Lo que cambia algo lleva X-STR-Request (contra CSRF); un 401 manda al
+ * inicio de sesión. Un error lanza ApiError con el mensaje de STR.
+ */
+export async function request<T>(url: string, opts: RequestOptions = {}): Promise<T> {
+  const method = opts.method ?? (opts.body === undefined ? "GET" : "POST");
+  const headers: Record<string, string> = {};
+  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  if (method !== "GET") headers["X-STR-Request"] = "1";
+  if (opts.background) headers["X-STR-Background"] = "1";
   const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    method,
+    headers,
+    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    credentials: "same-origin",
   });
-  let data: Record<string, unknown> = {};
+  if (response.ok && opts.text) return (await response.text()) as T;
+  let data: unknown = null;
   try {
-    data = (await response.json()) as Record<string, unknown>;
+    data = await response.json();
   } catch {
     /* respuesta sin cuerpo */
   }
-  if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : `Error ${response.status}`);
+  if (!response.ok) {
+    // /auth/login contesta 401 a una contraseña mala: eso no es una sesión vencida.
+    if (response.status === 401 && !url.startsWith("/auth/login")) onUnauthorized();
+    if (response.status === 403) onForbidden();
+    const d = (data ?? {}) as { error?: unknown; errors?: unknown };
+    const errors = Array.isArray(d.errors) ? d.errors.filter((e): e is string => typeof e === "string") : [];
+    const message =
+      typeof d.error === "string"
+        ? d.error
+        : errors.length > 0
+          ? errors.join(" ")
+          : response.status === 403
+            ? "No tienes permiso para esto."
+            : `Error ${response.status} al consultar STR`;
+    throw new ApiError(message, response.status, errors, data);
+  }
+  return data as T;
+}
+
+async function send(url: string, body: unknown): Promise<string> {
+  const data = (await request<Record<string, unknown> | null>(url, { body })) ?? {};
   if (data.duplicate === true) return "Duplicado: STR ya tenía este evento y lo descartó.";
   return "Enviado.";
 }
 
-export async function getOverview(): Promise<Overview> {
-  const response = await fetch("/api/overview");
-  if (!response.ok) throw new Error(`Error ${response.status} al consultar STR`);
-  return (await response.json()) as Overview;
-}
+export const getOverview = (background = false) => request<Overview>("/api/overview", { background });
 
 export const registerLot = (code: string) => send("/api/lots", { code });
-export const releaseBin = (id: number) => send(`/api/inbound-bins/${id}/release`, { user: "operador" });
-export const rejectBin = (id: number) => send(`/api/inbound-bins/${id}/reject`, { user: "operador" });
+// Quien libera o rechaza es el usuario de la sesión: STR lo toma de la cookie, no del cuerpo.
+export const releaseBin = (id: number) => send(`/api/inbound-bins/${id}/release`, {});
+export const rejectBin = (id: number) => send(`/api/inbound-bins/${id}/reject`, {});
 export const sendPlcEvent = (body: PlcEventBody) => send("/integrations/plc/events", body);
 
 // ---------- Contrato v1 del PLC (docs/integraciones/plc-contrato-v1.md), para el simulador ----------
@@ -255,20 +320,7 @@ export type LotTrace = {
   downtime: Downtime[];
 };
 
-async function getJson<T>(url: string): Promise<T> {
-  const response = await fetch(url);
-  let data: unknown = null;
-  try {
-    data = await response.json();
-  } catch {
-    /* respuesta sin cuerpo */
-  }
-  if (!response.ok) {
-    const error = (data as { error?: unknown } | null)?.error;
-    throw new Error(typeof error === "string" ? error : `Error ${response.status} al consultar STR`);
-  }
-  return data as T;
-}
+const getJson = <T,>(url: string, background = false) => request<T>(url, { background });
 
 export const traceOutboundBin = (code: string) =>
   getJson<BinTrace>(`/api/trace/outbound-bin?code=${encodeURIComponent(code)}`);
@@ -307,8 +359,8 @@ export type SizerEventView = {
   payload: string;
 };
 
-export const getSizerEvents = (type: string) =>
-  getJson<SizerEventView[]>(`/api/sizer-events${type ? `?type=${encodeURIComponent(type)}` : ""}`);
+export const getSizerEvents = (type: string, background = false) =>
+  getJson<SizerEventView[]>(`/api/sizer-events${type ? `?type=${encodeURIComponent(type)}` : ""}`, background);
 
 // Estado: salud de cada componente, huecos en que STR no corrió y configuración. Lee STR, nunca al Sizer.
 export type HealthState = "Ok" | "Warn" | "Bad" | "Off";
@@ -349,22 +401,86 @@ export type SystemStatus = {
   plcRejections: PlcRejection[] | null;
 };
 
-export const getStatus = () => getJson<SystemStatus>("/api/status");
+export const getStatus = (background = false) => getJson<SystemStatus>("/api/status", background);
 
 /**
  * Deja de vigilar el latido de una estación. Si STR ya no la tenía, el resultado es el mismo: no se marca como error.
  * La estación va en la consulta: en la ruta, «.» y «..» (que PlcIds acepta) llevarían el request a otra ruta.
  */
 export async function forgetPlcStation(station: string): Promise<void> {
-  const response = await fetch(`/api/plc/heartbeats?station=${encodeURIComponent(station)}`, { method: "DELETE" });
-  if (response.ok) return;
-  let data: Record<string, unknown> = {};
   try {
-    data = (await response.json()) as Record<string, unknown>;
-  } catch {
-    /* respuesta sin cuerpo, como el 404 de una ruta que no existe */
+    await request<unknown>(`/api/plc/heartbeats?station=${encodeURIComponent(station)}`, { method: "DELETE" });
+  } catch (e) {
+    // Solo el 404 del endpoint dice que la estación ya no estaba; cualquier otro es un error.
+    if (e instanceof ApiError && e.status === 404 && (e.body as { missing?: unknown } | null)?.missing === true) return;
+    throw e;
   }
-  // Solo el 404 del endpoint dice que la estación ya no estaba; cualquier otro es un error.
-  if (response.status === 404 && data.missing === true) return;
-  throw new Error(typeof data.error === "string" ? data.error : `Error ${response.status} al quitar la estación`);
+}
+
+export const getDiagnostics = () => request<string>("/api/diagnostics", { text: true });
+
+// ---------- Sesión (/auth) ----------
+
+export type DeviceInfo = { id: number; name: string; kind: string; views: string[] };
+export type Me = {
+  userName: string;
+  displayName: string;
+  roles: string[];
+  mustChangePassword: boolean;
+  device: DeviceInfo | null;
+  simulatorEnabled: boolean;
+};
+
+export const getMe = () => request<Me>("/auth/me");
+export const login = (userName: string, password: string) =>
+  request<Me>("/auth/login", { body: { userName, password } });
+export const logout = () => request<null>("/auth/logout", { method: "POST" });
+export const changePassword = (current: string, next: string) =>
+  request<null>("/auth/password", { body: { current, new: next } });
+
+// ---------- Usuarios (Admin) ----------
+
+export const ROLES = ["Operador", "Supervisor", "Calidad", "Duenos", "Soporte", "Admin"] as const;
+export type Role = (typeof ROLES)[number];
+
+export type UserRow = {
+  id: number;
+  userName: string;
+  displayName: string;
+  roles: string[];
+  isActive: boolean;
+  hasPin: boolean;
+  lockedUntil: string | null;
+};
+
+export const listUsers = () => request<UserRow[]>("/api/admin/users");
+export const createUser = (body: { userName: string; displayName: string; roles: string[]; temporaryPassword: string }) =>
+  request<{ id: number }>("/api/admin/users", { body });
+export const setUserRoles = (id: number, roles: string[]) =>
+  request<null>(`/api/admin/users/${id}/roles`, { method: "PUT", body: { roles } });
+export const resetUserPassword = (id: number, temporaryPassword: string) =>
+  request<null>(`/api/admin/users/${id}/password`, { body: { temporaryPassword } });
+export const setUserActive = (id: number, active: boolean) =>
+  request<null>(`/api/admin/users/${id}/${active ? "activate" : "deactivate"}`, { method: "POST" });
+
+// ---------- Bitácora ----------
+
+export type AuditRow = {
+  id: number;
+  at: string;
+  userName: string | null;
+  device: string | null;
+  action: string;
+  target: string | null;
+  result: string;
+  ip: string | null;
+  detail: string | null;
+};
+
+export type AuditFilter = { user?: string; action?: string; from?: string; to?: string; limit?: number };
+
+export function queryAudit(filter: AuditFilter) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(filter)) if (v !== undefined && v !== "") q.set(k, String(v));
+  return request<AuditRow[]>(`/api/audit${q.size > 0 ? `?${q}` : ""}`);
 }

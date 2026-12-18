@@ -26,6 +26,10 @@ TimeoutStopSec=120
 # El servicio corre como str, sin root: esta es la única capacidad que necesita, para escuchar en el 443 (HTTPS).
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+# /var/lib/str, de str y 0700: las llaves que cifran la cookie de sesión. Sin ellas, cada reinicio cerraría todas las
+# sesiones (ADR 0022). Llega a STR en STATE_DIRECTORY.
+StateDirectory=str
+StateDirectoryMode=0700
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full

@@ -10,9 +10,9 @@ Cómo instalar, actualizar y operar STR en el servidor de planta. La decisión y
 - PostgreSQL 17 en el mismo servidor.
 - Un solo servidor: si se cae, STR se detiene. Qué hace la línea en ese caso y si hace falta un respaldo es la
   pregunta E12 ([preguntas-abiertas.md](preguntas-abiertas.md)).
-- Sin usuarios ni roles todavía (E3): el dashboard queda abierto para quien llegue a STR desde la red de planta. Ya
-  va por HTTPS (ADR 0021); los usuarios llegan en la fase siguiente del diseño de seguridad. Igual que la API del
-  Sizer, no debe quedar expuesto a internet.
+- El dashboard pide usuario y contraseña, y cada quien ve lo de su rol (ADR 0022). Va por HTTPS (ADR 0021). Las
+  integraciones (`/integrations/*`) todavía no piden clave: el PLC y el Sizer entran sin credencial hasta la fase de
+  claves de equipos. Igual que la API del Sizer, STR no debe quedar expuesto a internet.
 
 ## Qué se instala
 
@@ -117,7 +117,20 @@ sudo install -o root -g str -m 640 deploy/str.env.example /etc/str/str.env
 sudoedit /etc/str/str.env    # contraseña de la base, IP del Sizer y de STR, salidas con bin filler
 
 sudo systemctl enable --now str-api str-backup.timer
+
+# El primer administrador. Pide la contraseña dos veces, sin mostrarla. Los demás usuarios los crea él en el dashboard.
+sudo /opt/str/deploy/admin.sh crear <usuario> "<Nombre Apellido>"
 ```
+
+Sin un administrador nadie puede entrar al dashboard: todo lo que no es `/health` ni `/integrations/*` pide sesión.
+La contraseña lleva al menos 12 caracteres, sin reglas de símbolos; STR rechaza las comunes y las que llevan el nombre
+de usuario. Una frase de varias palabras sirve. El administrador entra por `https://<ip-del-servidor>` y en la vista
+**Usuarios** da de alta a los demás con una contraseña temporal, que cada quien cambia al entrar. Roles y qué ve cada uno: ADR 0022.
+
+Si se olvida la contraseña del único administrador, o se bloqueó tras 5 intentos fallidos (15 minutos):
+`sudo /opt/str/deploy/admin.sh restablecer <usuario>` pone una nueva, lo desbloquea, lo activa y le devuelve el rol
+Admin. Queda en la bitácora como hecho
+desde el servidor.
 
 La conexión de la plantilla lleva `Maximum Pool Size=30`: déjalo. PostgreSQL le deja a un rol sin `SUPERUSER` 97 de
 sus 100 conexiones, y sin ese tope Npgsql abre hasta 100; en una ráfaga del PLC, PostgreSQL rechazaría conexiones y el
@@ -135,12 +148,12 @@ Para comprobar, aquí y después de cada actualización:
 systemctl status str-api
 sudo curl --cacert /etc/str/ca/ca.crt https://<ip-del-servidor>/health   # {"status":"ok"} por HTTPS
 curl http://localhost:5080/health      # {"status":"ok"}
-curl -f -o /dev/null http://localhost:5080/api/overview && echo "base: ok"   # /health no consulta la base
+curl http://localhost:5080/health/ready   # {"database":"ok","version":"<commit>"}; solo responde desde el servidor
 cat /opt/str/VERSION                   # el commit instalado: el mismo que out/str/VERSION donde se armó
 ```
 
-y abre `https://<ip-del-servidor>` en un navegador con la autoridad instalada: sin advertencias, y el encabezado debe
-decir «Tiempo real: conectado». «Certificado», en la vista Técnico, dice hasta cuándo vale. En la vista
+y abre `https://<ip-del-servidor>` en un navegador con la autoridad instalada: sin advertencias, pide usuario y
+contraseña, y tras entrar el encabezado debe decir «Tiempo real: conectado». «Certificado», en la vista Técnico, dice hasta cuándo vale. En la vista
 Técnico, «Salud de las conexiones» dice qué falta (por ejemplo, si el Sizer no alcanza la dirección del callback) y
 «Configuración» muestra con qué valores arrancó STR. «Respaldo» sale en amarillo hasta el primer respaldo; para no
 esperar a la noche, `sudo systemctl start str-backup.service`.
@@ -151,6 +164,16 @@ esperar a la noche, `sudo systemctl start str-backup.service`.
 trae `deploy/str.env.example`. Un cambio en una línea que ya existe no llega así; esos van aquí, y se aplican con
 `sudoedit /etc/str/str.env` antes de arrancar:
 
+- **Desde usuarios y roles (ADR 0022, diciembre de 2026):** necesita HTTPS ya funcionando (el punto siguiente): la
+  cookie de sesión solo viaja por HTTPS, y por HTTP nadie podría entrar. `str.env` no cambia. Después de actualizar,
+  nadie entra al dashboard hasta que haya un administrador: créalo en seguida con
+  `sudo /opt/str/deploy/admin.sh crear <usuario> "<Nombre>"` y da de alta a los demás desde la vista Usuarios. El PLC
+  y el Sizer siguen igual. `update.sh` comprueba con `/health/ready`, porque `/api` ya pide sesión. La unidad nueva
+  crea `/var/lib/str` (de `str`, 0700), donde STR guarda las llaves que cifran la cookie: así un reinicio no cierra las
+  sesiones. No entra al respaldo y no hace falta: si se pierde, solo hay que volver a entrar.
+  Por el 5080 ya solo responden `/integrations/*` y `/health`: el dashboard abierto por HTTP va a HTTPS antes de
+  pedir la contraseña. `docs/pruebas/volumen/medir-volumen.ps1` necesita entonces `-StrUsuario` (Soporte o Admin) y
+  `-Str https://<ip-del-servidor>`.
 - **Desde HTTPS con autoridad propia (ADR 0021, diciembre de 2026):** en este orden.
   1. Antes de actualizar, crea la autoridad y el certificado (sección 2, «Certificado HTTPS») y abre el 443 en el
      firewall. No toques todavía `str.env`.
@@ -200,8 +223,8 @@ sudo deploy/update.sh
      caída, disco lleno).
 5. **Arranca STR y comprueba**, esperando hasta 90 s:
    - que responda `/health`;
-   - que alcance la base (`/api/overview`);
-   - que `/api/status` diga el commit nuevo.
+   - que alcance la base y diga el commit nuevo (`/health/ready`, que solo responde desde el mismo servidor). Al volver
+     a una versión de antes de los usuarios, que no lo tiene, usa `/api/overview` y `/api/status` como antes.
 
 Todo queda en `/var/log/str-actualizacion-AAAAMMDD-HHMMSS.log`, sin la contraseña. Si algo falla, dice qué hacer según
 hasta dónde llegó. Al terminar, abre la vista Técnico y revisa la salud de las conexiones.
@@ -350,14 +373,15 @@ sudo systemctl start str-api
 - Si hace falta un servidor de respaldo y a dónde se copian los respaldos (E12).
 - Cómo restaurar un respaldo sin ligar packs con bins equivocados: qué hacer con los `PackComplete` que STR recupera
   del Sizer, con lo que el PLC mandó después del respaldo y con lo que el ERP ya recibió (sección 6; E12).
-- Usuarios y roles para el dashboard (E3): diseñados (`docs/superpowers/specs/2026-12-17-seguridad-design.md`), en
-  construcción por fases. El acceso desde fuera de la planta queda para una versión futura.
+- Lo que falta del diseño de seguridad (`docs/superpowers/specs/2026-12-17-seguridad-design.md`): la estación de línea
+  con PIN y la pantalla fija, y las claves del PLC y del Sizer, con el 5080 solo para integraciones. El acceso desde
+  fuera de la planta queda para una versión futura.
 - La distribución y la arquitectura del servidor (`deploy/publish.sh` arma `linux-x64` por defecto; `STR_RUNTIME`
   lo cambia).
 - **Quitar el panel «Simulador de la línea» antes de salir a producción.** Se deja mientras se configura la planta
   (decisión del 4 de diciembre de 2026), pero **no se usa en cuanto pase fruta real por la línea**. Lo que manda
-  entra a la base real y se liga con los datos reales, y sin usuarios (E3) cualquiera en la red de planta puede
-  usarlo:
+  entra a la base real y se liga con los datos reales. Ya solo lo ven Soporte y Admin, pero sus pasos van por las
+  integraciones, que todavía no piden clave:
   - El paso 4 se lleva el pack real más antiguo sin bin de esa salida. Desde ahí, cada bin real de la salida queda
     con el pack del anterior, también en lo que va al ERP.
   - Los pasos 1 y 2 van por el contrato v1 con la estación `simulador`: no se cruzan con las lecturas ni con los

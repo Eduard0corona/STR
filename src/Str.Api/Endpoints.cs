@@ -1,10 +1,13 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Str.Api.Hubs;
+using Str.Api.Security;
 using Str.Api.Status;
 using Str.Application.Abstractions;
 using Str.Application.Traceability;
 using Str.Domain.Traceability;
+using Str.Infrastructure.Audit;
 using Str.Infrastructure.Persistence;
 using Str.Infrastructure.Queries;
 using Str.Integrations.Plc;
@@ -13,20 +16,37 @@ using Str.Integrations.Sizer;
 namespace Str.Api;
 
 public sealed record RegisterLotRequest(string Code);
-public sealed record ReviewRequest(string? User);
 public sealed record SimulatedPackRequest(int OutletId, int FruitCount, decimal WeightKg);
 
 public static class Endpoints
 {
     public static void MapStrEndpoints(this WebApplication app)
     {
-        app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+        MapHealth(app);
 
         MapIntegrations(app);
         MapOperator(app);
-        MapPlcStations(app);
+        MapPlcStations(app).RequireAuthorization(Policies.Technical);
         MapQueries(app);
+        UserAdminEndpoints.Map(app);
+        AuditEndpoints.Map(app);
         if (app.Environment.IsDevelopment()) MapSimulation(app);
+        // Sin sesión no hay tiempo real: los avisos dicen qué bins y lotes cambian.
+        app.MapHub<MonitorHub>("/hubs/monitor").RequireAuthorization(Policies.ViewOperation);
+    }
+
+    internal static void MapHealth(WebApplication app)
+    {
+        app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+
+        // Para update.sh, que corre en el mismo servidor: si alcanza la base y qué versión corre, sin sesión. Desde la red
+        // no existe, para no anunciar la versión a quien no ha iniciado sesión.
+        app.MapGet("/health/ready", async (HttpContext http, StrDbContext db, CancellationToken ct) =>
+        {
+            if (http.Connection.RemoteIpAddress is not { } ip || !System.Net.IPAddress.IsLoopback(ip)) return Results.NotFound();
+            var database = await db.Database.CanConnectAsync(ct) ? "ok" : "error";
+            return Results.Ok(new { database, version = Str.Infrastructure.Monitoring.AppVersion.Current });
+        }).AllowAnonymous();
     }
 
     private static async Task<string> ReadBodyAsync(HttpRequest request, CancellationToken ct)
@@ -45,7 +65,7 @@ public static class Endpoints
             status.CallbackReceived();
             await ingestor.IngestAsync(await ReadBodyAsync(request, ct), ct);
             return Results.Ok();
-        });
+        }).AllowAnonymous();
 
         app.MapPost("/integrations/plc/events", async (HttpRequest request, PlcEventIngestor ingestor,
             PlcRejections rejections, CancellationToken ct) =>
@@ -54,20 +74,20 @@ public static class Endpoints
             if (result.Accepted) return Results.Ok(new { accepted = true, duplicate = result.Duplicate });
             await rejections.RecordAsync("POST /integrations/plc/events", 400, result.Station, result.EventId, result.Error ?? "");
             return Results.BadRequest(new { accepted = false, error = result.Error });
-        });
+        }).AllowAnonymous();
 
         // Contrato v1 (ADR 0019). La lectura espera a que el InboxProcessor la procese para contestar la decisión.
         app.MapPost("/integrations/plc/v1/reception/reads", async (HttpRequest request, PlcReception reception,
             ILogger<PlcReception> log, CancellationToken ct) =>
-            await PlcReplyAsync(async () => await reception.ReadAsync(await ReadBodyAsync(request, ct), ct), log, ct));
+            await PlcReplyAsync(async () => await reception.ReadAsync(await ReadBodyAsync(request, ct), ct), log, ct)).AllowAnonymous();
 
         app.MapGet("/integrations/plc/v1/reception/reads/{station}/{requestId}", async (string station, string requestId,
             PlcReception reception, ILogger<PlcReception> log, CancellationToken ct) =>
-            await PlcReplyAsync(() => reception.ReadStatusAsync(station, requestId, ct), log, ct));
+            await PlcReplyAsync(() => reception.ReadStatusAsync(station, requestId, ct), log, ct)).AllowAnonymous();
 
         app.MapPost("/integrations/plc/v1/reception/weights", async (HttpRequest request, PlcReception reception,
             ILogger<PlcReception> log, CancellationToken ct) =>
-            await PlcReplyAsync(async () => await reception.WeightAsync(await ReadBodyAsync(request, ct), ct), log, ct));
+            await PlcReplyAsync(async () => await reception.WeightAsync(await ReadBodyAsync(request, ct), ct), log, ct)).AllowAnonymous();
 
         // Latido del PLC (contrato v1, ADR 0019). No es un evento: no cambia la trazabilidad y repetirlo no duplica
         // nada, así que no pasa por el inbox. Solo dice que la comunicación con esa estación está viva.
@@ -83,7 +103,7 @@ public static class Endpoints
             if (error is null) return Results.Ok(new { serverTime = time.GetUtcNow() });
             await rejections.RecordAsync(endpoint, 400, parsed.Station, null, error);
             return Results.BadRequest(new { error });
-        });
+        }).AllowAnonymous();
     }
 
     // El contrato promete 503 cuando STR no pudo atender el request (la base caída, por ejemplo): el PLC lo guarda en su
@@ -104,29 +124,43 @@ public static class Endpoints
         }
     }
 
-    // Acciones de operador. PENDIENTE: usuarios y roles; por ahora el nombre llega en la petición.
+    // Acciones que cambian la trazabilidad: quedan a nombre de quien inició sesión (su nombre de usuario, que no cambia),
+    // y su entrada de bitácora se guarda en la misma transacción que el cambio.
     private static void MapOperator(WebApplication app)
     {
-        app.MapPost("/api/lots", (RegisterLotRequest request, TraceabilityService service, IStrDbContext db,
-            IRealtimeNotifier notifier, CancellationToken ct) =>
-            RunAsync(db, notifier, ct, () => service.RegisterLotAsync(request.Code ?? "", DateTimeOffset.UtcNow, ct)));
+        app.MapPost("/api/lots", (RegisterLotRequest request, HttpContext http, TraceabilityService service,
+            IStrDbContext db, AuditLog audit, IRealtimeNotifier notifier, CancellationToken ct) =>
+            RunAsync(db, notifier, ct, async () =>
+            {
+                var code = request.Code ?? "";
+                await service.RegisterLotAsync(code, DateTimeOffset.UtcNow, ct);
+                audit.Add(new AuditEvent(AuditActions.LotRegistered, "ok", UserName: UserOf(http), Target: code.Trim(), Ip: IpOf(http)));
+            })).RequireAuthorization(Policies.RegisterLots);
 
-        app.MapPost("/api/inbound-bins/{id:long}/release", (long id, ReviewRequest request, TraceabilityService service,
-            IStrDbContext db, IRealtimeNotifier notifier, CancellationToken ct) =>
-            RunAsync(db, notifier, ct, () => service.ReleaseInboundBinAsync(id, UserOf(request), DateTimeOffset.UtcNow, ct)));
+        app.MapPost("/api/inbound-bins/{id:long}/release", (long id, HttpContext http, TraceabilityService service,
+            IStrDbContext db, AuditLog audit, IRealtimeNotifier notifier, CancellationToken ct) =>
+            RunAsync(db, notifier, ct, async () =>
+            {
+                await service.ReleaseInboundBinAsync(id, UserOf(http), DateTimeOffset.UtcNow, ct);
+                audit.Add(new AuditEvent(AuditActions.BinReleased, "ok", UserName: UserOf(http), Target: $"bin {id}", Ip: IpOf(http)));
+            })).RequireAuthorization(Policies.ReviewBins);
 
-        app.MapPost("/api/inbound-bins/{id:long}/reject", (long id, ReviewRequest request, TraceabilityService service,
-            IStrDbContext db, IRealtimeNotifier notifier, CancellationToken ct) =>
-            RunAsync(db, notifier, ct, () => service.RejectInboundBinAsync(id, UserOf(request), DateTimeOffset.UtcNow, ct)));
+        app.MapPost("/api/inbound-bins/{id:long}/reject", (long id, HttpContext http, TraceabilityService service,
+            IStrDbContext db, AuditLog audit, IRealtimeNotifier notifier, CancellationToken ct) =>
+            RunAsync(db, notifier, ct, async () =>
+            {
+                await service.RejectInboundBinAsync(id, UserOf(http), DateTimeOffset.UtcNow, ct);
+                audit.Add(new AuditEvent(AuditActions.BinRejected, "ok", UserName: UserOf(http), Target: $"bin {id}", Ip: IpOf(http)));
+            })).RequireAuthorization(Policies.ReviewBins);
     }
 
     // Deja de vigilar el latido de una estación: una de prueba o una que se retira dejaría al PLC en rojo hasta reiniciar
     // STR. No toca la trazabilidad, y si la estación vuelve a mandar latido, aparece otra vez. La estación va en la
     // consulta y no en la ruta: PlcIds acepta «.» y «..», y el navegador los toma como segmentos de punto y manda el
     // request a otra ruta, aunque vayan codificados.
-    internal static void MapPlcStations(WebApplication app)
+    internal static RouteHandlerBuilder MapPlcStations(WebApplication app)
     {
-        app.MapDelete("/api/plc/heartbeats", (string? station, PlcConnectionStatus status,
+        return app.MapDelete("/api/plc/heartbeats", (string? station, PlcConnectionStatus status,
             ILogger<PlcConnectionStatus> log) =>
         {
             if (string.IsNullOrEmpty(station))
@@ -139,8 +173,11 @@ public static class Endpoints
         });
     }
 
-    private static string UserOf(ReviewRequest request) =>
-        string.IsNullOrWhiteSpace(request.User) ? "operador" : request.User.Trim();
+    // Las políticas ya exigen sesión: sin nombre no se llega aquí.
+    private static string UserOf(HttpContext http) =>
+        http.User.Identity?.Name ?? throw new InvalidOperationException("Sin usuario en la sesión.");
+
+    private static string? IpOf(HttpContext http) => http.Connection.RemoteIpAddress?.ToString();
 
     private static async Task<IResult> RunAsync(
         IStrDbContext db, IRealtimeNotifier notifier, CancellationToken ct, Func<Task> action)
@@ -211,7 +248,7 @@ public static class Endpoints
                 lots, activeLots, inboundBins, pendingReview, unlinkedWeights, packs, outboundBins, outbox, inboxPending,
                 inboxFailed,
             });
-        });
+        }).RequireAuthorization(Policies.ViewOperation);
 
         // Trazabilidad. El código va en la query string y no en la ruta: un código de lote podría traer «/».
         app.MapGet("/api/trace/outbound-bin", async (string? code, TraceabilityQueries queries, CancellationToken ct) =>
@@ -221,7 +258,7 @@ public static class Endpoints
             return matches.Count == 0
                 ? Results.NotFound(new { error = $"No hay un bin de salida con el código {code.Trim()}." })
                 : Results.Ok(new { binCode = code.Trim(), matches });
-        });
+        }).RequireAuthorization(Policies.Trace);
         app.MapGet("/api/trace/lot", async (string? code, TraceabilityQueries queries, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(code)) return Results.BadRequest(new { error = "Falta el código del lote." });
@@ -229,11 +266,11 @@ public static class Endpoints
             return trace is null
                 ? Results.NotFound(new { error = $"No hay datos del lote {code.Trim()}." })
                 : Results.Ok(trace);
-        });
+        }).RequireAuthorization(Policies.Trace);
 
         // Salud de cada componente, huecos en que STR no corrió y configuración sin secretos. No llama al Sizer ni al
         // PLC: lee la base de STR y lo que STR registró de sus propias llamadas, así que el dashboard puede refrescarlo.
-        app.MapGet("/api/status", async (SystemStatus status, CancellationToken ct) => Results.Ok(await status.BuildAsync(ct)));
+        app.MapGet("/api/status", async (SystemStatus status, CancellationToken ct) => Results.Ok(await status.BuildAsync(ct))).RequireAuthorization(Policies.Technical);
 
         // Lo mismo en texto, con lo que registró del Sizer y los eventos sin procesar, para copiarlo y mandarlo a
         // soporte. Tampoco llama al Sizer ni lleva secretos.
@@ -245,17 +282,17 @@ public static class Endpoints
                 http.Response.Headers.ContentDisposition =
                     $"attachment; filename=\"str-diagnostico-{time.GetUtcNow():yyyyMMdd-HHmm}.txt\"";
             return Results.Text(text, "text/plain; charset=utf-8");
-        });
+        }).RequireAuthorization(Policies.Technical);
 
         // Lo que mandó el Sizer, leído del inbox. No llama al Sizer, así que el dashboard puede refrescarlo seguido.
         app.MapGet("/api/sizer-events", async (string? type, int? limit, SizerEventsQuery query, CancellationToken ct) =>
-            Results.Ok(await query.LatestAsync(type, limit ?? SizerEventsQuery.DefaultLimit, ct)));
+            Results.Ok(await query.LatestAsync(type, limit ?? SizerEventsQuery.DefaultLimit, ct))).RequireAuthorization(Policies.Technical);
 
         // Lecturas de diagnóstico contra el Sizer. Uso manual, no en ciclos.
         app.MapGet("/api/sizer/staged-batches", async (ISizerGateway sizer, CancellationToken ct) =>
-            Results.Content(await sizer.GetStagedBatchesJsonAsync(ct), "application/json"));
+            Results.Content(await sizer.GetStagedBatchesJsonAsync(ct), "application/json")).RequireAuthorization(Policies.Technical);
         app.MapGet("/api/sizer/outlets", async (ISizerGateway sizer, CancellationToken ct) =>
-            Results.Content(await sizer.GetOutletsJsonAsync(ct), "application/json"));
+            Results.Content(await sizer.GetOutletsJsonAsync(ct), "application/json")).RequireAuthorization(Policies.Technical);
     }
 
     // Solo en desarrollo: fabrica un PackComplete con la forma documentada del Sizer,
@@ -303,6 +340,6 @@ public static class Endpoints
 
             var added = await ingestor.IngestAsync(body, ct);
             return Results.Ok(new { ok = true, added });
-        });
+        }).RequireAuthorization(Policies.Simulator);
     }
 }

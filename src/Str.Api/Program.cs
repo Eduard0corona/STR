@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Text.Json.Serialization;
 using Str.Api;
 using Str.Api.Hubs;
@@ -17,6 +18,13 @@ var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("Str")
     ?? throw new InvalidOperationException("Falta ConnectionStrings:Str");
 
+// «Str.Api admin …» (deploy/admin.sh): solo la base y los usuarios, sin levantar el servidor.
+if (args is ["admin", ..])
+{
+    Environment.ExitCode = await AdminCommand.RunFromProgramAsync(args[1..], connectionString);
+    return;
+}
+
 var sizerSection = builder.Configuration.GetSection(SizerOptions.SectionName);
 builder.Services.Configure<SizerOptions>(sizerSection);
 var sizerBaseUrl = sizerSection["BaseUrl"];
@@ -35,6 +43,7 @@ builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddScoped<IRealtimeNotifier, SignalRNotifier>();
 builder.Services.AddSingleton<IErpPublisher, LoggingErpPublisher>();
 builder.Services.AddScoped<TraceabilityService>();
+builder.Services.AddStrAuth(builder.Configuration);
 
 // Sizer
 builder.Services.AddScoped<IInboxHandler, SizerInboxHandler>();
@@ -91,8 +100,10 @@ await using (var scope = app.Services.CreateAsyncScope())
 }
 
 SecurityHeaders.Use(app);
+HttpsForPeople.Use(app);
 DashboardFiles.Use(app);
+app.UseStrAuth();
+AuthEndpoints.Map(app);
 app.MapStrEndpoints();
-app.MapHub<MonitorHub>("/hubs/monitor");
 
 app.Run();

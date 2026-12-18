@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { getDiagnostics } from "./api";
 
 type CopyState = "idle" | "busy" | "copied" | "manual" | "error";
 
@@ -41,9 +42,7 @@ export function DiagnosticsPanel() {
     setState("busy");
     setError(null);
     try {
-      const response = await fetch("/api/diagnostics");
-      if (!response.ok) throw new Error(`STR respondió ${response.status}`);
-      const body = await response.text();
+      const body = await getDiagnostics();
       setText(body);
       setState((await copyText(body)) ? "copied" : "manual");
     } catch (e) {

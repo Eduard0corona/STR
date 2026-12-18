@@ -9,12 +9,16 @@ type PendingBin = PendingReview["bins"][number];
 type Props = {
   data: Overview;
   refresh: () => Promise<void>;
-  openTrace: (kind: TraceKind, code: string) => void;
+  /** Sin él, los códigos se muestran sin enlace: el rol no ve Trazabilidad. */
+  openTrace?: (kind: TraceKind, code: string) => void;
+  /** Operador o Supervisor: los demás roles ven los bins en revisión pero no los atienden. */
+  canReview: boolean;
 };
 
 /** Un código que lleva a su trazabilidad. Vacío, no hay nada que buscar. */
 function TraceLink({ kind, code, openTrace }: { kind: TraceKind; code: string; openTrace: Props["openTrace"] }) {
   if (!code) return <>(vacío)</>;
+  if (!openTrace) return <>{code}</>;
   return (
     <button className="link" title={kind === "lot" ? "Ver la trazabilidad del lote" : "Ver la trazabilidad del bin"} onClick={() => openTrace(kind, code)}>
       {code}
@@ -29,7 +33,7 @@ const DONE: Record<Action, { label: string; cls: string }> = {
   reject: { label: "Rechazado", cls: "bad" },
 };
 
-function ReviewCard({ bin, onDone }: { bin: PendingBin; onDone: () => void }) {
+function ReviewCard({ bin, onDone, canReview }: { bin: PendingBin; onDone: () => void; canReview: boolean }) {
   const [busy, setBusy] = useState<Action | null>(null);
   const [done, setDone] = useState<Action | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +71,7 @@ function ReviewCard({ bin, onDone }: { bin: PendingBin; onDone: () => void }) {
       <p className="review-reason">
         {bin.reviewReason ?? "Sin motivo registrado"} · {kg(bin.netWeightKg)}
       </p>
+      {canReview && (
       <div className="review-actions">
         <button disabled={locked} onClick={() => void act("release", releaseBin)}>
           {busy === "release" ? "Liberando…" : "Liberar"}
@@ -75,6 +80,7 @@ function ReviewCard({ bin, onDone }: { bin: PendingBin; onDone: () => void }) {
           {busy === "reject" ? "Rechazando…" : "Rechazar"}
         </button>
       </div>
+      )}
       {done && (
         <p className="msg ok" role="status">
           Guardado. Se quita de la lista en cuanto se actualice.
@@ -90,7 +96,7 @@ function ReviewCard({ bin, onDone }: { bin: PendingBin; onDone: () => void }) {
 }
 
 /** Lo que el operador necesita ver y atender en la línea. */
-export default function Operation({ data, refresh, openTrace }: Props) {
+export default function Operation({ data, refresh, openTrace, canReview }: Props) {
   const active = data.activeLots;
   const pending = data.pendingReview;
 
@@ -137,7 +143,7 @@ export default function Operation({ data, refresh, openTrace }: Props) {
             </p>
             <div className="review-grid">
               {pending.bins.map((b) => (
-                <ReviewCard key={b.id} bin={b} onDone={() => void refresh()} />
+                <ReviewCard key={b.id} bin={b} canReview={canReview} onDone={() => void refresh()} />
               ))}
             </div>
             {pending.total > pending.bins.length && (

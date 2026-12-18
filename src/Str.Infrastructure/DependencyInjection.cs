@@ -22,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<IOutbox, EfOutbox>();
         services.AddScoped<TraceabilityQueries>();
         services.AddScoped<StatusQueries>();
+        services.AddScoped<Str.Infrastructure.Audit.AuditLog>();
         services.AddSingleton<IRejectedRequestLog>(sp => new EfRejectedRequestLog(sp.GetRequiredService<IServiceScopeFactory>()));
         services.TryAddSingleton(TimeProvider.System);
         // Primero, para que se detenga al último y su hora de parada quede después de la de los demás servicios.

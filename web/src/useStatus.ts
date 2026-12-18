@@ -9,23 +9,26 @@ const POLL_MS = 15000;
  * Estado de STR para la vista Técnico y la insignia de su pestaña. `refreshKey` lo vuelve a pedir en cada cambio, y
  * `refresh` en cuanto el técnico cambia algo que se ve en él (quitar una estación del latido).
  */
-export function useStatus(refreshKey: unknown) {
+export function useStatus(refreshKey: unknown, enabled = true) {
   const [status, setStatus] = useState<SystemStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   // Solo cuenta la respuesta de la consulta más reciente.
   const latest = useRef(0);
 
+  // Lo que la piden es su propio reloj o un cambio del overview, no la persona: no cuenta como uso de la sesión.
   useEffect(() => {
+    if (!enabled) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") setTick((t) => t + 1);
     }, POLL_MS);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
+    if (!enabled) return;
     const id = ++latest.current;
-    getStatus()
+    getStatus(true)
       .then((result) => {
         if (id !== latest.current) return;
         setStatus(result);
@@ -37,7 +40,7 @@ export function useStatus(refreshKey: unknown) {
         setStatus(null);
         setError(e instanceof Error ? e.message : "No se pudo consultar el estado de STR");
       });
-  }, [refreshKey, tick]);
+  }, [refreshKey, tick, enabled]);
 
   const refresh = useCallback(() => setTick((t) => t + 1), []);
 

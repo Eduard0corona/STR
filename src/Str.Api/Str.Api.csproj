@@ -7,6 +7,10 @@
     <ProjectReference Include="..\Str.Integrations.Erp\Str.Integrations.Erp.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- La lista de contraseñas comunes (SecLists, licencia MIT) va dentro del ensamblado: en planta no hay internet. -->
+    <EmbeddedResource Include="Security\common-passwords.txt" LogicalName="Str.Api.Security.common-passwords.txt" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Las pruebas montan los endpoints de integración solos, sin el resto de la composición de Program.cs. -->
     <InternalsVisibleTo Include="Str.Tests" />
   </ItemGroup>

@@ -24,6 +24,7 @@ cd web && npm run build                  # typecheck + build del frontend
 deploy/publish.sh                        # arma lo que se copia a planta (docs/despliegue.md)
 sudo deploy/update.sh                    # en planta, desde el paquete: actualiza (despliegue.md, sección 4)
 sudo deploy/certificados.sh servidor <ip> # en planta: certificado HTTPS de la autoridad propia (ADR 0021)
+sudo /opt/str/deploy/admin.sh crear <usuario> # en planta: el primer administrador (ADR 0022)
 ```
 
 El esquema está en migraciones de EF Core (`src/Str.Infrastructure/Persistence/Migrations`). En desarrollo la API
@@ -119,7 +120,6 @@ marcados en el código como `PROVISIONAL` o `PENDIENTE`. No tratarlos como defin
 | Bin de salida | Se liga con el pack más antiguo sin bin de la salida que manda el PLC. **Ya no se sostiene:** el PLC solo mandará el código del bin (11 de diciembre); falta cómo saber la salida (M6) |
 | Cierre de lote | Al llegar `BatchChange` de un lote se cierran los demás activos |
 | Salidas que llenan bins | `Traceability:BinOutletIds` |
-| Operador | Sin usuarios ni roles todavía |
 
 ## Preguntas abiertas con la planta
 
@@ -147,7 +147,7 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (338 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
+- `dotnet test Str.slnx` pasa completo (420 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
@@ -207,8 +207,17 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
 - HTTPS (ADR 0021): en planta STR escucha HTTPS en el 443 para las personas y HTTP en el 5080, que por ahora sigue
   sirviendo todo, con un certificado de una autoridad propia (`deploy/certificados.sh`). La vista Técnico avisa antes
   de que venza («Certificado»). Es la fase 1 del diseño de seguridad
-  (`docs/superpowers/specs/2026-12-17-seguridad-design.md`); usuarios, PIN y claves de equipos van en las siguientes.
+  (`docs/superpowers/specs/2026-12-17-seguridad-design.md`); PIN y claves de equipos van en las siguientes.
   Probado con systemd real en un contenedor, no en el servidor de planta.
+- Usuarios y roles (ADR 0022, fase 2 de seguridad): ASP.NET Core Identity con cookie de mismo origen `__Host-str`; todo
+  menos `/health` y `/integrations/*` pide sesión, y lo que cambia algo pide `X-STR-Request: 1`. Roles `Operador`,
+  `Supervisor`, `Calidad`, `Duenos`, `Soporte`, `Admin`, con una política por grupo de endpoints
+  (`Str.Api.Security.Policies`); el dashboard muestra solo las vistas del rol, más Usuarios y Bitácora. La sesión se
+  cierra a los 30 min sin uso (los refrescos mandan `X-STR-Background: 1` y no cuentan) o a las 12 h, y en cada request
+  se revisa que el usuario siga activo. Contraseña de 12 o más, sin las comunes; bloqueo de 5 intentos por 15 min.
+  La bitácora (`audit_log`) solo admite inserciones (trigger). El primer administrador se crea con `deploy/admin.sh`;
+  `update.sh` comprueba con `/health/ready`. Por HTTP solo quedan `/integrations/*` y `/health`; lo demás va a HTTPS. Las integraciones todavía no piden clave (fase 4), y el operador entra con
+  usuario y contraseña hasta el PIN de la estación (fase 3). Registrar lotes pide Supervisor.
 - Antes de salir a producción hay que quitar el panel «Simulador de la línea». En planta lo que manda se liga con los
   packs, bins y pesos reales, así que no se usa en cuanto pase fruta. Antes de quitarlo hace falta otra forma de
   registrar lotes (E1, E8). Detalle en `docs/despliegue.md`, «Pendiente».
