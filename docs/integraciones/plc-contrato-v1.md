@@ -144,6 +144,11 @@ Respuesta `200`: `{ "requestId": "D-000124", "accepted": true, "duplicate": fals
 así que el reenvío desde el CSV no duplica nada. Si la decisión llega antes que su lectura (por el orden del CSV), STR
 la aplica cuando llega la lectura.
 
+**Por confirmar (M14):** que el PLC mande la decisión siempre que ya haya mandado la lectura, también un rechazo, y
+que la guarde en el CSV si STR no responde. Si la respuesta de STR a la lectura se pierde en la red, el bin se detiene;
+si el operador no presiona continuar, se rechaza y hoy no va al CSV: STR se quedaría con el bin validado y ligado a su
+lote, o en revisión para siempre, con fruta que nunca entró a la línea.
+
 **Por confirmar (M13):** en una emergencia con STR caído, el operador valida a mano y libera con el botón, y solo los
 bins aceptados quedan en el CSV. Al reenviar esa lectura, ¿puede traer una marca de que se validó a mano? Sin ella,
 STR vuelve a validarla contra el lote, y si el lote ya cambió, el bin queda en revisión aunque la fruta ya pasó.
