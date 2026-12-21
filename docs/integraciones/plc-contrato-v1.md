@@ -135,6 +135,7 @@ Propuesta, **por confirmar (M14)**:
 
 | Campo | Obligatorio | Notas |
 |---|---|---|
+| `station` | sí | La misma estación de la lectura, no la del panel: STR busca el bin por estación y `readRequestId`. Con otra estación, la decisión no encuentra su bin y queda esperando. |
 | `readRequestId` | sí | El `requestId` de la lectura que quedó en revisión. |
 | `decision` | sí | `released` (el operador presionó continuar) o `rejected` (no lo presionó). |
 | `operator` | no | Quién decidió, si el panel lo sabe. Va a la bitácora; sin él queda «panel del PLC». |
