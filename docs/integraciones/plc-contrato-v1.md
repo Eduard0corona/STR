@@ -166,9 +166,15 @@ Respuesta `200`:
 | `review` | Deja el bin detenido y el operador decide con el botón (2). |
 | `released` / `rejected` | Ya hay una decisión del operador registrada. |
 | `pending` | STR lo guardó pero todavía no decide: la lectura espera en la cola o se está reintentando. Sigue esperando. |
-| `failed` | STR no pudo procesar la lectura tras sus reintentos y no la va a procesar. El operador decide con el botón, como con STR caído. |
+| `failed` | STR no pudo procesar la lectura tras sus reintentos y no la va a procesar. No suelta el bin (abajo). |
 
 `404` si STR no tiene esa lectura, por ejemplo porque recibió `400`. El PLC la trata como `failed`.
+
+Con `failed` la lectura no llegó a STR y su bin no existe ahí. No es como con STR caído: STR ya contestó, así que la
+lectura no queda en el CSV. Por eso el operador **no** la libera con el botón: una decisión sobre esa lectura no
+encontraría bin y la fruta entraría sin bin de entrada en STR. El bin se saca a mano o, cuando STR vuelva a funcionar,
+se hace leer otra vez. Esa segunda lectura lleva otro `requestId` y se procesa como nueva; reenviar el mismo
+`requestId` solo repite `failed`.
 
 ## 3. Peso de un bin de entrada
 
