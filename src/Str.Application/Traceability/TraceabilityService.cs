@@ -71,8 +71,9 @@ public sealed class TraceabilityService(
         Changed("inbound-bin");
     }
 
-    // Una decisión del botón que llegó antes que su lectura (el CSV del PLC fuera de orden) la estaba esperando. Vale la
-    // primera: el operador decide una vez por bin, y otra sería un error del PLC que queda a la vista.
+    // Las decisiones del botón que llegaron antes que su lectura (el CSV del PLC fuera de orden) la estaban esperando. Se
+    // aplican en el orden en que llegaron, igual que si hubieran llegado después de la lectura: la primera que se puede
+    // aplicar vale, y las demás quedan ignoradas con su motivo.
     private async Task ApplyWaitingDecisionsAsync(
         InboundBin bin, string station, string requestId, DateTimeOffset at, CancellationToken ct)
     {
@@ -83,8 +84,7 @@ public sealed class TraceabilityService(
             .ToListAsync(ct);
         if (waiting.Count == 0) return;
 
-        await ApplyDecisionAsync(waiting[0], bin, at, ct);
-        foreach (var other in waiting.Skip(1)) other.Ignore(bin, "El bin ya tenía otra decisión.");
+        foreach (var decision in waiting) await ApplyDecisionAsync(decision, bin, at, ct);
     }
 
     /// <summary>

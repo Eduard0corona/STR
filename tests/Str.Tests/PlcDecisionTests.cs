@@ -166,6 +166,23 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Waiting_decisions_end_the_same_as_if_they_came_after_their_reading()
+    {
+        var client = await Start();
+
+        // Liberar un «No read» no se aplica; el rechazo que sigue sí, como por el camino directo.
+        await Post(client, Decisions, Decision("D-1", "R-1", "released"));
+        await Post(client, Decisions, Decision("D-2", "R-1", "rejected"));
+        await WaitUntil(async () => await Query(db => db.ReceptionDecisions.CountAsync(Ct)) == 2);
+        await Post(client, Reads, Read("R-1", "No read"));
+
+        await WaitUntil(async () => (await Bin()).Status == InboundBinStatus.Rejected);
+        var outcomes = await Query(db => db.ReceptionDecisions.OrderBy(d => d.Id)
+            .Select(d => d.Outcome).ToListAsync(Ct));
+        Assert.Equal([ReceptionDecisionOutcome.Ignored, ReceptionDecisionOutcome.Applied], outcomes);
+    }
+
+    [Fact]
     public async Task A_waiting_decision_whose_reading_turns_out_valid_is_ignored()
     {
         await RegisterLot("L-1");
