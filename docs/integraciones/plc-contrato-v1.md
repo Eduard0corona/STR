@@ -180,9 +180,9 @@ Respuesta `200`:
 
 Con `failed` la lectura no llegó a STR y su bin no existe ahí. No es como con STR caído: STR ya contestó, así que la
 lectura no queda en el CSV. Por eso el operador **no** la libera con el botón: una decisión sobre esa lectura no
-encontraría bin y la fruta entraría sin bin de entrada en STR. El bin se saca a mano o, cuando STR vuelva a funcionar,
-se hace leer otra vez. Esa segunda lectura lleva otro `requestId` y se procesa como nueva; reenviar el mismo
-`requestId` solo repite `failed`.
+encontraría bin y la fruta entraría sin bin de entrada en STR. El bin se saca a mano: la línea no tiene relectura (19
+de diciembre). Reenviar el mismo `requestId` solo repite `failed`. **Por confirmar (M16):** cómo vuelve a entrar ese
+bin a la línea; si vuelve a pasar por el lector, esa lectura lleva otro `requestId` y STR la procesa como nueva.
 
 ## 3. Peso de un bin de entrada
 
