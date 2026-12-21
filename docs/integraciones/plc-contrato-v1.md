@@ -259,8 +259,11 @@ aviso al entrar ni al salir: por el latido (6) sabe si STR responde, y mientras 
 pasa y lo reenvía cuando STR vuelve (M4). El bin que llega en ese tiempo se detiene, el operador valida a mano si es el
 lote correcto y decide con el botón (2).
 
-Así STR no tiene un endpoint para el modo sin STR. El periodo queda en sus propios registros: cuándo no estuvo corriendo
-(`service_runs`, ADR 0016) y cuándo dejaron de llegar los latidos de cada estación.
+Así STR no tiene un endpoint para el modo sin STR. **Hoy el periodo solo queda registrado si STR estuvo caído**
+(`service_runs`, ADR 0016). Si lo que falla es la red entre el PLC y STR, con STR corriendo, no queda ningún registro:
+STR guarda en memoria solo el último latido de cada estación, y al volver el latido el hueco desaparece. Las lecturas
+de ese periodo llegan después con el reenvío del CSV y STR las valida entonces, sin saber que la línea las aceptó a mano
+(M13). **Pendiente:** guardar en la base los huecos de latido, o que el PLC avise al entrar y salir del modo.
 
 ## 6. Latido
 
