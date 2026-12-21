@@ -82,7 +82,8 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         }
     }
 
-    private Task<InboundBin> Bin() => Query(db => db.InboundBins.SingleAsync(Ct));
+    private Task<InboundBin> Bin(string requestId = "R-1") =>
+        Query(db => db.InboundBins.SingleAsync(b => b.RequestId == requestId, Ct));
     private Task<ReceptionDecision> OnlyDecision() => Query(db => db.ReceptionDecisions.SingleAsync(Ct));
 
     // El aviso de una decisión que no se aplicó sale en FlushAsync, después del commit: sin él, nadie se entera de que
@@ -98,7 +99,10 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task The_panel_releases_a_bin_in_review_and_the_status_follows()
     {
+        // Otro lote activo, para que una ligadura equivocada tenga a dónde ir.
+        await RegisterLot("L-OTRO");
         var client = await Start();
+        await Post(client, Reads, Read("R-0", "L-OTRO"));
         Assert.Equal("review", (await Json(await Post(client, Reads, Read("R-1", "L-NUEVO")))).GetProperty("decision").GetString());
 
         var response = await Post(client, Decisions, Decision("D-1", "R-1", "released"));
@@ -108,7 +112,7 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         await WaitUntil(async () => (await Bin()).Status == InboundBinStatus.Released);
         var bin = await Bin();
         Assert.Equal(ReceptionDecision.Panel, bin.ReviewedBy);
-        Assert.NotNull(bin.LotId);
+        Assert.Equal("L-NUEVO", (await Query(db => db.Lots.SingleAsync(l => l.Id == bin.LotId, Ct))).Code);
         var decision = await OnlyDecision();
         Assert.Equal((ReceptionDecisionOutcome.Applied, bin.Id), (decision.Outcome, decision.InboundBinId));
         var status = await Json(await client.GetAsync($"{Reads}/{Station}/R-1", Ct));
@@ -263,8 +267,8 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, again.StatusCode);
         Assert.Equal(HttpStatusCode.OK, weight.StatusCode);
-        Assert.Equal("123", (await Bin()).RequestId);
-        await WaitUntil(async () => (await Bin()).NetWeightKg == 401.5m);
+        Assert.Equal("123", (await Bin("123")).RequestId);
+        await WaitUntil(async () => (await Bin("123")).NetWeightKg == 401.5m);
     }
 
     // ---------- Bin de salida con su salida ----------
@@ -292,6 +296,25 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         await WaitUntil(async () => await Query(db => db.OutboundBins.AnyAsync(b => b.PackId != null, Ct)));
         var bin = await Query(db => db.OutboundBins.Include(b => b.Pack).SingleAsync(Ct));
         Assert.Equal((4, 2L, 402.7m), (bin.OutletId, bin.Pack!.SizerPackId, bin.NetWeightKg!.Value));
+    }
+
+    [Fact]
+    public async Task A_resent_outbound_bin_creates_nothing_new_and_a_reused_id_is_refused()
+    {
+        var client = await Start(processInbox: false);
+        string Outbound(int outletId) => JsonSerializer.Serialize(new
+        {
+            requestId = 45, station = "binfiller-3", outletId, binCode = "BIN-0001", netWeightKg = 402.7m,
+            occurredAt = "2026-12-19T09:02:10-07:00",
+        });
+
+        await Post(client, OutboundBins, Outbound(3));
+        var again = await Post(client, OutboundBins, Outbound(3));
+        var reused = await Post(client, OutboundBins, Outbound(4));
+
+        Assert.True((await Json(again)).GetProperty("duplicate").GetBoolean());
+        Assert.Equal(HttpStatusCode.Conflict, reused.StatusCode);
+        Assert.Equal(1, await Query(db => db.Inbox.CountAsync(Ct)));
     }
 
     // ---------- Requests mal formados ----------
