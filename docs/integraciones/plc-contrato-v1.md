@@ -158,8 +158,10 @@ cambia nada en STR.
 Respuesta `200`:
 
 ```json
-{ "requestId": "R-000124", "status": "review", "decidedAt": "2026-12-11T08:15:31-07:00" }
+{ "requestId": "R-000124", "status": "review", "decidedAt": null }
 ```
+
+`decidedAt` solo trae valor con `released` o `rejected`: es cuando se registró la decisión del operador.
 
 | `status` | Qué hace el PLC |
 |---|---|
