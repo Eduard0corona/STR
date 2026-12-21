@@ -85,6 +85,10 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
     private Task<InboundBin> Bin() => Query(db => db.InboundBins.SingleAsync(Ct));
     private Task<ReceptionDecision> OnlyDecision() => Query(db => db.ReceptionDecisions.SingleAsync(Ct));
 
+    // El aviso de una decisión que no se aplicó sale en FlushAsync, después del commit: sin él, nadie se entera de que
+    // el panel decidió algo que STR no registró.
+    private Task WaitForWarning() => WaitUntil(() => Task.FromResult(_probe.Flushed.Contains("warning")));
+
     private Task WaitForDecisionOutcome(ReceptionDecisionOutcome? notThis = null) =>
         WaitUntil(async () => await Query(db => db.ReceptionDecisions.AnyAsync(
             d => notThis == null || d.Outcome != notThis, Ct)));
@@ -152,6 +156,7 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(ReceptionDecisionOutcome.Ignored, decision.Outcome);
         Assert.Contains("no estaba en revisión", decision.Note);
         Assert.Equal(InboundBinStatus.Validated, (await Bin()).Status);
+        await WaitForWarning();
     }
 
     [Fact]
@@ -167,6 +172,7 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         await WaitUntil(async () => await Query(db => db.ReceptionDecisions.CountAsync(
             d => d.Outcome == ReceptionDecisionOutcome.Ignored, Ct)) == 1);
         Assert.Equal(InboundBinStatus.Rejected, (await Bin()).Status);
+        await WaitForWarning();
     }
 
     [Fact]
@@ -202,6 +208,7 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         await WaitForDecisionOutcome(ReceptionDecisionOutcome.WaitingForRead);
         Assert.Equal(ReceptionDecisionOutcome.Ignored, (await OnlyDecision()).Outcome);
         Assert.Equal(InboundBinStatus.PendingReview, (await Bin()).Status);
+        await WaitForWarning();
     }
 
     // ---------- requestId como número ----------
