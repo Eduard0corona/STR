@@ -17,6 +17,21 @@ inicia, qué evento manda el PLC y si el bin espera detenido. Lo que conteste se
   revisión), qué hace si STR no responde a tiempo, cómo suelta un bin en revisión y si el peso trae el identificador
   de su lectura (M5, M12).
 
+## Lo que respondió el 19 de diciembre
+
+- **Cambio 3:** si no pudo leer, el PLC manda `"No read"` en el campo del código.
+- **Cambio 4:** no hay reversa ni relectura. El cambio 5 se vuelve el 3: sin lectura, el bin queda en revisión.
+- **Cambio 6:** el PLC espera `valid` para soltar el bin. Si STR no responde en 5 s, el bin se detiene y el operador
+  valida a mano si es el lote correcto.
+- **Cambios 11 y 12:** el operador decide con el botón de continuar del panel de Rochin, conectado al PLC; si no lo
+  presiona, el bin se rechaza. Se decidió que así sea siempre, con STR funcionando o caído, y que el PLC le mande la
+  decisión a STR ([ADR 0023](../decisiones/0023-liberacion-con-el-boton-del-plc.md)).
+- **Cambio 13:** el peso no trae hoy el id de su lectura, pero se puede agregar. Si el peso llega siempre después de
+  la validación depende de la posición de la cámara.
+- **Cambios 14 y 15:** el PLC siempre pesa; si no pudo, manda un número aleatorio (nunca ha pasado). No hay repesaje
+  ni peso a mano. Falta pedirle que mande el peso vacío o una marca de error (M12).
+- **Sin respuesta:** el cambio de lote (8 a 10) y lo que espera el PLC cuando el lote no es válido (cambio 7).
+
 ## Diagrama
 
 Cada cambio lleva un número para ubicarlo en la tabla.
