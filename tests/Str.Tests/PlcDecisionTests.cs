@@ -143,6 +143,40 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Of_two_decisions_waiting_for_the_same_reading_the_first_wins()
+    {
+        var client = await Start();
+
+        // El CSV fuera de orden: dos decisiones contrarias antes que su lectura.
+        await Post(client, Decisions, Decision("D-1", "R-1", "rejected"));
+        await Post(client, Decisions, Decision("D-2", "R-1", "released"));
+        await WaitUntil(async () => await Query(db => db.ReceptionDecisions.CountAsync(Ct)) == 2);
+        await Post(client, Reads, Read("R-1", "L-NUEVO"));
+
+        await WaitUntil(async () => await Query(db => db.ReceptionDecisions.AllAsync(
+            d => d.Outcome != ReceptionDecisionOutcome.WaitingForRead, Ct)));
+        var outcomes = await Query(db => db.ReceptionDecisions.OrderBy(d => d.Id)
+            .Select(d => d.Outcome).ToListAsync(Ct));
+        Assert.Equal([ReceptionDecisionOutcome.Applied, ReceptionDecisionOutcome.Ignored], outcomes);
+        Assert.Equal(InboundBinStatus.Rejected, (await Bin()).Status);
+    }
+
+    [Fact]
+    public async Task A_waiting_decision_whose_reading_turns_out_valid_is_ignored()
+    {
+        await RegisterLot("L-1");
+        var client = await Start();
+        await Post(client, Decisions, Decision("D-1", "R-1", "rejected"));
+        await WaitForDecisionOutcome();
+
+        await Post(client, Reads, Read("R-1", "L-1"));
+
+        await WaitUntil(async () => (await OnlyDecision()).Outcome == ReceptionDecisionOutcome.Ignored);
+        Assert.Equal(InboundBinStatus.Validated, (await Bin()).Status);
+        await WaitForWarning();
+    }
+
+    [Fact]
     public async Task A_decision_for_a_valid_bin_changes_nothing_and_stays_on_record()
     {
         await RegisterLot("L-1");
