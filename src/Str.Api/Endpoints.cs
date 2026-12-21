@@ -65,6 +65,14 @@ public static class Endpoints
             PlcReception reception, ILogger<PlcReception> log, CancellationToken ct) =>
             await PlcReplyAsync(() => reception.ReadStatusAsync(station, requestId, ct), log, ct));
 
+        app.MapPost("/integrations/plc/v1/reception/decisions", async (HttpRequest request, PlcReception reception,
+            ILogger<PlcReception> log, CancellationToken ct) =>
+            await PlcReplyAsync(async () => await reception.DecisionAsync(await ReadBodyAsync(request, ct), ct), log, ct));
+
+        app.MapPost("/integrations/plc/v1/outbound-bins", async (HttpRequest request, PlcReception reception,
+            ILogger<PlcReception> log, CancellationToken ct) =>
+            await PlcReplyAsync(async () => await reception.OutboundBinAsync(await ReadBodyAsync(request, ct), ct), log, ct));
+
         app.MapPost("/integrations/plc/v1/reception/weights", async (HttpRequest request, PlcReception reception,
             ILogger<PlcReception> log, CancellationToken ct) =>
             await PlcReplyAsync(async () => await reception.WeightAsync(await ReadBodyAsync(request, ct), ct), log, ct));

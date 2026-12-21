@@ -77,7 +77,7 @@ export default function App() {
 
         {/* Las vistas se quedan montadas: al cambiar de pestaña no se pierde una búsqueda ni lo escrito en el simulador. */}
         <div className="view" hidden={view !== "operacion"}>
-          {data ? <Operation data={data} refresh={refresh} openTrace={openTrace} /> : !error && <p className="hint">Cargando…</p>}
+          {data ? <Operation data={data} openTrace={openTrace} /> : !error && <p className="hint">Cargando…</p>}
         </div>
         <div className="view" hidden={view !== "trazabilidad"}>
           <Trace request={traceRequest} />

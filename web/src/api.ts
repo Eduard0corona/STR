@@ -172,6 +172,33 @@ async function sendPlc<T>(url: string, body: unknown): Promise<T> {
 }
 
 export const sendPlcRead = (body: PlcReadBody) => sendPlc<PlcReadReply>("/integrations/plc/v1/reception/reads", body);
+
+/** La decisión del operador con el botón del panel (ADR 0023). */
+export type PlcDecisionBody = {
+  requestId: string;
+  station: string;
+  readRequestId: string;
+  decision: "released" | "rejected";
+  operator?: string;
+  occurredAt: string;
+  resent?: boolean;
+};
+
+/** Bin de salida del v1: el PLC manda el bin y la salida donde se llenó (M6). */
+export type PlcOutboundBinBody = {
+  requestId: string;
+  station: string;
+  outletId: number;
+  binCode: string;
+  netWeightKg?: number;
+  occurredAt: string;
+  resent?: boolean;
+};
+
+export const sendPlcDecision = (body: PlcDecisionBody) =>
+  sendPlc<PlcWeightReply>("/integrations/plc/v1/reception/decisions", body);
+export const sendPlcOutboundBin = (body: PlcOutboundBinBody) =>
+  sendPlc<PlcWeightReply>("/integrations/plc/v1/outbound-bins", body);
 export const sendPlcWeight = (body: PlcWeightBody) =>
   sendPlc<PlcWeightReply>("/integrations/plc/v1/reception/weights", body);
 export const getPlcReadStatus = (station: string, requestId: string) =>

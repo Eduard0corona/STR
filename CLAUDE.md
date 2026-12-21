@@ -151,7 +151,7 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (338 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
+- `dotnet test Str.slnx` pasa completo (353 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
@@ -159,22 +159,23 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
   la fruta se mezcla en la línea.
 - El dashboard tiene cuatro vistas, con la vista en el hash (`#/operacion`, `#/trazabilidad`, `#/tecnico`,
   `#/simulador`); funciona en monitor, pantalla táctil y teléfono. Operación muestra los bins en revisión del más viejo
-  al más nuevo, hasta 100 y con el total, no solo los de las lecturas recientes, con Liberar y Rechazar. Se decidió
-  (19 de diciembre, ADR 0023) que el operador libera o rechaza con el botón del panel de Rochin y el PLC le manda la
-  decisión a STR; falta construirlo, y entonces los botones de Operación se quitan.
+  al más nuevo, hasta 100 y con el total, no solo los de las lecturas recientes, sin botones: se liberan o se rechazan
+  con el botón del panel de Rochin y el PLC le manda la decisión a STR (ADR 0023).
 - La vista Técnico muestra la salud de cada componente (STR, base, Sizer, PLC, ERP), la configuración sin secretos y
   cuándo no estuvo corriendo STR (`GET /api/status`, ADR 0016). La salud no llama al Sizer: sale de la base y de lo
   que `SizerCallGate`, el worker de suscripción y el endpoint del callback registran en `SizerConnectionStatus`. Si el
   callback funciona se sabe por el callback, no por el inbox, que también recibe lo que trae la recuperación. Las corridas quedan en
   `service_runs`, y la trazabilidad de un lote avisa si STR no corrió mientras estaba en la línea.
 - Del contrato v1 del PLC (ADR 0019) están construidos, antes de que el mecatrónico lo valide, la recepción y el
-  latido. Falta la decisión del operador (ADR 0023) y el bin de salida con su salida (M6); el modo sin STR no lleva
-  endpoint (19 de diciembre). La lectura (`POST /integrations/plc/v1/reception/reads`) entra
+  latido; tras la junta del 19 de diciembre, también la decisión del operador (`POST /reception/decisions`, guardada en
+  `reception_decisions` y aplicada cuando llega su lectura si llegó antes), el bin de salida con su salida
+  (`POST /outbound-bins`), «No read» como lectura fallida y el `requestId` como número. El modo sin STR no lleva
+  endpoint. La lectura (`POST /integrations/plc/v1/reception/reads`) entra
   al inbox con la clave `v1:estación:requestId`, despierta al `InboxProcessor` (`IInboxSignal`) y espera hasta
   `Plc:DecisionWaitMilliseconds` (3 s) para contestar `valid` o `review`; si no alcanza, `202`, y el PLC consulta el
   estado. El bin guarda el `requestId` (`UNIQUE (station, request_id)`), y el peso que trae ese id queda en su bin,
-  esté como esté. Un id repetido con otro contenido responde `409`. El simulador del dashboard manda la recepción con el
-  v1 (estación `simulador`) y el bin de salida con el provisional; Trazabilidad y Operación muestran la estación y el
+  esté como esté. Un id repetido con otro contenido responde `409`. El simulador del dashboard manda todo con el v1
+  (estaciones `simulador` y `simulador-salida`), incluida la decisión del botón; Trazabilidad y Operación muestran la estación y el
   `requestId` de cada bin de entrada.
 - Prueba de carga de la lectura v1 (`docs/pruebas/2026-12-14-carga-plc-v1.md`), en un contenedor y no en planta: con 1
   a 8 estaciones mandando de una lectura a la vez contesta en unos 0.1 s, y una ráfaga de hasta 400 se contesta

@@ -1,7 +1,7 @@
 # 0023. La liberación de un bin en revisión se hace con el botón del PLC
 
-**Estado:** aceptada (19 de diciembre de 2026). Falta construirla en STR y acordar con el mecatrónico el formato del
-request de la decisión (M14).
+**Estado:** aceptada (19 de diciembre de 2026) y construida el 21 de diciembre. Falta acordar con el mecatrónico el
+formato del request de la decisión (M14).
 
 ## Contexto
 Cuando STR no puede validar el lote de un bin de recepción (lote no registrado, lote cerrado, código ilegible), el
@@ -31,9 +31,11 @@ el botón del PLC y avisarle a STR, o permitir las dos.
 
 ## Consecuencias
 - E2 queda respondida: la pantalla de liberación es el panel de Rochin.
-- Los endpoints `/api/inbound-bins/{id}/release` y `/reject` dejan de usarse desde el dashboard. Se quitan al construir el request de la decisión, no antes, para no dejar a la línea sin forma de liberar
-  mientras tanto.
-- Quién liberó un bin deja de ser un usuario de STR. Si el request trae quién lo decidió (M14), se guarda; si no, queda
-  como «panel del PLC» en la bitácora.
+- Los endpoints `/api/inbound-bins/{id}/release` y `/reject` ya no los usa el dashboard. Se quitan después de fusionar
+  los usuarios (PR #33), que los toca.
+- Quién liberó un bin deja de ser un usuario de STR. Si el request trae quién lo decidió (`operator`), se guarda en el
+  bin; si no, queda como «panel del PLC».
+- Un bin sin código de lote («No read») que el operador libera con el botón sigue en revisión en STR: no se sabe de qué
+  lote es la fruta. Falta decidir con el encargado cómo se le asigna el lote.
 - Falta acordar el formato del request (M14) y cómo se distingue, en lo que se reenvía desde el CSV, un bin liberado a
   mano durante la emergencia (M13).
