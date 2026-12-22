@@ -392,8 +392,8 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         var lot = await Query(db => db.Lots.SingleAsync(Ct));
         Assert.Equal((lot.Id, LotStatus.Pending), (bin.LotId!.Value, lot.Status));
         // STR lo habría validado: no avisa, solo lo cuenta. La lectura contesta en cuanto confirma, antes del flush de sus
-        // avisos: hay que esperarlo, o un aviso de más llegaría después de la aserción.
-        await WaitUntil(() => Task.FromResult(Volatile.Read(ref _probe.FlushCalls) >= 1));
+        // avisos: hay que esperar a que salgan. Su «changed» sale en el mismo flush que saldría un aviso de más.
+        await WaitUntil(() => Task.FromResult(_probe.Flushed.Contains("changed")));
         Assert.DoesNotContain("warning", _probe.Flushed);
     }
 
