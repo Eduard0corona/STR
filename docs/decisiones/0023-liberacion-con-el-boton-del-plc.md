@@ -48,5 +48,5 @@ el botón del PLC y avisarle a STR, o permitir las dos.
   bin; si no, queda como «panel del PLC».
 - Un bin sin código de lote («No read») que el operador libera con el botón queda rechazado en STR, como uno de un lote
   no registrado: se saca de la línea a mano. Eso responde la pregunta E18.
-- Falta acordar el formato del request (M14) y cómo se distingue, en lo que se reenvía desde el CSV, un bin liberado a
-  mano durante la emergencia (M13).
+- Falta acordar el formato del request (M14). Lo que se reenvía desde el CSV se distingue por `"resent": true`; falta
+  confirmar que el reenvío la trae siempre (M13).
