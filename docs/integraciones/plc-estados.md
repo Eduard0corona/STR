@@ -29,7 +29,7 @@ inicia, qué evento manda el PLC y si el bin espera detenido. Lo que conteste se
 - **Cambio 13:** el peso no trae hoy el id de su lectura, pero se puede agregar. Si el peso llega siempre después de
   la validación depende de la posición de la cámara.
 - **Cambios 14 y 15:** el PLC siempre pesa; si no pudo, manda un número aleatorio (nunca ha pasado). No hay repesaje
-  ni peso a mano. Falta pedirle que mande el peso vacío o una marca de error (M12).
+  ni peso a mano. Falta pedirle que mande el peso vacío o una marca de error (M17).
 - **Sin respuesta:** el cambio de lote (8 a 10) y lo que espera el PLC cuando el lote no es válido (cambio 7).
 
 ## Diagrama
