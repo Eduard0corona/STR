@@ -4,7 +4,6 @@ namespace Str.Api.Security;
 public static class Policies
 {
     public const string ViewOperation = nameof(ViewOperation);
-    public const string ReviewBins = nameof(ReviewBins);
     public const string RegisterLots = nameof(RegisterLots);
     public const string Trace = nameof(Trace);
     public const string Health = nameof(Health);
@@ -17,7 +16,6 @@ public static class Policies
     public static readonly IReadOnlyDictionary<string, string[]> RolesOf = new Dictionary<string, string[]>
     {
         [ViewOperation] = [.. Roles.All],
-        [ReviewBins] = [Roles.Operador, Roles.Supervisor],
         [RegisterLots] = [Roles.Supervisor],
         [Trace] = [Roles.Supervisor, Roles.Calidad, Roles.Duenos, Roles.Soporte, Roles.Admin],
         [Health] = [Roles.Supervisor, Roles.Soporte, Roles.Admin],

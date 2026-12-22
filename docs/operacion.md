@@ -44,16 +44,41 @@ cada evento.
 
 ## Recepción
 
-**Un bin quedó en revisión.** Aparece en la vista Operación con el motivo:
+**Un bin quedó en revisión.** El PLC lo detiene y aparece en la vista Operación con el motivo, sin botones. El operador
+decide con el botón del panel de Rochin: si presiona continuar, el bin sigue; si no, se rechaza. El PLC le avisa a STR
+(ADR 0023).
 
 | Motivo | Qué hacer |
 |---|---|
-| Código vacío | No se leyó el código. STR no puede liberarlo, porque no sabe de qué lote es: «Rechazar» y sacarlo a mano, o volver a pasarlo por el lector. |
-| Lote no registrado | El lote no existe en STR. «Liberar» lo registra y lo activa, así que hazlo solo si la validación visual confirma que el lote es correcto; si no, «Rechazar» y sacarlo a mano. |
-| Lote ya cerrado | El lote ya terminó. Hoy, liberarlo reabre el lote: hazlo solo si de verdad sigue ese lote (pregunta E15, sin decidir). |
+| Código vacío | No se leyó el código («No read»). No presiones continuar: sácalo de la línea a mano. Si se presiona, STR lo registra como rechazado y avisa que hay que sacarlo. |
+| Lote no registrado | El lote no existía en STR cuando se leyó. No presiones continuar: sácalo de la línea a mano. Si se presiona y el lote sigue sin registrarse, STR no lo crea: registra el bin como rechazado y avisa que hay que sacarlo. Si alguien registró el lote antes, el bin se libera en él. Si el PLC no recibió la respuesta de STR (ver abajo), el bin entró a la línea y no se saca. |
+| Lote ya cerrado | El lote ya terminó. Hoy, continuar reabre el lote: hazlo solo si de verdad sigue ese lote (pregunta E15, sin decidir). |
+
+Si el panel rechaza un bin que STR había validado (la respuesta de STR no le llegó al PLC), STR lo registra rechazado y
+avisa. Una segunda decisión para un bin ya decidido no cambia nada, y también se avisa. Una decisión cuya lectura no ha
+llegado se ve en la vista Técnico, «Decisiones del panel sin lectura», hasta que llega; si se queda ahí, esa lectura no
+llegó: revisa con la línea qué pasó con el bin.
+
+El aviso de sacar un bin solo vale si el PLC recibió la respuesta `review` de STR y el bin sigue detenido. Si el PLC no
+la recibió (STR caído, la red o un `503`), lo trata como STR caído: el operador valida a mano, presiona continuar y el
+bin entra a la línea; su lectura va al CSV. Ese bin no se saca, aunque STR haya avisado antes: cuando la lectura vuelve
+del CSV, STR lo registra «Liberado a mano (CSV)» y corrige el rechazo. Depende de que el CSV solo guarde bins aceptados
+y de que el reenvío traiga `"resent": true` (M5 y M13, por confirmar con el mecatrónico).
+
+Un bin que el operador dejó pasar mientras STR estaba caído llega después, reenviado desde el CSV del PLC. STR lo
+registra liberado con el lote de su código, aunque no lo tuviera registrado (lo crea) o ya hubiera cerrado, y sin lote
+si fue «No read». No activa el lote: eso lo hace la primera lectura en vivo. Avisa en el dashboard solo de los que no
+habría validado. Su fruta ya está empacada: no hay nada que sacar de la
+línea. Un lote creado así queda registrado, y las lecturas en vivo de ese código salen válidas después. Esos bins
+aparecen como «Liberado a mano (CSV)», y la vista Técnico («Liberadas a mano desde el CSV») y el diagnóstico dicen
+cuántos van, en total y en los últimos 30 días: si son muchos, STR o la red se están cayendo seguido.
+
+El aviso del dashboard es momentáneo: solo lo ven las pantallas abiertas, y el siguiente aviso lo reemplaza. Lo que
+queda es «Decisiones del panel con motivo», en la vista Técnico y en el diagnóstico: las 20 decisiones más recientes que
+STR no aplicó tal como llegaron. Si ahí aparece un bin liberado sin lote registrado, búscalo en la línea y sácalo.
 
 Mientras no haya otra forma, los lotes se registran desde el panel «Simulador de la línea», que se quita antes de
-producción (despliegue.md, «Pendiente»), o al liberar un bin de un lote no registrado.
+producción (despliegue.md, «Pendiente»).
 
 **El peso de un bin no aparece, o quedó en otro bin.** Con el contrato provisional es un defecto conocido: el peso va a
 la lectura más antigua sin peso de la estación y se salta las que están en revisión. Con un bin en revisión, su peso

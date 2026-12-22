@@ -54,15 +54,6 @@ public sealed class DashboardAuthorizationTests(PostgresFixture pg) : IAsyncLife
         s.AddSignalR();
     }
 
-    private async Task<long> BinInReviewAsync()
-    {
-        await using var db = pg.CreateContext();
-        var bin = InboundBin.NeedsReview("recepcion-1", "L-X", "Lote no registrado", DateTimeOffset.UtcNow);
-        db.InboundBins.Add(bin);
-        await db.SaveChangesAsync();
-        return bin.Id;
-    }
-
     private async Task<HttpResponseMessage> SendAs(string? role, string method, string url)
     {
         var client = role is null ? _host.NewClient() : await _host.SignedInAs("u-" + Guid.NewGuid().ToString("N")[..8], role);
@@ -74,8 +65,6 @@ public sealed class DashboardAuthorizationTests(PostgresFixture pg) : IAsyncLife
     [Theory]
     [InlineData("GET", "/api/overview", null, 401)]
     [InlineData("GET", "/api/overview", Roles.Duenos, 200)]
-    [InlineData("POST", "/api/inbound-bins/999/release", Roles.Duenos, 403)]
-    [InlineData("POST", "/api/inbound-bins/999/release", Roles.Operador, 404)]
     [InlineData("POST", "/api/lots", Roles.Operador, 403)]
     [InlineData("POST", "/api/lots", Roles.Supervisor, 200)]
     [InlineData("GET", "/api/trace/lot?code=X", Roles.Operador, 403)]
@@ -93,31 +82,24 @@ public sealed class DashboardAuthorizationTests(PostgresFixture pg) : IAsyncLife
         Assert.Equal(expected, (int)(await SendAs(role, method, url)).StatusCode);
 
     [Fact]
-    public async Task The_release_is_recorded_with_the_signed_in_user()
+    public async Task A_failed_lot_registration_leaves_no_audit_entry()
     {
-        var id = await BinInReviewAsync();
         var client = await _host.SignedInAs("ana", Roles.Supervisor);
 
-        // Lo que mande el cuerpo ya no cuenta: el nombre sale de la sesión.
-        var response = await client.PostAsJsonAsync($"/api/inbound-bins/{id}/release", new { user = "otro" });
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/lots", new { code = " " })).StatusCode);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         await using var db = pg.CreateContext();
-        Assert.Equal("ana", (await db.InboundBins.SingleAsync(b => b.Id == id)).ReviewedBy);
-        var entry = await db.AuditLog.SingleAsync(a => a.Action == "bin-released");
-        Assert.Equal("ana", entry.UserName);
-        Assert.Equal($"bin {id}", entry.Target);
+        Assert.False(await db.AuditLog.AnyAsync(a => a.Action == "lot-registered"));
     }
 
     [Fact]
-    public async Task A_failed_release_leaves_no_audit_entry()
+    public async Task The_old_review_endpoints_are_gone()
     {
+        // Un bin en revisión se libera o se rechaza con el botón del panel de Rochin (ADR 0023), no desde el dashboard.
         var client = await _host.SignedInAs("ana", Roles.Supervisor);
 
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/api/inbound-bins/999/release", null)).StatusCode);
-
-        await using var db = pg.CreateContext();
-        Assert.False(await db.AuditLog.AnyAsync(a => a.Action == "bin-released"));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/api/inbound-bins/1/release", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/api/inbound-bins/1/reject", null)).StatusCode);
     }
 
     [Fact]

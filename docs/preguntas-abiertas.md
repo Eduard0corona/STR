@@ -6,27 +6,27 @@ Las respuestas se copian textuales, con fecha y quién respondió. No resolver p
 
 ### Para el mecatrónico (PLC Rochin)
 
-Respondió el 11 de diciembre de 2026 (abajo, en «Respondidas»). M2, M7 y M8 quedaron cerradas; lo que sigue es lo que
-faltó en las demás.
+Respondió el 11 y el 19 de diciembre de 2026 (abajo, en «Respondidas»). M2, M3, M4, M7, M8, M10 y M11 quedaron
+cerradas; lo que sigue es lo que falta de las demás y lo que salió de la junta del 19.
 
 | # | Pregunta | Por qué importa |
 |---|---|---|
-| M1 | ¿Qué marca y modelo es el PLC? El protocolo ya está: API REST, y Modbus TCP como segunda opción. | Define el adaptador si se usa Modbus. |
-| M3 | El id único de cada request: ¿es un consecutivo o un identificador como un GUID? ¿Es único por estación o en todo el PLC? ¿Se reinicia, por ejemplo al reiniciar el PLC? | La clave del inbox es `station:eventId`: si el id se reinicia, un evento nuevo se tomaría por repetido y se perdería. |
-| M4 | Lo que guarda en el CSV cuando STR no responde: ¿el PLC lo reenvía solo cuando STR vuelve, o alguien tiene que importar el archivo? ¿Con el mismo id único y en el mismo orden? | Si lo reenvía con el mismo id, el inbox descarta lo repetido. Si hay que importarlo, STR necesita una forma de cargarlo. |
-| M5 | El PLC detiene el bin y espera 5 s. ¿Qué espera en la respuesta: válido, inválido, en revisión? ¿Qué hace con el bin si STR no responde a tiempo? Con un bin en revisión, ¿cómo se entera de que el operador lo liberó o lo rechazó: vuelve a consultar a STR, cada cuánto? ¿El peso llega siempre después de la validación? | Hoy STR solo confirma que recibió el evento: la validación tiene que ir en la respuesta. Y el defecto conocido del peso depende del orden lectura, validación y peso. |
-| M6 | En la salida el PLC solo manda el código del bin. ¿Dice también la estación o el lector donde se leyó? Si cada bin filler tiene su lector, STR puede saber la salida por configuración. | Sin la salida, STR no sabe con qué pack ligar el bin: hoy lo liga con el pack más antiguo sin bin de esa salida. **La más importante.** |
-| M9 | Para probar: una PC con dos conexiones de red, una a la red de trazabilidad y otra a la del PLC. ¿Es para las pruebas o también para el servidor de STR en planta? ¿Qué es «Route 200»? ¿Nos pueden dar el mapa de registros o un PLC de pruebas? | Para probar contra el PLC real y saber cómo va conectado el servidor. |
-| M10 | El latido por API REST: ¿cada cuánto y qué datos trae? | Para distinguir una línea parada de un PLC sin comunicación (ADR 0016). |
-| M11 | En una emergencia la línea podría seguir sin STR: ¿quién lo decide y cómo se entera STR de cuándo entró y salió de ese modo? | Para que el periodo sin trazabilidad quede registrado. Se complementa con E12. |
-| M12 | ¿Los estados de la recepción de [integraciones/plc-estados.md](integraciones/plc-estados.md) corresponden a lo que hace la línea? ¿Qué evento manda el PLC en cada cambio y quién lo inicia? | Define qué manda el PLC cuando falla una lectura o un pesaje y si el peso puede traer el identificador de su lectura. |
+| M1 | ¿Qué modelo de Allen-Bradley es? ¿El SCADA corre en la misma PC que el servidor de STR? | Define el adaptador si se usa Modbus, y qué comparte el servidor de STR. |
+| M5 | Si el lote no es válido, ¿qué espera el PLC en la respuesta: `review` u otro valor? ¿El peso llega siempre después de la validación? (Pendiente de definir por la posición de la cámara.) | El PLC ya confirmó `valid` para soltar el bin. El orden entre validación y peso decide si el peso de un bin puede caer en otro. |
+| M6 | La salida que el PLC manda con el bin de salida, ¿usa la misma numeración que las salidas del Sizer? | Si no, STR necesita una tabla de equivalencias en la configuración para ligar el bin con el pack de su salida. |
+| M9 | ¿Nos pueden dar el mapa de registros o un PLC de pruebas? (Por definir.) | Para probar contra el PLC real antes de la instalación. |
+| M12 | Los estados de la recepción de [integraciones/plc-estados.md](integraciones/plc-estados.md): falta el cambio de lote (cambios 8 a 10). Cuando llega el primer bin de otro lote, ¿el PLC puede detenerlo hasta que el operador confirme? ¿Necesita una señal para soltarlo? | Evita cambiar de lote por una lectura equivocada. Lo del encargado es E16. |
+| M13 | En una emergencia con STR caído, el operador libera con el botón y el bin aceptado va al CSV. Al reenviarlo, ¿trae siempre `"resent": true`? | Es la marca de «validado a mano»: con ella STR registra el bin como liberado, con el lote que trae (decisión del 22 de diciembre, ADR 0023). Sin ella, STR la vuelve a validar, y si el lote no está registrado o ya cambió, el bin queda en revisión aunque la fruta ya pasó. |
+| M14 | Con STR funcionando, el operador decide con el botón un bin en revisión (decisión del 19 de diciembre). ¿Qué datos manda el PLC a STR con esa decisión: liberado o rechazado, el id de la lectura, quién lo decidió? ¿Puede mandarla con la estación de la lectura y no la del panel? ¿La manda siempre que ya mandó la lectura, también un rechazo, y la guarda en el CSV si STR no responde? | STR registra la decisión en lugar de tomarla. Ver la [ADR 0023](decisiones/0023-liberacion-con-el-boton-del-plc.md). |
+| M16 | Un bin que STR no pudo procesar (`failed`) se saca a mano, porque la línea no tiene relectura. ¿Cómo vuelve a entrar después? ¿Vuelve a pasar por el lector, con un id nuevo? | Si entra sin pasar por el lector, la fruta queda sin bin de entrada en STR. |
+| M17 | Si no pudo pesar, el PLC manda un número aleatorio. ¿Puede mandar el peso vacío o una marca de error? ¿El texto exacto de una lectura fallida es «No read»? | Un número inventado se registraría como el peso real del bin y llegaría al ERP. |
+| M15 | Con HTTPS, ¿se puede instalar la autoridad de la planta en el equipo que manda los requests (PLC o SCADA)? ¿Puede mandar un encabezado con una clave, por ejemplo `X-STR-Key`? | Para que STR acepte solo al PLC (fase de claves de equipos). |
 
 ### Para el encargado
 
 | # | Pregunta | Por qué importa |
 |---|---|---|
 | E1 | ¿El lote se valida contra el lote asignado al Sizer o contra el ERP? ¿Quién lo decide y para cuándo? | Hoy se valida contra lotes registrados en STR. |
-| E2 | ¿La pantalla con el botón de liberación es parte de STR o del panel de Rochin? | Define alcance del frontend. |
 | E4 | ¿Los bins de entrada traen código único por bin, o solo el código de lote? | Hoy una lectura equivale a un bin. Con código por bin, el peso se podría ligar a su propia lectura. |
 | E5 | ¿Se permite repesar un bin? ¿El segundo peso reemplaza al primero? | Distinguir repesaje de duplicado. |
 | E6 | ¿Los bins se reutilizan con el mismo código? | Si sí, el código solo no puede ser único. |
@@ -146,6 +146,73 @@ Junta del 11 de diciembre. Preguntas M1 a M11; M12 (los estados de la recepción
 
 **M11. Si STR cae, ¿el PLC puede seguir trabajando sin STR y avisar cuándo entra y sale de ese modo?**
 > En un caso de emergencia, se podría.
+
+### 19 de diciembre de 2026 — Mecatrónico
+
+Junta del 19 de diciembre. Respuestas como las anotó el equipo de desarrollo durante la junta.
+
+**M1. ¿Qué marca y modelo es el PLC?**
+> La PC tendría SCADA y el PLC sería Allen-Bradley
+
+**M3. El id único de cada request: ¿consecutivo o GUID? ¿Único por estación o en todo el PLC? ¿Se reinicia?**
+> Numero consecutivo int. Un Id unico para todos, y vamos a identificar la estación por el cuerpo del json. Se mantiene siempre.
+
+**M4. Lo que guarda en el CSV: ¿lo reenvía solo? ¿Con el mismo id y en el mismo orden?**
+> Se reenvia en automatico a través del endpoint que STR va a proveer y deberá ser idempotente. Si [mismo id y mismo orden].
+
+**M5. ¿Qué espera en la respuesta? ¿Qué hace si STR no responde en 5 s? ¿Cómo se entera de una liberación? ¿El peso llega después de la validación?**
+> valid
+>
+> Se detiene, se valida si es el lote correcto de manera manual, PLC va a verificar si es posible conectar pack complete al PLC. (No validado aun).
+>
+> Se entera por qué el botón de continuar está conectado al PLC, si no presiona el botón el BIN se rechaza. Se guarda en bitacora en archivo CSV solo cuando el bin fue aceptado, los rechazados no se guardan en bitácora.
+>
+> Está pendiente a definir por la posición de la cámara.
+
+Aclaración en la misma junta: el botón solo se usa en una emergencia con STR caído; mientras STR funcione, el PLC le
+manda los datos de manera normal.
+
+**M6. En la salida, ¿manda también la estación o el lector?**
+> El mandará el BIN y la salida en el JSON.
+
+**M9. La PC con dos redes, ¿es para pruebas o también el servidor? ¿Qué es «Route 200»? ¿Mapa de registros o PLC de pruebas?**
+> Será en ambos. Es una VPN para hacer conexión con el PLC esto va en la red del PLC nada más. Por definir.
+
+**M10. El latido: ¿cada cuánto, con qué datos, uno por estación o por PLC?**
+> Se mandará uno por estación y solo se mandará la estación. Cada 10 segundos.
+
+**M11. ¿Quién decide el modo sin STR? ¿El PLC puede avisar cuándo entra y sale?**
+> El supervisor. Con el latido el sabrá cuando guardar en el CSV o mandar el request.
+
+**M12. ¿Qué manda si no pudo leer o pesar? ¿Hay relectura o repesaje? ¿El peso puede traer el id de su lectura?**
+> Manda en el json en la propiedad del codigo "No read". [Reversa y relectura:] No.
+>
+> Siempre debe pesar pero si no pesa manda un número aleatorio (esto nunca ha sucedido). [Repesaje o peso a mano:] No.
+>
+> No viene pero se acordó que se puede agregar.
+
+**Seguridad de los equipos: ¿encabezado con clave? ¿HTTPS?**
+> usaremos HTTPS.
+
+**Decisión del usuario y del mecatrónico (E2).** Un bin en revisión se libera o se rechaza siempre con el botón físico
+del PLC, con STR funcionando o caído. El PLC le manda a STR la decisión con el id de la lectura, y STR solo la
+registra. La pantalla de liberación es el panel de Rochin, no STR ([ADR 0023](decisiones/0023-liberacion-con-el-boton-del-plc.md)).
+
+### 22 de diciembre de 2026 — Usuario
+
+Decisiones sobre la liberación con el botón ([ADR 0023](decisiones/0023-liberacion-con-el-boton-del-plc.md)):
+- Un bin liberado que no tenga lote registrado, también uno «No read» (E18), se saca de la línea a mano. STR lo
+  registra como rechazado y no crea el lote.
+- Un rechazo del panel sobre un bin que STR había validado se registra como rechazado.
+- No hace falta registrar el periodo sin STR cuando lo que falla es la red entre el PLC y STR.
+- Las decisiones que esperan su lectura se muestran en la vista Técnico y en el diagnóstico.
+- Lo que llega del CSV se registra como lo manda el PLC: «Si STR está caído y llega un bin no read o de un lote que STR
+  no tiene registrado y el operador lo dejó pasar porque él validó que fuera un BIN válido y lo deja continuar, entonces
+  el bin entra a la línea y su fruta se empaca, cuando STR vuelve el PLC reenvía esa lectura desde el CSV y se debe
+  registrar la información que el PLC nos mande.»
+- Esas lecturas llevan un estado propio: «Para este caso en particular donde STR cree desde el CSV las lecturas sí
+  debemos de tratar esos datos con un estado en particular, para tener bien identificadas esas lecturas y ver si son
+  comunes o muy esporádicas.»
 
 ## Lo que la API del Sizer sí respondió
 

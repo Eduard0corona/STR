@@ -28,16 +28,16 @@ public sealed class AuditQueryTests(PostgresFixture pg) : IAsyncLifetime
         await using (var scope = _host.Services.CreateAsyncScope())
         {
             var log = scope.ServiceProvider.GetRequiredService<AuditLog>();
-            await log.RecordNowAsync(new AuditEvent(AuditActions.BinReleased, "ok", UserName: "ana", Target: "bin 1"), default);
-            await log.RecordNowAsync(new AuditEvent(AuditActions.BinRejected, "ok", UserName: "ana", Target: "bin 2"), default);
-            await log.RecordNowAsync(new AuditEvent(AuditActions.BinReleased, "ok", UserName: "luis", Target: "bin 3"), default);
+            await log.RecordNowAsync(new AuditEvent(AuditActions.LotRegistered, "ok", UserName: "ana", Target: "L-1"), default);
+            await log.RecordNowAsync(new AuditEvent(AuditActions.UserCreated, "ok", UserName: "ana", Target: "pepe"), default);
+            await log.RecordNowAsync(new AuditEvent(AuditActions.LotRegistered, "ok", UserName: "luis", Target: "L-3"), default);
         }
 
         var byUser = await calidad.GetFromJsonAsync<JsonElement[]>("/api/audit?user=ana");
-        Assert.Equal(["bin 2", "bin 1"], byUser!.Select(e => e.GetProperty("target").GetString()));
+        Assert.Equal(["pepe", "L-1"], byUser!.Select(e => e.GetProperty("target").GetString()));
 
-        var byAction = await calidad.GetFromJsonAsync<JsonElement[]>("/api/audit?action=bin-released&limit=1");
-        Assert.Equal("bin 3", Assert.Single(byAction!).GetProperty("target").GetString());
+        var byAction = await calidad.GetFromJsonAsync<JsonElement[]>("/api/audit?action=lot-registered&limit=1");
+        Assert.Equal("L-3", Assert.Single(byAction!).GetProperty("target").GetString());
 
         var future = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddHours(1).ToString("O"));
         Assert.Empty((await calidad.GetFromJsonAsync<JsonElement[]>($"/api/audit?from={future}"))!);

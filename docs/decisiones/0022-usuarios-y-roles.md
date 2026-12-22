@@ -35,8 +35,8 @@ hizo qué. La planta no tiene dominio de Windows. Esta es su fase 2; necesita la
 
   | Rol | Ve | Puede |
   |---|---|---|
-  | Operador | Operación | Liberar y rechazar bins |
-  | Supervisor | Operación, Trazabilidad | Liberar y rechazar bins, registrar lotes |
+  | Operador | Operación | Solo consultar: los bins en revisión se deciden en el panel de Rochin (ADR 0023) |
+  | Supervisor | Operación, Trazabilidad | Registrar lotes |
   | Calidad | Operación, Trazabilidad, Bitácora | Solo consultar |
   | Dueños (`Duenos`) | Operación, Trazabilidad, Bitácora | Solo consultar |
   | Soporte | Operación, Trazabilidad, Técnico, Simulador | Quitar estaciones del latido |

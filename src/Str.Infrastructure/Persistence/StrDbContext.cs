@@ -18,6 +18,7 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
     public DbSet<Lot> Lots => Set<Lot>();
     public DbSet<InboundBin> InboundBins => Set<InboundBin>();
     public DbSet<UnlinkedWeight> UnlinkedWeights => Set<UnlinkedWeight>();
+    public DbSet<ReceptionDecision> ReceptionDecisions => Set<ReceptionDecision>();
     public DbSet<Pack> Packs => Set<Pack>();
     public DbSet<OutboundBin> OutboundBins => Set<OutboundBin>();
     public DbSet<ServiceRun> ServiceRuns => Set<ServiceRun>();
@@ -127,6 +128,23 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
             e.HasIndex(x => x.SourceKey).IsUnique();
             e.HasIndex(x => new { x.Station, x.ReadRequestId });
             e.HasIndex(x => x.LinkedAt);
+        });
+
+        b.Entity<ReceptionDecision>(e =>
+        {
+            e.ToTable("reception_decisions");
+            e.Property(x => x.Station).HasMaxLength(64);
+            e.Property(x => x.ReadRequestId).HasMaxLength(64);
+            e.Property(x => x.Operator).HasMaxLength(100);
+            e.Property(x => x.SourceKey).HasMaxLength(200);
+            e.Property(x => x.Outcome).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Note).HasMaxLength(200);
+            e.Ignore(x => x.DecidedBy);
+            e.HasOne(x => x.InboundBin).WithMany().HasForeignKey(x => x.InboundBinId);
+            // Un request del PLC deja a lo más una decisión: el inbox ya lo garantiza, y esta es la última defensa.
+            e.HasIndex(x => x.SourceKey).IsUnique();
+            // Las que esperan su lectura se buscan por estación y lectura cuando llega.
+            e.HasIndex(x => new { x.Station, x.ReadRequestId });
         });
 
         b.Entity<Pack>(e =>

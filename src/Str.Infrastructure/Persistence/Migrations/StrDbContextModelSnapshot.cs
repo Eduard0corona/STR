@@ -454,6 +454,77 @@ namespace Str.Infrastructure.Persistence.Migrations
                     b.ToTable("pack_lots", (string)null);
                 });
 
+            modelBuilder.Entity("Str.Domain.Traceability.ReceptionDecision", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset?>("AppliedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("applied_at");
+
+                    b.Property<DateTimeOffset>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<long?>("InboundBinId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("inbound_bin_id");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Operator")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("operator");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("outcome");
+
+                    b.Property<string>("ReadRequestId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("read_request_id");
+
+                    b.Property<bool>("Released")
+                        .HasColumnType("boolean")
+                        .HasColumnName("released");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("source_key");
+
+                    b.Property<string>("Station")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("station");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InboundBinId");
+
+                    b.HasIndex("SourceKey")
+                        .IsUnique();
+
+                    b.HasIndex("Station", "ReadRequestId");
+
+                    b.ToTable("reception_decisions", (string)null);
+                });
+
             modelBuilder.Entity("Str.Domain.Traceability.UnlinkedWeight", b =>
                 {
                     b.Property<long>("Id")
@@ -1003,6 +1074,15 @@ namespace Str.Infrastructure.Persistence.Migrations
                         .HasForeignKey("PackId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Str.Domain.Traceability.ReceptionDecision", b =>
+                {
+                    b.HasOne("Str.Domain.Traceability.InboundBin", "InboundBin")
+                        .WithMany()
+                        .HasForeignKey("InboundBinId");
+
+                    b.Navigation("InboundBin");
                 });
 
             modelBuilder.Entity("Str.Domain.Traceability.UnlinkedWeight", b =>

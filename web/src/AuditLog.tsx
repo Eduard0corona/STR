@@ -8,8 +8,6 @@ const ACTION_LABEL: Record<string, string> = {
   "login-failed": "Inicio de sesión fallido",
   locked: "Bloqueado por intentos",
   "password-changed": "Cambió su contraseña",
-  "bin-released": "Liberó un bin",
-  "bin-rejected": "Rechazó un bin",
   "lot-registered": "Registró un lote",
   "user-created": "Creó un usuario",
   "user-roles-changed": "Cambió roles",

@@ -33,23 +33,23 @@ public sealed class AuditLogTests(PostgresFixture pg) : IAsyncLifetime
     {
         await using (var db = pg.CreateContext())
         {
-            Log(db).Add(new AuditEvent(AuditActions.BinReleased, "ok", UserName: "ana", Target: "bin 7"));
-            // Sin SaveChanges: si la liberación falla, su entrada tampoco queda.
+            Log(db).Add(new AuditEvent(AuditActions.LotRegistered, "ok", UserName: "ana", Target: "L-7"));
+            // Sin SaveChanges: si el registro del lote falla, su entrada tampoco queda.
         }
         await using (var db = pg.CreateContext())
             Assert.Equal(0, await db.AuditLog.CountAsync());
 
         await using (var db = pg.CreateContext())
         {
-            Log(db).Add(new AuditEvent(AuditActions.BinReleased, "ok", UserName: "ana", Target: "bin 7"));
+            Log(db).Add(new AuditEvent(AuditActions.LotRegistered, "ok", UserName: "ana", Target: "L-7"));
             await db.SaveChangesAsync();
         }
         await using (var db = pg.CreateContext())
         {
             var entry = await db.AuditLog.SingleAsync();
-            Assert.Equal("bin-released", entry.Action);
+            Assert.Equal("lot-registered", entry.Action);
             Assert.Equal("ana", entry.UserName);
-            Assert.Equal("bin 7", entry.Target);
+            Assert.Equal("L-7", entry.Target);
             Assert.Equal(Now, entry.At);
         }
     }

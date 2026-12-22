@@ -36,15 +36,48 @@ public sealed class TraceabilityService(
     public Task OnLotCodeReadAsync(string station, string lotCode, DateTimeOffset at, CancellationToken ct) =>
         OnLotCodeReadAsync(station, lotCode, at, requestId: null, ct);
 
+    public Task OnLotCodeReadAsync(
+        string station, string lotCode, DateTimeOffset at, string? requestId, CancellationToken ct) =>
+        OnLotCodeReadAsync(station, lotCode, at, requestId, resentFromCsv: false, ct);
+
     /// <param name="requestId">El id que el PLC le dio a la lectura (contrato v1), o null con el contrato provisional.</param>
+    /// <param name="resentFromCsv">
+    /// La lectura llega del CSV del PLC y STR no la había recibido: estaba caído, y el CSV solo guarda los bins que el
+    /// operador dejó pasar. El bin ya está en la línea: se registra como liberado a mano, aunque STR lo hubiera mandado a
+    /// revisión, y en un estado aparte para contar cuántos entran así.
+    /// </param>
     public async Task OnLotCodeReadAsync(
-        string station, string lotCode, DateTimeOffset at, string? requestId, CancellationToken ct)
+        string station, string lotCode, DateTimeOffset at, string? requestId, bool resentFromCsv, CancellationToken ct)
     {
         var code = lotCode.Trim();
         InboundBin bin;
+        var waiting = requestId is null ? [] : await WaitingDecisionsAsync(station, requestId, ct);
 
         var lot = code.Length == 0 ? null : await db.Lots.FirstOrDefaultAsync(l => l.Code == code, ct);
-        if (code.Length == 0)
+        if (resentFromCsv && requestId is not null)
+        {
+            // El lote no se activa ni se reabre, tampoco uno registrado que esté Pending: el bin pasó mientras STR estaba
+            // caído, y activarlo ahora (con ActivateBatchesInSizer encendida) cambiaría el lote que corre en el Sizer. Un
+            // lote nuevo queda Pending hasta que llegue una lectura en vivo.
+            string? reason = code.Length == 0 ? "Código vacío"
+                : lot is null ? "Lote no registrado"
+                : lot.Status == LotStatus.Closed ? "Lote ya cerrado"
+                : null;
+            if (lot is null && code.Length > 0)
+            {
+                lot = new Lot(code, at);
+                db.Lots.Add(lot);
+                Changed("lot");
+            }
+            bin = InboundBin.ReleasedFromCsv(station, code, lot, reason, at, requestId);
+            // Solo avisa lo que STR no habría validado; los demás se cuentan en la vista Técnico sin llenar el dashboard
+            // de avisos cuando el PLC vacía su CSV.
+            if (reason is not null)
+                notifier.Queue("warning", new { message = code.Length == 0
+                    ? $"Llegó del CSV de {station} un bin sin código que el operador dejó pasar: su fruta no tiene lote."
+                    : $"Llegó del CSV de {station} un bin de {code} que el operador dejó pasar ({reason.ToLowerInvariant()}): quedó liberado." });
+        }
+        else if (code.Length == 0)
         {
             bin = InboundBin.NeedsReview(station, code, "Código vacío", at, requestId);
         }
@@ -59,12 +92,143 @@ public sealed class TraceabilityService(
         else
         {
             bin = InboundBin.Validated(station, lot, at, requestId);
-            if (lot.Status == LotStatus.Pending) await ActivateAsync(lot, at, ct);
+            // Si la primera decisión que esperaba esta lectura es un rechazo, el bin no entró a la línea: su lote no se
+            // activa (con ActivateBatchesInSizer encendida, cambiaría el lote de toda la máquina). Sobre un bin validado
+            // vale la primera decisión, como en ApplyDecisionAsync.
+            if (lot.Status == LotStatus.Pending && waiting.FirstOrDefault() is not { Released: false })
+                await ActivateAsync(lot, at, ct);
         }
 
         db.InboundBins.Add(bin);
-        if (requestId is not null) await LinkWaitingWeightsAsync(bin, station, requestId, at, ct);
+        if (requestId is not null)
+        {
+            await LinkWaitingWeightsAsync(bin, station, requestId, at, ct);
+            foreach (var decision in waiting) await ApplyDecisionAsync(decision, bin, at, ct);
+        }
         Changed("inbound-bin");
+    }
+
+    // Las decisiones del botón que llegaron antes que su lectura (el CSV del PLC fuera de orden) la estaban esperando. Se
+    // aplican en el orden en que llegaron, igual que si hubieran llegado después de la lectura: la primera que se puede
+    // aplicar vale, y las demás quedan ignoradas con su motivo.
+    private Task<List<ReceptionDecision>> WaitingDecisionsAsync(string station, string requestId, CancellationToken ct) =>
+        db.ReceptionDecisions
+            .Where(d => d.Station == station && d.ReadRequestId == requestId
+                && d.Outcome == ReceptionDecisionOutcome.WaitingForRead)
+            .OrderBy(d => d.Id)
+            .ToListAsync(ct);
+
+    /// <summary>
+    /// Contrato v1: el operador liberó o rechazó un bin en revisión con el botón del panel de Rochin (ADR 0023), y el PLC
+    /// lo avisa. STR solo lo registra. Si la lectura todavía no llega, la decisión espera y se aplica cuando llegue.
+    /// Nada aquí lanza por una decisión que no se puede aplicar: el evento se abandonaría tras sus reintentos y detendría
+    /// la cola del inbox mientras tanto. Queda guardada con el motivo, a la vista.
+    /// </summary>
+    /// <param name="sourceKey">La clave del request en el inbox: la decisión se guarda una sola vez por request.</param>
+    public async Task OnOperatorDecisionAsync(
+        string station, string readRequestId, bool released, string? @operator, DateTimeOffset at, string sourceKey,
+        CancellationToken ct)
+    {
+        var decision = ReceptionDecision.Record(station, readRequestId, released, @operator, at, sourceKey);
+        db.ReceptionDecisions.Add(decision);
+
+        var bin = await db.InboundBins.FirstOrDefaultAsync(b => b.Station == station && b.RequestId == readRequestId, ct);
+        if (bin is not null) await ApplyDecisionAsync(decision, bin, at, ct);
+        Changed("inbound-bin");
+    }
+
+    /// <summary>
+    /// El PLC reenvió desde su CSV una lectura que STR ya tenía: la respuesta no le llegó, y el CSV solo guarda los bins que
+    /// el operador aceptó (M5), así que su fruta entró a la línea. Un bin en revisión, o uno rechazado porque el panel lo
+    /// liberó sin lote registrado, queda liberado a mano con el lote de su código, como si la lectura hubiera llegado del
+    /// CSV desde el principio. Uno validado o ya liberado no cambia.
+    /// </summary>
+    public async Task OnStoredReadResentFromCsvAsync(string station, string requestId, DateTimeOffset at, CancellationToken ct)
+    {
+        // Sin bin, su lectura no se procesó (falló o se abandonó). No se descarta en silencio: el PLC avisa de un bin con
+        // fruta en la línea. Falla, se reintenta y, si se abandona, queda a la vista en los eventos sin procesar.
+        var bin = await db.InboundBins.FirstOrDefaultAsync(b => b.Station == station && b.RequestId == requestId, ct)
+            ?? throw new InvalidOperationException(
+                $"Llegó del CSV la lectura {requestId} de {station}, que el operador dejó pasar, pero STR no tiene su bin: " +
+                "su lectura no se procesó. Hay que registrar el bin a mano.");
+        var rejectedByARelease = bin.Status == InboundBinStatus.Rejected && await db.ReceptionDecisions.AnyAsync(
+            d => d.InboundBinId == bin.Id && d.Released && d.Outcome == ReceptionDecisionOutcome.Applied, ct);
+        if (bin.Status != InboundBinStatus.PendingReview && !rejectedByARelease) return;
+
+        // Como con una lectura que llega del CSV: el lote no se activa ni se reabre, y uno sin registrar se crea.
+        Lot? lot = null;
+        if (bin.LotCode.Length > 0)
+        {
+            lot = await db.Lots.FirstOrDefaultAsync(l => l.Code == bin.LotCode, ct);
+            if (lot is null)
+            {
+                lot = new Lot(bin.LotCode, at);
+                db.Lots.Add(lot);
+                Changed("lot");
+            }
+        }
+        bin.MarkReleasedFromCsv(lot, at);
+        notifier.Queue("warning", new { message = bin.LotCode.Length == 0
+            ? $"Llegó del CSV de {station} un bin sin código que STR tenía en revisión: el operador lo dejó pasar y su fruta no tiene lote."
+            : $"Llegó del CSV de {station} un bin de {bin.LotCode} que STR tenía en revisión o rechazado: el operador lo dejó pasar y quedó liberado." });
+        Changed("inbound-bin");
+    }
+
+    private async Task ApplyDecisionAsync(ReceptionDecision decision, InboundBin bin, DateTimeOffset at, CancellationToken ct)
+    {
+        if (bin.Status == InboundBinStatus.Validated)
+        {
+            if (decision.Released)
+            {
+                // El PLC no recibió la respuesta y el operador lo dejó pasar: ya estaba validado, no cambia nada.
+                decision.Ignore(bin, "El bin ya estaba validado.");
+                return;
+            }
+            // Si el panel ya había mandado una liberación de esta lectura, el bin entró a la línea y esa decisión vale: un
+            // rechazo después no la deshace. Una decisión guardada todavía no tiene Id, así que todas las guardadas son
+            // anteriores; entre las que esperaban la lectura, el Id da el orden de llegada.
+            var releasedBefore = await db.ReceptionDecisions.AnyAsync(d => d.Station == bin.Station
+                && d.ReadRequestId == bin.RequestId && d.Released && (decision.Id == 0 || d.Id < decision.Id), ct);
+            if (releasedBefore)
+            {
+                decision.Ignore(bin, "El panel ya había liberado el bin.");
+                notifier.Queue("warning", new { message = $"Llegó otra decisión del panel para un bin de {bin.Station} que ya estaba decidido." });
+                return;
+            }
+            // La respuesta se perdió y el operador no lo dejó pasar: la fruta no entró a la línea (ADR 0023).
+            bin.RejectAfterValidation(decision.DecidedBy, decision.DecidedAt);
+            decision.AppliedTo(bin, at);
+            notifier.Queue("warning", new { message = $"El panel rechazó un bin de {bin.Station} que STR había validado." });
+            return;
+        }
+        if (bin.Status == InboundBinStatus.ReleasedFromCsv && decision.Released)
+        {
+            // La liberación del panel de un bin que STR ya registró desde el CSV: dice lo mismo.
+            decision.Ignore(bin, "El bin ya estaba liberado: llegó del CSV del PLC.");
+            return;
+        }
+        if (bin.Status != InboundBinStatus.PendingReview)
+        {
+            decision.Ignore(bin, "El bin ya tenía otra decisión.");
+            notifier.Queue("warning", new { message = $"Llegó otra decisión del panel para un bin de {bin.Station} que ya estaba decidido." });
+            return;
+        }
+        if (decision.Released && (bin.LotCode.Length == 0
+            || !await db.Lots.AnyAsync(l => l.Code == bin.LotCode, ct)))
+        {
+            // Un bin liberado sin lote registrado se saca de la línea a mano (decisión del 22 de diciembre, ADR 0023):
+            // STR no crea el lote ni lo liga a otro.
+            bin.Reject(decision.DecidedBy, decision.DecidedAt);
+            decision.AppliedTo(bin, at, bin.LotCode.Length == 0
+                ? "Liberado en el panel sin código de lote: se saca de la línea a mano."
+                : "Liberado en el panel con un lote no registrado: se saca de la línea a mano.");
+            notifier.Queue("warning", new { message = $"Un bin de {bin.Station} liberado en el panel no tiene lote registrado: hay que sacarlo de la línea." });
+            return;
+        }
+
+        if (decision.Released) await ReleaseAsync(bin, decision.DecidedBy, decision.DecidedAt, ct);
+        else bin.Reject(decision.DecidedBy, decision.DecidedAt);
+        decision.AppliedTo(bin, at);
     }
 
     // Un peso que llegó antes que su lectura (el CSV del PLC fuera de orden, o la lectura respondió 503 y el peso no)
@@ -137,7 +301,11 @@ public sealed class TraceabilityService(
     {
         var bin = await db.InboundBins.FirstOrDefaultAsync(b => b.Id == id, ct)
             ?? throw new KeyNotFoundException($"No existe el bin de entrada {id}.");
+        await ReleaseAsync(bin, user, now, ct);
+    }
 
+    private async Task ReleaseAsync(InboundBin bin, string user, DateTimeOffset now, CancellationToken ct)
+    {
         var lot = await db.Lots.FirstOrDefaultAsync(l => l.Code == bin.LotCode, ct);
         if (lot is null)
         {

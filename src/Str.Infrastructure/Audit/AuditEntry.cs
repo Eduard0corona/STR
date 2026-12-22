@@ -26,8 +26,6 @@ public static class AuditActions
     public const string LoginFailed = "login-failed";
     public const string Locked = "locked";
     public const string PasswordChanged = "password-changed";
-    public const string BinReleased = "bin-released";
-    public const string BinRejected = "bin-rejected";
     public const string LotRegistered = "lot-registered";
     public const string UserCreated = "user-created";
     public const string UserRolesChanged = "user-roles-changed";

@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { rejectBin, releaseBin, type Overview, type PendingReview } from "./api";
+import { type Overview, type PendingReview } from "./api";
 import { BIN_LABEL, ERP_LABEL, LOT_LABEL, count, kg, when } from "./format";
 import StationId from "./StationId";
 import type { TraceKind } from "./Trace";
@@ -8,11 +7,8 @@ type PendingBin = PendingReview["bins"][number];
 
 type Props = {
   data: Overview;
-  refresh: () => Promise<void>;
   /** Sin él, los códigos se muestran sin enlace: el rol no ve Trazabilidad. */
   openTrace?: (kind: TraceKind, code: string) => void;
-  /** Operador o Supervisor: los demás roles ven los bins en revisión pero no los atienden. */
-  canReview: boolean;
 };
 
 /** Un código que lleva a su trazabilidad. Vacío, no hay nada que buscar. */
@@ -26,43 +22,15 @@ function TraceLink({ kind, code, openTrace }: { kind: TraceKind; code: string; o
   );
 }
 
-type Action = "release" | "reject";
-
-const DONE: Record<Action, { label: string; cls: string }> = {
-  release: { label: "Liberado", cls: "ok" },
-  reject: { label: "Rechazado", cls: "bad" },
-};
-
-function ReviewCard({ bin, onDone, canReview }: { bin: PendingBin; onDone: () => void; canReview: boolean }) {
-  const [busy, setBusy] = useState<Action | null>(null);
-  const [done, setDone] = useState<Action | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const locked = busy !== null || done !== null;
-
-  async function act(kind: Action, action: (id: number) => Promise<string>) {
-    setBusy(kind);
-    setError(null);
-    try {
-      await action(bin.id);
-      // La tarjeta sigue en pantalla hasta que llega el overview nuevo, que puede tardar o fallar. Queda bloqueada y
-      // dice qué se guardó: un segundo toque mostraría en rojo un error de algo que sí quedó.
-      setDone(kind);
-      onDone();
-    } catch (e) {
-      // Antes el error solo iba a la consola y el operador no sabía que el bin seguía en revisión.
-      setError(e instanceof Error ? e.message : "No se pudo guardar. Intenta de nuevo.");
-      // El error puede ser que otra pantalla ya lo atendió: con el overview nuevo, si el bin sigue en revisión la
-      // tarjeta se queda con su mensaje, y si no, desaparece.
-      onDone();
-    } finally {
-      setBusy(null);
-    }
-  }
-
+/**
+ * Un bin en revisión. Se libera o se rechaza con el botón del panel de Rochin y el PLC le avisa a STR (ADR 0023): aquí
+ * solo se ve, para saber qué está detenido y por qué.
+ */
+function ReviewCard({ bin }: { bin: PendingBin }) {
   return (
     <article className="review-card" aria-label={`Bin en revisión ${bin.lotCode}`}>
       <div className="review-head">
-        {done ? <span className={`pill ${DONE[done].cls}`}>{DONE[done].label}</span> : <span className="pill warn">{BIN_LABEL[bin.status]}</span>}
+        <span className="pill warn">{BIN_LABEL[bin.status]}</span>
         <small>
           <StationId station={bin.station} requestId={bin.requestId} /> · {when(bin.readAt)}
         </small>
@@ -71,32 +39,12 @@ function ReviewCard({ bin, onDone, canReview }: { bin: PendingBin; onDone: () =>
       <p className="review-reason">
         {bin.reviewReason ?? "Sin motivo registrado"} · {kg(bin.netWeightKg)}
       </p>
-      {canReview && (
-      <div className="review-actions">
-        <button disabled={locked} onClick={() => void act("release", releaseBin)}>
-          {busy === "release" ? "Liberando…" : "Liberar"}
-        </button>
-        <button className="secondary" disabled={locked} onClick={() => void act("reject", rejectBin)}>
-          {busy === "reject" ? "Rechazando…" : "Rechazar"}
-        </button>
-      </div>
-      )}
-      {done && (
-        <p className="msg ok" role="status">
-          Guardado. Se quita de la lista en cuanto se actualice.
-        </p>
-      )}
-      {error && (
-        <p className="msg bad" role="alert">
-          {error}
-        </p>
-      )}
     </article>
   );
 }
 
 /** Lo que el operador necesita ver y atender en la línea. */
-export default function Operation({ data, refresh, openTrace, canReview }: Props) {
+export default function Operation({ data, openTrace }: Props) {
   const active = data.activeLots;
   const pending = data.pendingReview;
 
@@ -139,11 +87,12 @@ export default function Operation({ data, refresh, openTrace, canReview }: Props
         ) : (
           <>
             <p className="hint">
-              Bins cuyo lote no se pudo validar. Revisa el bin y libéralo o recházalo; los más viejos van primero.
+              Bins cuyo lote no se pudo validar, detenidos en la línea; los más viejos van primero. Se liberan o se
+              rechazan con el botón del panel de Rochin, y STR lo registra cuando el PLC le avisa.
             </p>
             <div className="review-grid">
               {pending.bins.map((b) => (
-                <ReviewCard key={b.id} bin={b} canReview={canReview} onDone={() => void refresh()} />
+                <ReviewCard key={b.id} bin={b} />
               ))}
             </div>
             {pending.total > pending.bins.length && (

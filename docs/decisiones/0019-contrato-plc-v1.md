@@ -5,6 +5,11 @@ el latido, que el mecatrónico ya confirmó (M10); y, a pedido del usuario y ant
 decisión, su estado, el peso con el id de su lectura y la lista de requests rechazados. Si el mecatrónico cambia el
 formato, solo cambia `Str.Integrations.Plc`. Falta el bin de salida, que depende de M6, y el modo sin STR.
 
+**Seguimiento (19 de diciembre de 2026):** el mecatrónico respondió M3, M4, M6, M10 y M11, y se decidió que un bin en
+revisión se libera con el botón del panel de Rochin ([ADR 0023](0023-liberacion-con-el-boton-del-plc.md)). El
+contrato vigente está en [plc-contrato-v1.md](../integraciones/plc-contrato-v1.md): el PLC ya no consulta el estado
+para enterarse de una liberación, y el modo sin STR no lleva endpoint.
+
 ## Contexto
 El 11 de diciembre el mecatrónico respondió casi todas las preguntas del PLC ([preguntas-abiertas.md](../preguntas-abiertas.md)):
 el PLC le manda requests a una API REST de STR, con un id único en cada uno (M1, M2, M3); si STR no responde, los

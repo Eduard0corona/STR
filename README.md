@@ -87,16 +87,20 @@ Abre `http://localhost:5173` y entra a la vista «Simulador». El panel «Simula
 | 1 | PLC | Lectura del código de lote, por el contrato v1 | Contesta `valid` o `review` en el mismo request. Si es válido, activa el lote; si no, deja el bin en revisión. |
 | 2 | PLC | Peso neto del bin de entrada, con el id de su lectura | Lo deja en el bin de esa lectura, esté como esté. Si la lectura no ha llegado o ya tenía peso, queda en «Pesos sin lectura», en la vista Técnico; en el primer caso se liga cuando llega. |
 | 3 | Sizer | `PackComplete` de una salida | Registra el pack con su desglose por lote. |
-| 4 | PLC | Código y peso del bin de salida, por el contrato provisional | Liga bin con pack y encola el envío al ERP. |
+| 4 | PLC | Código, salida y peso del bin de salida | Liga bin con pack de esa salida y encola el envío al ERP. |
 
-Los pasos 1 y 2 mandan lo mismo que mandará el PLC con el [contrato v1](docs/integraciones/plc-contrato-v1.md), con
-la estación `simulador`. El paso 4 sigue en el contrato provisional, porque el bin de salida del v1 depende de M6.
+Todos los pasos del PLC mandan lo mismo que mandará el PLC con el [contrato v1](docs/integraciones/plc-contrato-v1.md),
+con las estaciones `simulador` y `simulador-salida`. Una lectura en revisión se decide con «Continuar» o «Rechazar»
+(paso 1b), como el botón del panel de Rochin (ADR 0023).
 
 Casos que conviene probar:
 
 - **Lote inválido:** lee un código que no registraste. STR contesta `review`, y el bin queda "En revisión" en la
-  vista Operación con botones de liberar y rechazar. «Consultar estado» dice lo que el PLC vería: en revisión, y
-  liberada o rechazada después de que el operador decide.
+  vista Operación. Decide con «Continuar» o «Rechazar» (paso 1b), como el botón del panel; «Consultar estado» dice lo
+  que el PLC vería: en revisión, y luego liberada o rechazada. STR revisa el lote cuando llega la decisión, no cuando
+  llegó la lectura: si el lote sigue sin registrarse, «Continuar» deja el bin rechazado y STR avisa que hay que sacarlo
+  de la línea (ADR 0023). Si lo registras en el paso 0 antes de presionar «Continuar», el bin se libera en ese lote, y
+  el motivo de la tarjeta («Lote no registrado») ya no se cumple.
 - **Idempotencia:** usa "Reenviar el último request del PLC". Una lectura reenviada contesta lo mismo; un peso o un bin
   de salida reenviado se descarta como duplicado. Ninguno crea nada.
 - **Orden invertido:** manda el paso 4 antes que el 3. El bin queda "esperando pack" y se liga cuando llega el pack.
@@ -177,7 +181,7 @@ Respuesta: `{ "accepted": true, "duplicate": false }`.
 ## Endpoints
 
 - `POST /integrations/plc/events`, `POST /integrations/sizer/events` — entradas de equipos; guardan en inbox.
-- `POST /api/lots`, `POST /api/inbound-bins/{id}/release`, `POST /api/inbound-bins/{id}/reject` — operador.
+- `POST /api/lots` — supervisor: registra un lote. Los bins en revisión se deciden en el panel de Rochin (ADR 0023).
 - `GET /api/overview` — estado para el dashboard: lo reciente, los lotes activos, los bins en revisión (del más viejo
   al más nuevo, hasta 100, con el total) y el estado del envío al ERP de cada bin de salida.
 - `GET /api/trace/outbound-bin?code=`, `GET /api/trace/lot?code=` — trazabilidad de un bin de salida o de un lote.
@@ -200,7 +204,7 @@ Está en [`docs/`](docs/README.md): arquitectura, flujo, glosario, decisiones y 
 3. Peso de entrada con su bin en revisión, con el contrato provisional: el peso va a la lectura validada más antigua
    sin peso, no a la suya. Si ya se leyó otro bin válido, cae en ese; si no, queda en «Pesos sin lectura». Los pesos
    que siguen pueden caer en el bin equivocado. El contrato v1 (ADR 0019) lo corrige: el peso trae el id de su lectura.
-   Falta que el mecatrónico confirme que el PLC puede mandarlo (M5, M12).
+   El mecatrónico acordó que el PLC puede mandarlo (19 de diciembre); falta construirlo en el PLC.
 4. Evento abandonado cuando el Sizer falla o no responde: con `Traceability:ActivateBatchesInSizer` encendida, un
    evento que activa un lote se abandona tras 10 intentos (unos 3 min si el Sizer no contesta) y el peso de ese bin
    puede caer en otro. Los reintentos ya respetan los 5 s entre llamadas al Sizer (`SizerCallGate`, ADR 0014), pero

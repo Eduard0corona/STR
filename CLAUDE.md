@@ -113,11 +113,11 @@ marcados en el código como `PROVISIONAL` o `PENDIENTE`. No tratarlos como defin
 | Tema | Supuesto |
 |---|---|
 | Protocolo del PLC | API REST de STR a la que el PLC manda sus requests (confirmado el 11 de diciembre); los campos de `POST /integrations/plc/events` siguen provisionales |
-| Consecutivo del PLC | Cada request trae un id único (confirmado); clave `station:eventId`. Falta saber si se reinicia (M3) |
+| Consecutivo del PLC | Cada request trae un consecutivo entero, único para todo el PLC y que no se reinicia (confirmado el 19 de diciembre); clave `station:eventId` |
 | Validación de lote | Contra los lotes registrados en STR |
 | Código de lote en el Sizer | Campo `Name` del lote |
 | Bin de entrada | Una lectura = un bin. Contrato provisional: el peso va a la lectura más antigua sin peso; v1: a su lectura |
-| Bin de salida | Se liga con el pack más antiguo sin bin de la salida que manda el PLC. **Ya no se sostiene:** el PLC solo mandará el código del bin (11 de diciembre); falta cómo saber la salida (M6) |
+| Bin de salida | Se liga con el pack más antiguo sin bin de la salida que manda el PLC. El PLC mandará el bin y la salida (19 de diciembre); falta saber si la salida usa la numeración del Sizer (M6) |
 | Cierre de lote | Al llegar `BatchChange` de un lote se cierran los demás activos |
 | Salidas que llenan bins | `Traceability:BinOutletIds` |
 
@@ -125,12 +125,13 @@ marcados en el código como `PROVISIONAL` o `PENDIENTE`. No tratarlos como defin
 
 No resolverlas por cuenta propia. Si una tarea depende de alguna, detente y pregunta.
 
-- **Mecatrónico (PLC):** marca y modelo; si el id único de cada request se reinicia; si reenvía solo lo que guarda en
-  CSV o hay que importarlo; qué espera en la respuesta de la validación, qué hace si STR no responde en 5 s y cómo se
-  entera de un bin liberado; cómo sabe STR la salida de un bin de salida, si el PLC solo manda su código (la más
-  importante); qué es «Route 200»; cada cuánto manda el latido; cómo se avisa el modo sin STR; los estados de la
-  recepción (`docs/integraciones/plc-estados.md`).
-- **Encargado:** validar contra el lote del Sizer o contra el ERP; si la pantalla de liberación es de STR o del panel de Rochin;
+- **Mecatrónico (PLC):** modelo de Allen-Bradley y si el SCADA corre en la PC de STR; qué espera cuando el lote no es
+  válido; si el peso llega siempre después de la validación; si la salida del bin de salida usa la numeración del
+  Sizer; el mapa de registros o un PLC de pruebas; que no mande un peso aleatorio si no pudo pesar; la marca de
+  «validado a mano» en lo que reenvía del CSV; qué manda con la decisión del botón; el certificado y la clave para
+  HTTPS; cómo vuelve a entrar un bin que STR no pudo procesar (`failed`); si el PLC detiene el primer bin de otro lote
+  hasta que el operador confirme (M1, M5, M6, M9, M12 a M17).
+- **Encargado:** validar contra el lote del Sizer o contra el ERP;
   si se permite el peso manual; si se permite repesar; si los bins se reutilizan con el mismo código;
   quién crea los lotes en el Sizer; en qué campo va el código del ERP; destino y formato del ERP (SAP, Oracle o ambos);
   qué pasa con la línea si STR cae; si un bin de un lote cerrado se rechaza o reabre el lote; si el operador confirma
@@ -142,12 +143,16 @@ un lote inválido se rechaza a mano o se libera con validación visual y un bot�
 Del mecatrónico (11 de diciembre): el PLC le manda requests a una API REST de STR (Modbus TCP como segunda opción),
 cada uno con un id único; si STR no responde, guarda en un CSV; detiene el bin hasta que STR valida y le da 5 s; en la
 salida solo manda el código del bin, y el `PackComplete` lo recibe STR del Sizer; manda un latido por la API; en una
-emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiertas.md`.
+emergencia la línea podría seguir sin STR. Del 19 de diciembre: el PLC es Allen-Bradley; el id es un consecutivo
+entero único para todo el PLC que no se reinicia; el CSV se reenvía solo, con el mismo id y en orden; en la salida
+manda el bin y la salida; una lectura fallida llega como «No read»; el latido es por estación, cada 10 s; el modo sin
+STR lo decide el supervisor y el PLC lo detecta por el latido; usará HTTPS. Un bin en revisión se libera o se rechaza
+con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-abiertas.md`.
 
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (420 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
+- `dotnet test Str.slnx` pasa completo (456 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
@@ -155,20 +160,25 @@ emergencia la línea podría seguir sin STR. Textuales en `docs/preguntas-abiert
   la fruta se mezcla en la línea.
 - El dashboard tiene cuatro vistas, con la vista en el hash (`#/operacion`, `#/trazabilidad`, `#/tecnico`,
   `#/simulador`); funciona en monitor, pantalla táctil y teléfono. Operación muestra los bins en revisión del más viejo
-  al más nuevo, hasta 100 y con el total, no solo los de las lecturas recientes, con Liberar y Rechazar; si esa
-  pantalla queda en STR o en el panel de Rochin sigue abierto (E2).
+  al más nuevo, hasta 100 y con el total, no solo los de las lecturas recientes, sin botones: se liberan o se rechazan
+  con el botón del panel de Rochin y el PLC le manda la decisión a STR (ADR 0023).
 - La vista Técnico muestra la salud de cada componente (STR, base, Sizer, PLC, ERP), la configuración sin secretos y
   cuándo no estuvo corriendo STR (`GET /api/status`, ADR 0016). La salud no llama al Sizer: sale de la base y de lo
   que `SizerCallGate`, el worker de suscripción y el endpoint del callback registran en `SizerConnectionStatus`. Si el
   callback funciona se sabe por el callback, no por el inbox, que también recibe lo que trae la recuperación. Las corridas quedan en
   `service_runs`, y la trazabilidad de un lote avisa si STR no corrió mientras estaba en la línea.
 - Del contrato v1 del PLC (ADR 0019) están construidos, antes de que el mecatrónico lo valide, la recepción y el
-  latido; falta el bin de salida (M6) y el modo sin STR. La lectura (`POST /integrations/plc/v1/reception/reads`) entra
+  latido; tras la junta del 19 de diciembre, también la decisión del operador (`POST /reception/decisions`, guardada en
+  `reception_decisions` y aplicada cuando llega su lectura si llegó antes, y mientras tanto visible en la vista Técnico
+  y en el diagnóstico; un bin liberado sin lote registrado o un rechazo sobre un bin validado quedan rechazados, y uno
+  que llega del CSV con `resent` queda «Liberado a mano (CSV)», contado en la vista Técnico, ADR 0023), el bin de salida con su salida
+  (`POST /outbound-bins`), «No read» como lectura fallida y el `requestId` como número. El modo sin STR no lleva
+  endpoint. La lectura (`POST /integrations/plc/v1/reception/reads`) entra
   al inbox con la clave `v1:estación:requestId`, despierta al `InboxProcessor` (`IInboxSignal`) y espera hasta
   `Plc:DecisionWaitMilliseconds` (3 s) para contestar `valid` o `review`; si no alcanza, `202`, y el PLC consulta el
   estado. El bin guarda el `requestId` (`UNIQUE (station, request_id)`), y el peso que trae ese id queda en su bin,
-  esté como esté. Un id repetido con otro contenido responde `409`. El simulador del dashboard manda la recepción con el
-  v1 (estación `simulador`) y el bin de salida con el provisional; Trazabilidad y Operación muestran la estación y el
+  esté como esté. Un id repetido con otro contenido responde `409`. El simulador del dashboard manda todo con el v1
+  (estaciones `simulador` y `simulador-salida`), incluida la decisión del botón; Trazabilidad y Operación muestran la estación y el
   `requestId` de cada bin de entrada.
 - Prueba de carga de la lectura v1 (`docs/pruebas/2026-12-14-carga-plc-v1.md`), en un contenedor y no en planta: con 1
   a 8 estaciones mandando de una lectura a la vez contesta en unos 0.1 s, y una ráfaga de hasta 400 se contesta

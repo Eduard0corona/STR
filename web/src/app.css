@@ -62,7 +62,7 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
 
 .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; background: var(--bg); border: 1px solid var(--rule); white-space: nowrap; }
 .pill.ok, .lot-Active, .bin-Validated, .bin-Released, .conn-conectado { background: var(--ok-soft); border-color: transparent; color: var(--ok); }
-.pill.warn, .lot-Pending, .bin-PendingReview, .conn-conectando, .conn-reconectando { background: var(--warn-soft); border-color: transparent; color: var(--warn); }
+.pill.warn, .lot-Pending, .bin-PendingReview, .bin-ReleasedFromCsv, .conn-conectando, .conn-reconectando { background: var(--warn-soft); border-color: transparent; color: var(--warn); }
 .pill.bad, .bin-Rejected, .conn-desconectado { background: var(--bad-soft); border-color: transparent; color: var(--bad); }
 .msg { margin: 0; padding: 8px 12px; border-radius: 6px; }
 .msg.ok { background: var(--ok-soft); color: var(--ok); }

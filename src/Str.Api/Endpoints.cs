@@ -85,6 +85,14 @@ public static class Endpoints
             PlcReception reception, ILogger<PlcReception> log, CancellationToken ct) =>
             await PlcReplyAsync(() => reception.ReadStatusAsync(station, requestId, ct), log, ct)).AllowAnonymous();
 
+        app.MapPost("/integrations/plc/v1/reception/decisions", async (HttpRequest request, PlcReception reception,
+            ILogger<PlcReception> log, CancellationToken ct) =>
+            await PlcReplyAsync(async () => await reception.DecisionAsync(await ReadBodyAsync(request, ct), ct), log, ct));
+
+        app.MapPost("/integrations/plc/v1/outbound-bins", async (HttpRequest request, PlcReception reception,
+            ILogger<PlcReception> log, CancellationToken ct) =>
+            await PlcReplyAsync(async () => await reception.OutboundBinAsync(await ReadBodyAsync(request, ct), ct), log, ct));
+
         app.MapPost("/integrations/plc/v1/reception/weights", async (HttpRequest request, PlcReception reception,
             ILogger<PlcReception> log, CancellationToken ct) =>
             await PlcReplyAsync(async () => await reception.WeightAsync(await ReadBodyAsync(request, ct), ct), log, ct)).AllowAnonymous();
@@ -136,22 +144,6 @@ public static class Endpoints
                 await service.RegisterLotAsync(code, DateTimeOffset.UtcNow, ct);
                 audit.Add(new AuditEvent(AuditActions.LotRegistered, "ok", UserName: UserOf(http), Target: code.Trim(), Ip: IpOf(http)));
             })).RequireAuthorization(Policies.RegisterLots);
-
-        app.MapPost("/api/inbound-bins/{id:long}/release", (long id, HttpContext http, TraceabilityService service,
-            IStrDbContext db, AuditLog audit, IRealtimeNotifier notifier, CancellationToken ct) =>
-            RunAsync(db, notifier, ct, async () =>
-            {
-                await service.ReleaseInboundBinAsync(id, UserOf(http), DateTimeOffset.UtcNow, ct);
-                audit.Add(new AuditEvent(AuditActions.BinReleased, "ok", UserName: UserOf(http), Target: $"bin {id}", Ip: IpOf(http)));
-            })).RequireAuthorization(Policies.ReviewBins);
-
-        app.MapPost("/api/inbound-bins/{id:long}/reject", (long id, HttpContext http, TraceabilityService service,
-            IStrDbContext db, AuditLog audit, IRealtimeNotifier notifier, CancellationToken ct) =>
-            RunAsync(db, notifier, ct, async () =>
-            {
-                await service.RejectInboundBinAsync(id, UserOf(http), DateTimeOffset.UtcNow, ct);
-                audit.Add(new AuditEvent(AuditActions.BinRejected, "ok", UserName: UserOf(http), Target: $"bin {id}", Ip: IpOf(http)));
-            })).RequireAuthorization(Policies.ReviewBins);
     }
 
     // Deja de vigilar el latido de una estación: una de prueba o una que se retira dejaría al PLC en rojo hasta reiniciar
@@ -201,7 +193,7 @@ public static class Endpoints
 
     private static void MapQueries(WebApplication app)
     {
-        app.MapGet("/api/overview", async (StrDbContext db, TraceabilityQueries queries, CancellationToken ct) =>
+        app.MapGet("/api/overview", async (StrDbContext db, TraceabilityQueries queries, TimeProvider time, CancellationToken ct) =>
         {
             var lots = await db.Lots.AsNoTracking()
                 .OrderByDescending(l => l.Id).Take(20)
@@ -229,6 +221,9 @@ public static class Endpoints
             var outboundBins = await queries.RecentOutboundBinsAsync(30, ct);
             var pendingReview = await queries.PendingReviewAsync(100, ct);
             var unlinkedWeights = await queries.UnlinkedWeightsAsync(50, ct);
+            var waitingDecisions = await queries.WaitingDecisionsAsync(50, ct);
+            var notedDecisions = await queries.NotedDecisionsAsync(20, ct);
+            var csvReads = await queries.CsvReadsAsync(20, time.GetUtcNow(), ct);
             var activeLots = await queries.ActiveLotsAsync(ct);
 
             var outbox = await db.Outbox.AsNoTracking()
@@ -245,8 +240,8 @@ public static class Endpoints
 
             return Results.Ok(new
             {
-                lots, activeLots, inboundBins, pendingReview, unlinkedWeights, packs, outboundBins, outbox, inboxPending,
-                inboxFailed,
+                lots, activeLots, inboundBins, pendingReview, unlinkedWeights, waitingDecisions, notedDecisions, csvReads, packs,
+                outboundBins, outbox, inboxPending, inboxFailed,
             });
         }).RequireAuthorization(Policies.ViewOperation);
 
