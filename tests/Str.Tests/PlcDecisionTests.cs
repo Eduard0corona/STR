@@ -435,6 +435,26 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_bin_with_an_unregistered_lot_rejected_for_a_panel_release_comes_back_from_the_csv_in_its_lot()
+    {
+        var client = await Start();
+        await Post(client, Reads, Read("R-1", "L-NUEVO"));
+        await Post(client, Decisions, Decision("D-1", "R-1", "released"));
+        await WaitUntil(async () => (await Bin()).Status == InboundBinStatus.Rejected);
+        await WaitForWarning();
+        var warningsBefore = _probe.Flushed.Count(f => f == "warning");
+
+        await Post(client, Reads, ResentRead("R-1", "L-NUEVO"));
+
+        // El operador lo dejó pasar: queda en el lote de su código, que STR crea sin activarlo, y avisa.
+        await WaitUntil(async () => (await Bin()).Status == InboundBinStatus.ReleasedFromCsv);
+        var bin = await Bin();
+        var lot = await Query(db => db.Lots.SingleAsync(l => l.Code == "L-NUEVO", Ct));
+        Assert.Equal((lot.Id, LotStatus.Pending), (bin.LotId!.Value, lot.Status));
+        await WaitUntil(() => Task.FromResult(_probe.Flushed.Count(f => f == "warning") > warningsBefore));
+    }
+
+    [Fact]
     public async Task A_stored_reading_that_is_valid_or_rejected_by_the_panel_does_not_change_when_resent()
     {
         await RegisterLot("L-1");
