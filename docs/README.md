@@ -11,7 +11,7 @@
 | [integraciones/sizer.md](integraciones/sizer.md) | Endpoints de la API del Sizer y cuáles usa STR. |
 | [integraciones/plc.md](integraciones/plc.md) | Contrato provisional del PLC. |
 | [integraciones/plc-estados.md](integraciones/plc-estados.md) | Propuesta de estados de la recepción para revisar con el mecatrónico (M12). |
-| [integraciones/plc-contrato-v1.md](integraciones/plc-contrato-v1.md) | Contrato STR–PLC por API REST, revisado con el mecatrónico el 19 de diciembre de 2026 (ADR 0019 y 0023). |
+| [integraciones/plc-contrato-v1.md](integraciones/plc-contrato-v1.md) | Propuesta del contrato STR–PLC por API REST, revisada con el mecatrónico el 19 de diciembre de 2026 (ADR 0019 y 0023); lo marcado *Por confirmar* sigue abierto. |
 | [decisiones/](decisiones/) | Una decisión de diseño por archivo (ADR). |
 | [pruebas/](pruebas/) | Guiones y resultados de las pruebas: en planta, con sus capturas, y de carga. |
 | [prompts-claude-code.md](prompts-claude-code.md) | Prompts para continuar el trabajo con Claude Code. |
