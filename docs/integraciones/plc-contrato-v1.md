@@ -262,7 +262,7 @@ Así STR no tiene un endpoint para el modo sin STR. **Hoy el periodo solo queda 
 (`service_runs`, ADR 0016). Si lo que falla es la red entre el PLC y STR, con STR corriendo, no queda ningún registro:
 STR guarda en memoria solo el último latido de cada estación, y al volver el latido el hueco desaparece. Las lecturas
 de ese periodo llegan después con el reenvío del CSV y STR las valida entonces, sin saber que la línea las aceptó a mano
-(M13). **Pendiente:** guardar en la base los huecos de latido, o que el PLC avise al entrar y salir del modo.
+(M13). El usuario decidió que no hace falta registrar ese periodo (22 de diciembre de 2026).
 
 ## 6. Latido
 
