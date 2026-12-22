@@ -160,6 +160,14 @@ Una decisión que llega antes que su lectura espera, y se ve en la vista Técnic
 en el diagnóstico hasta que la lectura llega. Las decisiones que STR no aplicó tal como llegaron, con su motivo, se ven en la vista Técnico
 («Decisiones del panel con motivo») y en el diagnóstico, aunque el aviso del dashboard ya se haya perdido.
 
+Lo que llega del CSV es distinto (decisión del usuario del 22 de diciembre). Con STR caído, el operador valida el bin a
+mano y lo deja pasar, y su fruta se empaca; el CSV solo guarda esos bins. Cuando STR vuelve, una lectura con
+`"resent": true` que STR no había recibido se registra tal como la manda el PLC: el bin queda **liberado** con el lote
+de su código, aunque no estuviera registrado (STR lo crea, sin activarlo) o ya hubiera cerrado (no se reabre), y sin
+lote si fue «No read». STR avisa en el dashboard. La liberación del panel de ese bin, si llega, no cambia nada. Un
+reenvío de una lectura que STR ya tenía sigue siendo un duplicado y no cambia nada. Depende de que el reenvío traiga
+`"resent": true` (sección 1): sin esa marca, STR lo trata como una lectura en vivo.
+
 **Por confirmar (M14):** que el PLC mande la decisión siempre que ya haya mandado la lectura, también un rechazo, y
 que la guarde en el CSV si STR no responde. Si la respuesta de STR a la lectura se pierde en la red, el bin se detiene;
 si el operador no presiona continuar, se rechaza y hoy no va al CSV. Si el PLC no manda ese rechazo, STR se queda con
