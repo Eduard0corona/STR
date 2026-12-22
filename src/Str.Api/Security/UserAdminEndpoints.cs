@@ -88,8 +88,15 @@ public static class UserAdminEndpoints
     }
 
     /// <summary>¿Hay otro administrador activo además de este usuario?</summary>
-    private static async Task<bool> AnotherActiveAdminAsync(UserManager<StrUser> users, StrUser user) =>
-        (await users.GetUsersInRoleAsync(Roles.Admin)).Any(u => u.IsActive && u.Id != user.Id);
+    // Consulta la base y no las entidades: la validación de la sesión ya cargó al administrador que hace el request, y EF
+    // devolvería esa entidad con el IsActive de antes del bloqueo. Así, dos administradores que se desactivan a la vez
+    // se veían activos y quedaban cero.
+    private static Task<bool> AnotherActiveAdminAsync(StrDbContext db, StrUser user, CancellationToken ct) =>
+        (from u in db.Users
+         join ur in db.UserRoles on u.Id equals ur.UserId
+         join r in db.Roles on ur.RoleId equals r.Id
+         where r.Name == Roles.Admin && u.IsActive && u.Id != user.Id
+         select u.Id).AnyAsync(ct);
 
     /// <summary>
     /// Dentro de la transacción, antes de revisar si queda otro administrador: sin esto, dos administradores que se
@@ -112,7 +119,7 @@ public static class UserAdminEndpoints
         await LockAdminsAsync(db, ct);
         var current = await users.GetRolesAsync(user);
         if (current.Contains(Roles.Admin) && !roles.Contains(Roles.Admin) && user.IsActive
-            && !await AnotherActiveAdminAsync(users, user))
+            && !await AnotherActiveAdminAsync(db, user, ct))
             return LastAdmin();
 
         foreach (var role in roles)
@@ -166,7 +173,7 @@ public static class UserAdminEndpoints
         if (user.IsActive == active) return Results.NoContent();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await LockAdminsAsync(db, ct);
-        if (!active && await users.IsInRoleAsync(user, Roles.Admin) && !await AnotherActiveAdminAsync(users, user))
+        if (!active && await users.IsInRoleAsync(user, Roles.Admin) && !await AnotherActiveAdminAsync(db, user, ct))
             return LastAdmin();
 
         user.IsActive = active;

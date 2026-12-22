@@ -96,6 +96,42 @@ public sealed class UserAdminTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/admin/users/{id}/deactivate", null)).StatusCode);
     }
 
+    [Theory]
+    [InlineData("roles")]
+    [InlineData("deactivate")]
+    public async Task Two_admins_removing_each_other_at_once_leave_one_admin(string how)
+    {
+        // Sin el bloqueo (pg_advisory_xact_lock), cada request ve al otro como «otro administrador activo» y quedan cero.
+        // Varias rondas, para que las dos transacciones se encimen al menos alguna vez.
+        for (var round = 0; round < 5; round++)
+        {
+            await pg.ResetAsync();
+            var jefe = await _host.SignedInAs("jefe", Roles.Admin);
+            var ana = await _host.SignedInAs("ana", Roles.Admin);
+            var jefeId = (await UserRow(jefe, "jefe")).GetProperty("id").GetInt64();
+            var anaId = (await UserRow(jefe, "ana")).GetProperty("id").GetInt64();
+
+            Task<HttpResponseMessage> Remove(HttpClient by, long id) => how == "roles"
+                ? by.PutAsJsonAsync($"/api/admin/users/{id}/roles", new { roles = new[] { Roles.Soporte } })
+                : by.PostAsync($"/api/admin/users/{id}/deactivate", null);
+            var answers = await Task.WhenAll(Remove(jefe, anaId), Remove(ana, jefeId));
+
+            // Una gana. La otra se topa con el último administrador (409), o ya no tiene permiso si la primera terminó
+            // antes de que se revisara su sesión (403 o 401).
+            var codes = answers.Select(a => a.StatusCode).ToArray();
+            Assert.Single(codes, c => c == HttpStatusCode.NoContent);
+            Assert.Contains(codes, c => c is HttpStatusCode.Conflict or HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized);
+            await using var db = pg.CreateContext();
+            var activeAdmins = await (
+                from u in db.Users
+                join ur in db.UserRoles on u.Id equals ur.UserId
+                join r in db.Roles on ur.RoleId equals r.Id
+                where r.Name == Roles.Admin && u.IsActive
+                select u.Id).CountAsync();
+            Assert.Equal(1, activeAdmins);
+        }
+    }
+
     [Fact]
     public async Task Deactivating_ends_the_session_on_the_next_request()
     {
