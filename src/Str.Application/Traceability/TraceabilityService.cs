@@ -145,8 +145,12 @@ public sealed class TraceabilityService(
     /// </summary>
     public async Task OnStoredReadResentFromCsvAsync(string station, string requestId, DateTimeOffset at, CancellationToken ct)
     {
-        var bin = await db.InboundBins.FirstOrDefaultAsync(b => b.Station == station && b.RequestId == requestId, ct);
-        if (bin is null) return;
+        // Sin bin, su lectura no se procesó (falló o se abandonó). No se descarta en silencio: el PLC avisa de un bin con
+        // fruta en la línea. Falla, se reintenta y, si se abandona, queda a la vista en los eventos sin procesar.
+        var bin = await db.InboundBins.FirstOrDefaultAsync(b => b.Station == station && b.RequestId == requestId, ct)
+            ?? throw new InvalidOperationException(
+                $"Llegó del CSV la lectura {requestId} de {station}, que el operador dejó pasar, pero STR no tiene su bin: " +
+                "su lectura no se procesó. Hay que registrar el bin a mano.");
         var rejectedByARelease = bin.Status == InboundBinStatus.Rejected && await db.ReceptionDecisions.AnyAsync(
             d => d.InboundBinId == bin.Id && d.Released && d.Outcome == ReceptionDecisionOutcome.Applied, ct);
         if (bin.Status != InboundBinStatus.PendingReview && !rejectedByARelease) return;

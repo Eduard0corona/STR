@@ -176,7 +176,9 @@ Lo mismo vale si STR sí había guardado la lectura pero el PLC no recibió la r
 mandó al CSV: el reenvío con `"resent": true` es un duplicado y contesta lo mismo que la primera vez, pero STR lo
 registra aparte, una sola vez, en el inbox (clave `v1:estación:requestId:csv`). Si el bin estaba en revisión, o STR lo
 había rechazado porque el panel lo liberó sin lote registrado, queda «Liberado a mano (CSV)» con el lote de su código,
-sin activarlo. Uno validado, o rechazado porque el operador no presionó continuar, no cambia. Depende de que el reenvío traiga
+sin activarlo. Uno validado, o rechazado porque el operador no presionó continuar, no cambia. Si STR no tiene el bin
+porque su lectura no se pudo procesar, el registro del CSV falla y, tras sus reintentos, queda en los eventos sin
+procesar de la vista Técnico: hay que registrar ese bin a mano. Depende de que el reenvío traiga
 `"resent": true` (sección 1): sin esa marca, STR lo trata como una lectura en vivo.
 
 **Por confirmar (M14):** que el PLC mande la decisión siempre que ya haya mandado la lectura, también un rechazo, y

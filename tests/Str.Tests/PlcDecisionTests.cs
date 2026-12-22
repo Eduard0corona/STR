@@ -455,6 +455,19 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_csv_record_whose_reading_has_no_bin_fails_instead_of_being_dropped()
+    {
+        // Su lectura no se procesó: el registro del CSV no puede quedar como procesado sin dejar rastro.
+        await Start(processInbox: false);
+        using var scope = _host!.Services.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<TraceabilityService>();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.OnStoredReadResentFromCsvAsync(Station, "R-1", DateTimeOffset.UtcNow, Ct));
+        Assert.Contains("registrar el bin a mano", error.Message);
+    }
+
+    [Fact]
     public async Task A_stored_reading_that_is_valid_or_rejected_by_the_panel_does_not_change_when_resent()
     {
         await RegisterLot("L-1");
