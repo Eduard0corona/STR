@@ -252,6 +252,29 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(InboundBinStatus.Validated, (await Bin()).Status);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task After_a_release_of_a_valid_bin_a_later_rejection_does_not_win(bool beforeTheReading)
+    {
+        await RegisterLot("L-1");
+        var client = await Start();
+        if (!beforeTheReading) await Post(client, Reads, Read("R-1", "L-1"));
+
+        await Post(client, Decisions, Decision("D-1", "R-1", "released"));
+        await Post(client, Decisions, Decision("D-2", "R-1", "rejected"));
+        await WaitUntil(async () => await Query(db => db.ReceptionDecisions.CountAsync(Ct)) == 2);
+        if (beforeTheReading) await Post(client, Reads, Read("R-1", "L-1"));
+
+        // La primera vale: el operador presionó continuar y el bin entró a la línea.
+        await WaitUntil(async () => await Query(db => db.ReceptionDecisions.CountAsync(
+            d => d.Outcome == ReceptionDecisionOutcome.Ignored, Ct)) == 2);
+        var bin = await Bin();
+        Assert.Equal(InboundBinStatus.Validated, bin.Status);
+        Assert.NotNull(bin.LotId);
+        Assert.Equal(LotStatus.Active, (await Query(db => db.Lots.SingleAsync(Ct))).Status);
+    }
+
     [Fact]
     public async Task A_release_with_an_unregistered_lot_is_recorded_as_taken_out_by_hand()
     {

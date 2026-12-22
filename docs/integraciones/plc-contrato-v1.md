@@ -153,7 +153,8 @@ diciembre de 2026, ADR 0023):
 - rechazar un bin lo deja rechazado, también si STR lo había validado (la respuesta a la lectura se perdió y el
   operador no presionó continuar); ese caso se avisa en el dashboard;
 - liberar un bin que STR había validado no cambia nada;
-- una segunda decisión para el mismo bin no cambia nada y se avisa: la primera vale.
+- una segunda decisión para el mismo bin no cambia nada y se avisa: la primera vale. También sobre un bin validado:
+  después de una liberación, un rechazo no lo saca de su lote.
 
 Una decisión que llega antes que su lectura espera, y se ve en la vista Técnico («Decisiones del panel sin lectura») y
 en el diagnóstico hasta que la lectura llega.

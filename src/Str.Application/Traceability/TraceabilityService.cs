@@ -60,10 +60,11 @@ public sealed class TraceabilityService(
         else
         {
             bin = InboundBin.Validated(station, lot, at, requestId);
-            // Un rechazo del panel que llegó antes que su lectura dice que el bin no entró a la línea: su lote no se
-            // activa (con ActivateBatchesInSizer encendida, cambiaría el lote de toda la máquina). Sobre un bin validado,
-            // una liberación no cambia nada y un rechazo vale, así que basta con que alguna sea un rechazo.
-            if (lot.Status == LotStatus.Pending && !waiting.Any(d => !d.Released)) await ActivateAsync(lot, at, ct);
+            // Si la primera decisión que esperaba esta lectura es un rechazo, el bin no entró a la línea: su lote no se
+            // activa (con ActivateBatchesInSizer encendida, cambiaría el lote de toda la máquina). Sobre un bin validado
+            // vale la primera decisión, como en ApplyDecisionAsync.
+            if (lot.Status == LotStatus.Pending && waiting.FirstOrDefault() is not { Released: false })
+                await ActivateAsync(lot, at, ct);
         }
 
         db.InboundBins.Add(bin);
@@ -112,6 +113,17 @@ public sealed class TraceabilityService(
             {
                 // El PLC no recibió la respuesta y el operador lo dejó pasar: ya estaba validado, no cambia nada.
                 decision.Ignore(bin, "El bin ya estaba validado.");
+                return;
+            }
+            // Si el panel ya había mandado una liberación de esta lectura, el bin entró a la línea y esa decisión vale: un
+            // rechazo después no la deshace. Una decisión guardada todavía no tiene Id, así que todas las guardadas son
+            // anteriores; entre las que esperaban la lectura, el Id da el orden de llegada.
+            var releasedBefore = await db.ReceptionDecisions.AnyAsync(d => d.Station == bin.Station
+                && d.ReadRequestId == bin.RequestId && d.Released && (decision.Id == 0 || d.Id < decision.Id), ct);
+            if (releasedBefore)
+            {
+                decision.Ignore(bin, "El panel ya había liberado el bin.");
+                notifier.Queue("warning", new { message = $"Llegó otra decisión del panel para un bin de {bin.Station} que ya estaba decidido." });
                 return;
             }
             // La respuesta se perdió y el operador no lo dejó pasar: la fruta no entró a la línea (ADR 0023).
