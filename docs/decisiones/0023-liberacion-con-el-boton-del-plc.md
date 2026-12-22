@@ -27,6 +27,11 @@ el botón del PLC y avisarle a STR, o permitir las dos.
 - **Un bin liberado que no tiene lote registrado se saca de la línea a mano** (decisión del usuario, 22 de diciembre de
   2026). Vale para un lote no registrado y para un bin sin código («No read»): STR no crea el lote ni lo liga a otro, y
   registra el bin como rechazado, con el motivo. Un lote cerrado sí está registrado: liberarlo lo reabre, como hoy (E15).
+- **Lo que llega del CSV se registra como lo manda el PLC** (decisión del usuario, 22 de diciembre). Con STR caído, el
+  operador valida a mano y deja pasar el bin, y su fruta se empaca. Cuando el PLC reenvía esa lectura (`resent`), el bin
+  queda liberado con el lote de su código, aunque STR no lo tuviera registrado (lo crea sin activarlo) o ya hubiera
+  cerrado (no lo reabre), y sin lote si fue «No read». La regla anterior, rechazar y sacar a mano, vale solo con STR
+  funcionando, cuando el bin todavía está detenido.
 - **Un rechazo del panel sobre un bin que STR había validado se registra** (decisión del usuario, 22 de diciembre): pasa
   cuando la respuesta de STR a la lectura se pierde y el operador no presiona continuar. El bin queda rechazado y sin
   lote. Una liberación sobre un bin validado no cambia nada.
