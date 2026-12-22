@@ -396,7 +396,9 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         using (var scope = _host!.Services.CreateScope())
         {
             var service = scope.ServiceProvider.GetRequiredService<TraceabilityService>();
-            foreach (var (packId, outlet) in new[] { (1L, 3), (2L, 4) })
+            // Dos packs sin bin en la salida 4 y uno en la 3: el bin va al más antiguo de su salida, no al más nuevo ni a
+            // uno de otra salida.
+            foreach (var (packId, outlet) in new[] { (1L, 3), (2L, 4), (3L, 4) })
                 await service.OnPackCompleteAsync(new PackCompleted("guid-1", packId, outlet, $"BF{outlet}", "Producto", 10,
                     2m, [new PackLotData(7, "L-1", 10, 2m)]), DateTimeOffset.UtcNow, Ct);
             await scope.ServiceProvider.GetRequiredService<StrDbContext>().SaveChangesAsync(Ct);
@@ -407,11 +409,21 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
             requestId = 45, station = "binfiller-4", outletId = 4, binCode = "BIN-0001", netWeightKg = 402.7m,
             occurredAt = "2026-12-19T09:02:10-07:00",
         }));
-
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         await WaitUntil(async () => await Query(db => db.OutboundBins.AnyAsync(b => b.PackId != null, Ct)));
-        var bin = await Query(db => db.OutboundBins.Include(b => b.Pack).SingleAsync(Ct));
-        Assert.Equal((4, 2L, 402.7m), (bin.OutletId, bin.Pack!.SizerPackId, bin.NetWeightKg!.Value));
+
+        // El segundo bin no toma el pack que ya tiene bin: va al siguiente de la misma salida.
+        await Post(client, OutboundBins, JsonSerializer.Serialize(new
+        {
+            requestId = 46, station = "binfiller-4", outletId = 4, binCode = "BIN-0002", netWeightKg = 398.1m,
+            occurredAt = "2026-12-19T09:12:10-07:00",
+        }));
+        await WaitUntil(async () => await Query(db => db.OutboundBins.CountAsync(b => b.PackId != null, Ct)) == 2);
+
+        var bins = await Query(db => db.OutboundBins.Include(b => b.Pack).OrderBy(b => b.Id)
+            .Select(b => new { b.BinCode, b.OutletId, b.Pack!.SizerPackId, b.NetWeightKg }).ToListAsync(Ct));
+        Assert.Equal(("BIN-0001", 4, 2L, 402.7m), (bins[0].BinCode, bins[0].OutletId, bins[0].SizerPackId, bins[0].NetWeightKg!.Value));
+        Assert.Equal(("BIN-0002", 4, 3L, 398.1m), (bins[1].BinCode, bins[1].OutletId, bins[1].SizerPackId, bins[1].NetWeightKg!.Value));
     }
 
     [Fact]
