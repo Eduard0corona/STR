@@ -24,6 +24,12 @@ el botón del PLC y avisarle a STR, o permitir las dos.
 - **El PLC le manda a STR la decisión** en un request propio, con el id de la lectura, y STR la registra: el bin pasa a
   liberado o rechazado, como hoy con los botones de la vista Operación. El request entra por el inbox con su clave
   única, como cualquier otro del PLC, así que un reenvío desde el CSV no duplica nada.
+- **Un bin liberado que no tiene lote registrado se saca de la línea a mano** (decisión del usuario, 22 de diciembre de
+  2026). Vale para un lote no registrado y para un bin sin código («No read»): STR no crea el lote ni lo liga a otro, y
+  registra el bin como rechazado, con el motivo. Un lote cerrado sí está registrado: liberarlo lo reabre, como hoy (E15).
+- **Un rechazo del panel sobre un bin que STR había validado se registra** (decisión del usuario, 22 de diciembre): pasa
+  cuando la respuesta de STR a la lectura se pierde y el operador no presiona continuar. El bin queda rechazado y sin
+  lote. Una liberación sobre un bin validado no cambia nada.
 - **La vista Operación sigue mostrando los bins en revisión**, para que se vean, pero sin los botones Liberar y
   Rechazar.
 - La consulta del estado de una lectura (`GET /reception/reads/{station}/{requestId}`) se queda solo para el caso en
