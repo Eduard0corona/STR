@@ -36,6 +36,6 @@ el botón del PLC y avisarle a STR, o permitir las dos.
 - Quién liberó un bin deja de ser un usuario de STR. Si el request trae quién lo decidió (`operator`), se guarda en el
   bin; si no, queda como «panel del PLC».
 - Un bin sin código de lote («No read») que el operador libera con el botón sigue en revisión en STR: no se sabe de qué
-  lote es la fruta. Falta decidir con el encargado cómo se le asigna el lote.
+  lote es la fruta. Falta decidir con el encargado cómo se le asigna el lote (E18).
 - Falta acordar el formato del request (M14) y cómo se distingue, en lo que se reenvía desde el CSV, un bin liberado a
   mano durante la emergencia (M13).

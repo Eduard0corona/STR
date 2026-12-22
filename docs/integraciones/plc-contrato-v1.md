@@ -147,7 +147,7 @@ STR guarda cada decisión que llega (`reception_decisions`), con lo que hizo con
 lo avisa en el dashboard:
 - el bin no estaba en revisión, porque STR lo había validado o ya tenía otra decisión (la primera vale);
 - el operador liberó un bin sin código de lote, por ejemplo un «No read»: no se sabe de qué lote es la fruta, así que
-  sigue en revisión en STR. **Por confirmar con el encargado:** cómo se asigna el lote a ese bin.
+  sigue en revisión en STR. **Por confirmar con el encargado (E18):** cómo se asigna el lote a ese bin.
 
 **Por confirmar (M14):** que el PLC mande la decisión siempre que ya haya mandado la lectura, también un rechazo, y
 que la guarde en el CSV si STR no responde. Si la respuesta de STR a la lectura se pierde en la red, el bin se detiene;

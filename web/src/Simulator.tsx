@@ -126,7 +126,8 @@ export default function Simulator({ onDone }: Props) {
       station: STATION_OUT,
       outletId: Number(outlet),
       binCode,
-      netWeightKg: Number(outWeight),
+      // Sin peso, el campo no va: el contrato lo permite y el bin no se manda al ERP hasta tener peso.
+      netWeightKg: outWeight.trim() === "" ? undefined : Number(outWeight),
       occurredAt: now(),
     };
     const send = async (b: PlcOutboundBinBody) =>

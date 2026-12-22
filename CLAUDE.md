@@ -134,7 +134,8 @@ No resolverlas por cuenta propia. Si una tarea depende de alguna, detente y preg
   si se permite el peso manual; si se permite repesar; si los bins se reutilizan con el mismo código;
   quién crea los lotes en el Sizer; en qué campo va el código del ERP; destino y formato del ERP (SAP, Oracle o ambos);
   qué pasa con la línea si STR cae; si un bin de un lote cerrado se rechaza o reabre el lote; si el operador confirma
-  el cambio de lote; si el ERP da los lotes con los bins esperados.
+  el cambio de lote; si el ERP da los lotes con los bins esperados; a qué lote va un bin «No read» liberado con el
+  botón del panel (E18).
 - **Cliente:** campos exactos del código de recepción.
 
 Respuestas ya recibidas: el peso llega neto desde automatización; los bins de salida traen código único desde vacíos;
