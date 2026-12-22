@@ -151,10 +151,12 @@ public sealed class PlcReception(
                 return new PlcReply(200, new
                 {
                     requestId,
-                    // Lo mismo que la primera vez: un bin que luego se liberó o se rechazó empezó en revisión.
-                    decision = bin.Status == InboundBinStatus.Validated ? "valid" : "review",
+                    // Lo mismo que la primera vez: un bin que luego se liberó o se rechazó empezó en revisión. Uno que llegó
+                    // del CSV dice lo que STR habría contestado: su motivo, si no lo habría validado.
+                    decision = bin.Status == InboundBinStatus.Validated
+                        || (bin.Status == InboundBinStatus.ReleasedFromCsv && bin.ReviewReason is null) ? "valid" : "review",
                     lotCode = bin.LotCode,
-                    reason = bin.Status == InboundBinStatus.Validated ? null : bin.ReviewReason,
+                    reason = bin.ReviewReason,
                 });
             // Agotó sus intentos (o se procesó sin dejar bin): STR ya no la va a decidir. Un reenvío desde el CSV no
             // puede recibir «pending», o el PLC dejaría el bin detenido esperando algo que no va a llegar.

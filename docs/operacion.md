@@ -60,8 +60,9 @@ llegado se ve en la vista Técnico, «Decisiones del panel sin lectura», hasta 
 llegó: revisa con la línea qué pasó con el bin.
 
 Un bin que el operador dejó pasar mientras STR estaba caído llega después, reenviado desde el CSV del PLC. STR lo
-registra liberado con el lote de su código, aunque no lo tuviera registrado (lo crea, sin activarlo) o ya hubiera
-cerrado, y sin lote si fue «No read»; avisa en el dashboard. Su fruta ya está empacada: no hay nada que sacar de la
+registra liberado con el lote de su código, aunque no lo tuviera registrado (lo crea) o ya hubiera cerrado, y sin lote
+si fue «No read». No activa el lote: eso lo hace la primera lectura en vivo. Avisa en el dashboard solo de los que no
+habría validado. Su fruta ya está empacada: no hay nada que sacar de la
 línea. Un lote creado así queda registrado, y las lecturas en vivo de ese código salen válidas después. Esos bins
 aparecen como «Liberado a mano (CSV)», y la vista Técnico («Liberadas a mano desde el CSV») y el diagnóstico dicen
 cuántos van, en total y en los últimos 30 días: si son muchos, STR o la red se están cayendo seguido.

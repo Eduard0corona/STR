@@ -165,8 +165,10 @@ perdido.
 Lo que llega del CSV es distinto (decisión del usuario del 22 de diciembre). Con STR caído, el operador valida el bin a
 mano y lo deja pasar, y su fruta se empaca; el CSV solo guarda esos bins. Cuando STR vuelve, una lectura con
 `"resent": true` que STR no había recibido se registra tal como la manda el PLC: el bin queda **liberado** con el lote
-de su código, aunque no estuviera registrado (STR lo crea, sin activarlo) o ya hubiera cerrado (no se reabre), y sin
-lote si fue «No read». STR avisa en el dashboard. La liberación del panel de ese bin, si llega, no cambia nada. Para el
+de su código, aunque no estuviera registrado (STR lo crea) o ya hubiera cerrado (no se reabre), y sin lote si fue
+«No read». STR no activa el lote, tampoco uno registrado que esperaba su primer bin: cambiaría el lote que corre en el
+Sizer por un bin que ya pasó. Si STR no lo habría validado, avisa en el dashboard y contesta `review` con el motivo; si
+sí, contesta `valid`. La liberación del panel de ese bin, si llega, no cambia nada. Para el
 PLC, la consulta del estado dice `released`; dentro de STR el bin tiene un estado propio, «Liberado a mano (CSV)»
 (`ReleasedFromCsv`), para saber cuántas lecturas entran así (decisión del usuario del 22 de diciembre). Un
 reenvío de una lectura que STR ya tenía sigue siendo un duplicado y no cambia nada. Depende de que el reenvío traiga

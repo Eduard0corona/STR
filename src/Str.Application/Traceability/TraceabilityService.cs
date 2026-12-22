@@ -43,7 +43,8 @@ public sealed class TraceabilityService(
     /// <param name="requestId">El id que el PLC le dio a la lectura (contrato v1), o null con el contrato provisional.</param>
     /// <param name="resentFromCsv">
     /// La lectura llega del CSV del PLC y STR no la había recibido: estaba caído, y el CSV solo guarda los bins que el
-    /// operador dejó pasar. Un bin que STR mandaría a revisión ya está en la línea, así que se registra como liberado.
+    /// operador dejó pasar. El bin ya está en la línea: se registra como liberado a mano, aunque STR lo hubiera mandado a
+    /// revisión, y en un estado aparte para contar cuántos entran así.
     /// </param>
     public async Task OnLotCodeReadAsync(
         string station, string lotCode, DateTimeOffset at, string? requestId, bool resentFromCsv, CancellationToken ct)
@@ -53,12 +54,15 @@ public sealed class TraceabilityService(
         var waiting = requestId is null ? [] : await WaitingDecisionsAsync(station, requestId, ct);
 
         var lot = code.Length == 0 ? null : await db.Lots.FirstOrDefaultAsync(l => l.Code == code, ct);
-        if (resentFromCsv && requestId is not null && (lot is null || lot.Status == LotStatus.Closed))
+        if (resentFromCsv && requestId is not null)
         {
-            // El lote no se activa ni se reabre: el bin pasó mientras STR estaba caído, y activarlo ahora (con
-            // ActivateBatchesInSizer encendida) cambiaría el lote que corre en el Sizer. Un lote nuevo queda Pending hasta
-            // que llegue una lectura en vivo.
-            var reason = code.Length == 0 ? "Código vacío" : lot is null ? "Lote no registrado" : "Lote ya cerrado";
+            // El lote no se activa ni se reabre, tampoco uno registrado que esté Pending: el bin pasó mientras STR estaba
+            // caído, y activarlo ahora (con ActivateBatchesInSizer encendida) cambiaría el lote que corre en el Sizer. Un
+            // lote nuevo queda Pending hasta que llegue una lectura en vivo.
+            string? reason = code.Length == 0 ? "Código vacío"
+                : lot is null ? "Lote no registrado"
+                : lot.Status == LotStatus.Closed ? "Lote ya cerrado"
+                : null;
             if (lot is null && code.Length > 0)
             {
                 lot = new Lot(code, at);
@@ -66,9 +70,12 @@ public sealed class TraceabilityService(
                 Changed("lot");
             }
             bin = InboundBin.ReleasedFromCsv(station, code, lot, reason, at, requestId);
-            notifier.Queue("warning", new { message = code.Length == 0
-                ? $"Llegó del CSV de {station} un bin sin código que el operador dejó pasar: su fruta no tiene lote."
-                : $"Llegó del CSV de {station} un bin de {code} que el operador dejó pasar ({reason.ToLowerInvariant()}): quedó liberado." });
+            // Solo avisa lo que STR no habría validado; los demás se cuentan en la vista Técnico sin llenar el dashboard
+            // de avisos cuando el PLC vacía su CSV.
+            if (reason is not null)
+                notifier.Queue("warning", new { message = code.Length == 0
+                    ? $"Llegó del CSV de {station} un bin sin código que el operador dejó pasar: su fruta no tiene lote."
+                    : $"Llegó del CSV de {station} un bin de {code} que el operador dejó pasar ({reason.ToLowerInvariant()}): quedó liberado." });
         }
         else if (code.Length == 0)
         {

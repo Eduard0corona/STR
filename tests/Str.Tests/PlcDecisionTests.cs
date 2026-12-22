@@ -371,10 +371,13 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         await WaitUntil(async () => (await OnlyDecision()).Outcome == ReceptionDecisionOutcome.Ignored);
         Assert.Equal(InboundBinStatus.ReleasedFromCsv, (await Bin()).Status);
         Assert.Contains("CSV", (await OnlyDecision()).Note);
+        // La lectura del lote no registrado avisa una vez; la liberación del panel que esperaba no agrega otro aviso.
+        await WaitForWarning();
+        Assert.Equal(1, _probe.Flushed.Count(f => f == "warning"));
     }
 
     [Fact]
-    public async Task A_resent_reading_of_a_registered_lot_is_validated_as_always()
+    public async Task A_resent_reading_of_a_registered_pending_lot_is_counted_and_does_not_activate_the_lot()
     {
         await RegisterLot("L-1");
         var client = await Start();
@@ -382,7 +385,14 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         var answer = await Json(await Post(client, Reads, ResentRead("R-1", "L-1")));
 
         Assert.Equal("valid", answer.GetProperty("decision").GetString());
-        Assert.Equal(InboundBinStatus.Validated, (await Bin()).Status);
+        // Queda en su lote, contado como del CSV. El lote no se activa: con ActivateBatchesInSizer encendida, cambiaría el
+        // lote que corre en el Sizer por un bin que pasó con STR caído.
+        var bin = await Bin();
+        Assert.Equal((InboundBinStatus.ReleasedFromCsv, (string?)null), (bin.Status, bin.ReviewReason));
+        var lot = await Query(db => db.Lots.SingleAsync(Ct));
+        Assert.Equal((lot.Id, LotStatus.Pending), (bin.LotId!.Value, lot.Status));
+        // STR lo habría validado: no avisa, solo lo cuenta.
+        Assert.DoesNotContain("warning", _probe.Flushed);
     }
 
     [Fact]

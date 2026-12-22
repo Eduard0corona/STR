@@ -59,10 +59,10 @@ public sealed class InboundBin
     /// Una lectura que el PLC reenvía desde su CSV: STR estaba caído, el operador validó el bin a mano y lo dejó pasar, y
     /// su fruta ya entró a la línea (decisión del usuario del 22 de diciembre, ADR 0023). STR registra lo que manda el
     /// PLC: el bin queda liberado con el lote de su código, aunque no estuviera registrado o ya hubiera cerrado, y sin
-    /// lote si fue «No read». <paramref name="reason"/> dice por qué STR no lo habría validado.
+    /// lote si fue «No read». <paramref name="reason"/> dice por qué STR no lo habría validado, o null si lo habría hecho.
     /// </summary>
     public static InboundBin ReleasedFromCsv(
-        string station, string lotCode, Lot? lot, string reason, DateTimeOffset readAt, string requestId) => new()
+        string station, string lotCode, Lot? lot, string? reason, DateTimeOffset readAt, string requestId) => new()
     {
         Station = station,
         RequestId = requestId,
