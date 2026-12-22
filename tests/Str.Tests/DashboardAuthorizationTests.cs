@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -80,6 +82,31 @@ public sealed class DashboardAuthorizationTests(PostgresFixture pg) : IAsyncLife
     [InlineData("GET", "/health", null, 200)]
     public async Task Each_endpoint_answers_by_role(string method, string url, string? role, int expected) =>
         Assert.Equal(expected, (int)(await SendAs(role, method, url)).StatusCode);
+
+    [Fact]
+    public void Every_integration_endpoint_answers_without_a_session()
+    {
+        // El PLC y el Sizer no inician sesión: un endpoint de /integrations sin AllowAnonymous les contestaría 401, que no
+        // reenvían, y el evento se perdería. Recorre todos, también los que se agreguen después.
+        var routes = _host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Where(e => e.RoutePattern.RawText?.StartsWith("/integrations", StringComparison.Ordinal) == true)
+            .ToList();
+
+        Assert.True(routes.Count >= 8, $"Solo se encontraron {routes.Count} endpoints de /integrations.");
+        Assert.All(routes, e => Assert.True(e.Metadata.GetMetadata<IAllowAnonymous>() is not null,
+            $"{e.DisplayName} pide sesión: el PLC o el Sizer recibirían 401."));
+    }
+
+    [Theory]
+    [InlineData("/integrations/plc/v1/reception/decisions")]
+    [InlineData("/integrations/plc/v1/outbound-bins")]
+    public async Task The_plc_requests_added_with_the_panel_button_do_not_ask_for_a_session(string url)
+    {
+        var response = await _host.NewClient().PostAsync(url, JsonContent.Create(new { }));
+
+        // Sin sesión llega al endpoint, que rechaza el cuerpo vacío: 400, no 401.
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
 
     [Fact]
     public async Task A_failed_lot_registration_leaves_no_audit_entry()

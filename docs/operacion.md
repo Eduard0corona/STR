@@ -172,9 +172,14 @@ puede entrar. Un aviso en tiempo real que ya estaba conectado puede seguir lleg�
 el dashboard lo saca al inicio de sesión con la siguiente consulta.
 No se borra: la bitácora conserva lo que hizo. No se puede desactivar al último administrador activo.
 
-**¿Quién liberó este bin?** La vista Bitácora, para Calidad, Dueños y Admin: quién hizo qué y cuándo, con filtros por
-usuario, acción y fechas. STR no tiene forma de cambiar ni borrar una entrada, y la base rechaza `UPDATE` y `DELETE`
-sobre la tabla. Quien tenga acceso de administrador a PostgreSQL sí podría vaciarla: protege esa contraseña.
+**¿Quién liberó este bin?** Un bin se libera o se rechaza con el botón del panel de Rochin (ADR 0023), no desde STR:
+quién lo decidió queda en el bin, con el operador que mande el PLC o «panel del PLC», y se ve en Operación y en
+Trazabilidad. La decisión tal como llegó queda en `reception_decisions`. La Bitácora no la registra.
+
+**¿Quién hizo algo en STR?** La vista Bitácora, para Calidad, Dueños y Admin: inicios de sesión, contraseñas, lotes
+registrados y cambios de usuarios, con filtros por usuario, acción y fechas. STR no tiene forma de cambiar ni borrar
+una entrada, y la base rechaza `UPDATE` y `DELETE` sobre la tabla. Quien tenga acceso de administrador a PostgreSQL sí
+podría vaciarla: protege esa contraseña.
 
 **Sospecho que alguien usa mi sesión.** Cambia tu contraseña (menú con tu nombre): las demás sesiones con la contraseña
 anterior se cierran. Un administrador logra lo mismo dándote una contraseña temporal.

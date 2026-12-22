@@ -87,11 +87,11 @@ public static class Endpoints
 
         app.MapPost("/integrations/plc/v1/reception/decisions", async (HttpRequest request, PlcReception reception,
             ILogger<PlcReception> log, CancellationToken ct) =>
-            await PlcReplyAsync(async () => await reception.DecisionAsync(await ReadBodyAsync(request, ct), ct), log, ct));
+            await PlcReplyAsync(async () => await reception.DecisionAsync(await ReadBodyAsync(request, ct), ct), log, ct)).AllowAnonymous();
 
         app.MapPost("/integrations/plc/v1/outbound-bins", async (HttpRequest request, PlcReception reception,
             ILogger<PlcReception> log, CancellationToken ct) =>
-            await PlcReplyAsync(async () => await reception.OutboundBinAsync(await ReadBodyAsync(request, ct), ct), log, ct));
+            await PlcReplyAsync(async () => await reception.OutboundBinAsync(await ReadBodyAsync(request, ct), ct), log, ct)).AllowAnonymous();
 
         app.MapPost("/integrations/plc/v1/reception/weights", async (HttpRequest request, PlcReception reception,
             ILogger<PlcReception> log, CancellationToken ct) =>

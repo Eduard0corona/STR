@@ -47,11 +47,12 @@ hizo qué. La planta no tiene dominio de Windows. Esta es su fase 2; necesita la
   administradores que se quitan el rol a la vez no dejen cero.
   El diseño da al Supervisor la salud de las conexiones; hoy solo la ve la vista Técnico (Soporte y Admin). La
   política `Health` queda definida para cuando la salud tenga su propia vista.
-- **Bitácora** (`audit_log`): inicio y cierre de sesión, intentos fallidos, bloqueos, cambios de contraseña,
-  liberaciones, rechazos, lotes registrados y todo cambio de usuarios. Un trigger de PostgreSQL rechaza `UPDATE` y
-  `DELETE`; no detiene `TRUNCATE` ni a quien sea dueño de la tabla, que puede quitar el trigger. Protege de errores y
-  de la aplicación, no del administrador de la base. La entrada de una liberación va en la misma transacción que la
-  liberación.
+- **Bitácora** (`audit_log`): inicio y cierre de sesión, intentos fallidos, bloqueos, cambios de contraseña, lotes
+  registrados y todo cambio de usuarios. Un trigger de PostgreSQL rechaza `UPDATE` y `DELETE`; no detiene `TRUNCATE`
+  ni a quien sea dueño de la tabla, que puede quitar el trigger. Protege de errores y de la aplicación, no del
+  administrador de la base. La entrada de un lote registrado va en la misma transacción que el registro. Las
+  liberaciones y los rechazos no pasan por la bitácora: se deciden en el panel de Rochin (ADR 0023), y quién decidió
+  queda en el bin y en `reception_decisions`.
 - **El primer administrador se crea en el servidor**, con `deploy/admin.sh crear`, que corre la API en modo comando
   con la configuración de `/etc/str/str.env`. `admin.sh restablecer` recupera a un administrador que olvidó su
   contraseña. Los demás usuarios se crean en el dashboard con una contraseña temporal que hay que cambiar al entrar.

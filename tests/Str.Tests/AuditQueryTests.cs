@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Str.Api.Security;
 using Str.Infrastructure.Audit;
+using Str.Infrastructure.Persistence;
 
 namespace Str.Tests;
 
@@ -55,7 +56,23 @@ public sealed class AuditQueryTests(PostgresFixture pg) : IAsyncLifetime
     public async Task The_limit_is_capped_at_1000()
     {
         var admin = await _host.SignedInAs("jefe", Roles.Admin);
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            var log = scope.ServiceProvider.GetRequiredService<AuditLog>();
+            var db = scope.ServiceProvider.GetRequiredService<StrDbContext>();
+            for (var i = 1; i <= 1001; i++)
+                log.Add(new AuditEvent(AuditActions.LotRegistered, "ok", UserName: "ana", Target: $"L-{i}"));
+            await db.SaveChangesAsync();
+        }
 
-        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/audit?limit=50000")).StatusCode);
+        // Más de 1000 en la bitácora: el tope corta en 1000, las más recientes.
+        var capped = await admin.GetFromJsonAsync<JsonElement[]>("/api/audit?action=lot-registered&limit=50000");
+        Assert.Equal(1000, capped!.Length);
+        Assert.Equal("L-1001", capped[0].GetProperty("target").GetString());
+        Assert.Equal("L-2", capped[^1].GetProperty("target").GetString());
+
+        // Cero o negativo da una fila, no un error ni todo.
+        foreach (var limit in new[] { 0, -5 })
+            Assert.Single((await admin.GetFromJsonAsync<JsonElement[]>($"/api/audit?action=lot-registered&limit={limit}"))!);
     }
 }
