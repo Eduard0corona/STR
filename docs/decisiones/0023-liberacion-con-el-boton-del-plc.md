@@ -36,7 +36,10 @@ el botón del PLC y avisarle a STR, o permitir las dos.
   vista Técnico y el diagnóstico los cuentan, para ver si pasa seguido o muy de vez en cuando.
 - **Un rechazo del panel sobre un bin que STR había validado se registra** (decisión del usuario, 22 de diciembre): pasa
   cuando la respuesta de STR a la lectura se pierde y el operador no presiona continuar. El bin queda rechazado y sin
-  lote. Una liberación sobre un bin validado no cambia nada.
+  lote. Una liberación sobre un bin validado no cambia nada. **Pendiente, sin decidir:** si ese bin era el primero de
+  un lote que esperaba, STR ya activó el lote al validarlo, y el rechazo no lo desactiva; con
+  `Traceability:ActivateBatchesInSizer` encendida, el Sizer también cambió de lote. Hay que decidir si el lote queda
+  activo o se revierte antes de encender la bandera (se cruza con E15 y E16).
 - **La vista Operación sigue mostrando los bins en revisión**, para que se vean, pero sin los botones Liberar y
   Rechazar.
 - La consulta del estado de una lectura (`GET /reception/reads/{station}/{requestId}`) se queda solo para el caso en
