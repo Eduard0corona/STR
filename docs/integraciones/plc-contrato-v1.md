@@ -144,6 +144,12 @@ Respuesta `200`: `{ "requestId": "D-000124", "accepted": true, "duplicate": fals
 así que el reenvío desde el CSV no duplica nada. Si la decisión llega antes que su lectura (por el orden del CSV), STR
 la aplica cuando llega la lectura.
 
+`released` no siempre deja el bin liberado en STR (decisión del usuario del 22 de diciembre, ADR 0023). Si el lote de
+la lectura no está registrado en STR, o la lectura fue «No read», STR no crea el lote ni liga el bin a otro: lo registra
+como **rechazado**, con el motivo, y avisa en el dashboard. Ese bin no debe entrar a la línea: el operador no presiona
+continuar con un lote que no está registrado o sin código, y si ya lo presionó, el bin se saca a mano. El PLC no recibe
+ningún aviso de STR en ese caso; la consulta del estado dice `rejected`.
+
 **Por confirmar (M14):** que el PLC mande la decisión siempre que ya haya mandado la lectura, también un rechazo, y
 que la guarde en el CSV si STR no responde. Si la respuesta de STR a la lectura se pierde en la red, el bin se detiene;
 si el operador no presiona continuar, se rechaza y hoy no va al CSV: STR se quedaría con el bin validado y ligado a su
