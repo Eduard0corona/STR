@@ -51,13 +51,19 @@ decide con el botón del panel de Rochin: si presiona continuar, el bin sigue; s
 | Motivo | Qué hacer |
 |---|---|
 | Código vacío | No se leyó el código («No read»). No presiones continuar: sácalo de la línea a mano. Si se presiona, STR lo registra como rechazado y avisa que hay que sacarlo. |
-| Lote no registrado | El lote no existe en STR. No presiones continuar: sácalo de la línea a mano. Si se presiona, STR no crea el lote: lo registra como rechazado y avisa que hay que sacarlo. |
+| Lote no registrado | El lote no existía en STR cuando se leyó. No presiones continuar: sácalo de la línea a mano. Si se presiona y el lote sigue sin registrarse, STR no lo crea: registra el bin como rechazado y avisa que hay que sacarlo. Si alguien registró el lote antes, el bin se libera en él. Si el PLC no recibió la respuesta de STR (ver abajo), el bin entró a la línea y no se saca. |
 | Lote ya cerrado | El lote ya terminó. Hoy, continuar reabre el lote: hazlo solo si de verdad sigue ese lote (pregunta E15, sin decidir). |
 
 Si el panel rechaza un bin que STR había validado (la respuesta de STR no le llegó al PLC), STR lo registra rechazado y
 avisa. Una segunda decisión para un bin ya decidido no cambia nada, y también se avisa. Una decisión cuya lectura no ha
 llegado se ve en la vista Técnico, «Decisiones del panel sin lectura», hasta que llega; si se queda ahí, esa lectura no
 llegó: revisa con la línea qué pasó con el bin.
+
+El aviso de sacar un bin solo vale si el PLC recibió la respuesta `review` de STR y el bin sigue detenido. Si el PLC no
+la recibió (STR caído, la red o un `503`), lo trata como STR caído: el operador valida a mano, presiona continuar y el
+bin entra a la línea; su lectura va al CSV. Ese bin no se saca, aunque STR haya avisado antes: cuando la lectura vuelve
+del CSV, STR lo registra «Liberado a mano (CSV)» y corrige el rechazo. Depende de que el CSV solo guarde bins aceptados
+y de que el reenvío traiga `"resent": true` (M5 y M13, por confirmar con el mecatrónico).
 
 Un bin que el operador dejó pasar mientras STR estaba caído llega después, reenviado desde el CSV del PLC. STR lo
 registra liberado con el lote de su código, aunque no lo tuviera registrado (lo crea) o ya hubiera cerrado, y sin lote

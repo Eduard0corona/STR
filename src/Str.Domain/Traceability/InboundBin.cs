@@ -75,6 +75,22 @@ public sealed class InboundBin
         ReviewedAt = readAt,
     };
 
+    /// <summary>
+    /// El PLC reenvió desde su CSV una lectura que STR ya tenía: no recibió la respuesta y el operador aceptó el bin a mano.
+    /// Un bin en revisión, o uno que STR rechazó por una liberación del panel sin lote registrado, ya entró a la línea:
+    /// queda liberado a mano, con el lote de su código, y conserva el motivo de la revisión.
+    /// </summary>
+    public void MarkReleasedFromCsv(Lot? lot, DateTimeOffset now)
+    {
+        if (Status is not (InboundBinStatus.PendingReview or InboundBinStatus.Rejected))
+            throw new InvalidOperationException($"El bin {Id} no está en revisión ni rechazado (estado {Status}).");
+        // En revisión o rechazado, el bin no tiene lote: basta con la navegación, que también sirve para un lote nuevo.
+        Lot = lot;
+        Status = InboundBinStatus.ReleasedFromCsv;
+        ReviewedBy = FromPlcCsv;
+        ReviewedAt = now;
+    }
+
     public bool CanBeWeighed =>
         Status is InboundBinStatus.Validated or InboundBinStatus.Released or InboundBinStatus.ReleasedFromCsv;
 

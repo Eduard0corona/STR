@@ -73,6 +73,12 @@ public sealed class PlcOutboundBinRequest
 public static class PlcV1EventTypes
 {
     public const string ReceptionRead = "ReceptionRead";
+
+    /// <summary>
+    /// El reenvío desde el CSV (<c>resent</c>) de una lectura que STR ya tenía: el PLC no recibió la respuesta y el
+    /// operador aceptó el bin a mano. Va al inbox con su propia clave para que STR lo registre como liberado a mano.
+    /// </summary>
+    public const string ReceptionReadFromCsv = "ReceptionReadFromCsv";
     public const string ReceptionWeight = "ReceptionWeight";
     public const string ReceptionDecision = "ReceptionDecision";
     public const string OutboundBin = "OutboundBin";
@@ -119,6 +125,9 @@ public sealed class PlcReception(
 
     public static string Key(string station, string requestId) => $"v1:{station}:{requestId}";
 
+    // Un requestId no lleva «:» (PlcIds), así que esta clave no choca con la de ningún request.
+    public static string CsvKey(string station, string requestId) => $"{Key(station, requestId)}:csv";
+
     public async Task<PlcReply> ReadAsync(string body, CancellationToken ct)
     {
         var (request, error) = Parse<PlcReadRequest>(body);
@@ -139,6 +148,11 @@ public sealed class PlcReception(
             PlcEventIngestor.Source, key, PlcV1EventTypes.ReceptionRead, body, sequence: null, ct);
         if (!isNew && !await StoredIsSameAsync<PlcReadRequest>(key, PlcV1EventTypes.ReceptionRead, request, SameRead, ct))
             return await RejectAsync(ReadsEndpoint, 409, station, requestId, ReusedId);
+        // STR ya tenía la lectura, pero el PLC no recibió la respuesta y la mandó al CSV: el CSV solo guarda bins que el
+        // operador aceptó (M5), así que su fruta entró a la línea. Se registra aparte, una sola vez, por el inbox.
+        if (!isNew && request.Resent == true)
+            await inbox.TryAddAsync(PlcEventIngestor.Source, CsvKey(station, requestId),
+                PlcV1EventTypes.ReceptionReadFromCsv, body, sequence: null, ct);
         signal.Notify();
 
         // Un request repetido espera igual: si la primera vez contestó 202, esta vez puede llegar la decisión.
@@ -151,10 +165,10 @@ public sealed class PlcReception(
                 return new PlcReply(200, new
                 {
                     requestId,
-                    // Lo mismo que la primera vez: un bin que luego se liberó o se rechazó empezó en revisión. Uno que llegó
-                    // del CSV dice lo que STR habría contestado: su motivo, si no lo habría validado.
-                    decision = bin.Status == InboundBinStatus.Validated
-                        || (bin.Status == InboundBinStatus.ReleasedFromCsv && bin.ReviewReason is null) ? "valid" : "review",
+                    // Lo mismo que la primera vez: un bin que empezó en revisión guarda su motivo aunque luego se haya
+                    // liberado o rechazado. Sin motivo, STR lo validó (o lo habría validado, si llegó del CSV), aunque el
+                    // panel lo haya rechazado después.
+                    decision = bin.ReviewReason is null ? "valid" : "review",
                     lotCode = bin.LotCode,
                     reason = bin.ReviewReason,
                 });

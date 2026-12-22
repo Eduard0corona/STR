@@ -125,6 +125,13 @@ public sealed class PlcInboxHandler(TraceabilityService traceability) : IInboxHa
             return traceability.OnLotCodeReadAsync(read.Station!, lotCode, read.OccurredAt!.Value.ToUniversalTime(),
                 read.RequestId, resentFromCsv: read.Resent == true, ct);
         }
+        if (item.EventType == PlcV1EventTypes.ReceptionReadFromCsv)
+        {
+            var read = JsonSerializer.Deserialize<PlcReadRequest>(item.Payload, PlcJson.V1Options)
+                ?? throw new InvalidOperationException("Lectura de PLC vacía.");
+            return traceability.OnStoredReadResentFromCsvAsync(
+                read.Station!, read.RequestId!, read.OccurredAt!.Value.ToUniversalTime(), ct);
+        }
         if (item.EventType == PlcV1EventTypes.ReceptionDecision)
         {
             var decision = JsonSerializer.Deserialize<PlcDecisionRequest>(item.Payload, PlcJson.V1Options)

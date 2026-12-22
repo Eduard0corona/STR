@@ -33,7 +33,9 @@ el botón del PLC y avisarle a STR, o permitir las dos.
   reabre), y sin lote si fue «No read». STR no activa el lote, tampoco uno registrado que esperaba su primer bin. La
   regla anterior, rechazar y sacar a mano, vale solo con STR
   funcionando, cuando el bin todavía está detenido. Esos bins llevan un estado propio, «Liberado a mano (CSV)», y la
-  vista Técnico y el diagnóstico los cuentan, para ver si pasa seguido o muy de vez en cuando.
+  vista Técnico y el diagnóstico los cuentan, para ver si pasa seguido o muy de vez en cuando. Vale también cuando STR
+  sí había guardado la lectura pero el PLC no recibió la respuesta: un bin en revisión, o rechazado por una liberación
+  del panel sin lote registrado, queda liberado a mano cuando su lectura vuelve del CSV.
 - **Un rechazo del panel sobre un bin que STR había validado se registra** (decisión del usuario, 22 de diciembre): pasa
   cuando la respuesta de STR a la lectura se pierde y el operador no presiona continuar. El bin queda rechazado y sin
   lote. Una liberación sobre un bin validado no cambia nada. **Pendiente, sin decidir:** si ese bin era el primero de

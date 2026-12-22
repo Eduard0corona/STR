@@ -56,7 +56,9 @@ public sealed class PlcReceptionConcurrencyTests(PostgresFixture pg) : IAsyncLif
         Assert.All(samples.Where(s => s.Status == 200), s => Assert.Equal(s.Expected, s.Decision));
         await PlcLoad.WaitUntil(async () => await _load.Bins() == 50);
         await using var db = pg.CreateContext();
-        Assert.Equal(50, await db.Inbox.CountAsync());
+        Assert.Equal(50, await db.Inbox.CountAsync(m => m.EventType == PlcV1EventTypes.ReceptionRead));
+        // Un reenvío que llega después de su lectura deja un registro del CSV; uno que llega antes es la lectura misma.
+        Assert.InRange(await db.Inbox.CountAsync(m => m.EventType == PlcV1EventTypes.ReceptionReadFromCsv), 0, 50);
         Assert.Equal(50, await db.InboundBins.Select(b => new { b.Station, b.RequestId }).Distinct().CountAsync());
         Assert.Empty(await _load.Rejections.RecentAsync(50, default));
     }
