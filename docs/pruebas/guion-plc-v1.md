@@ -10,10 +10,10 @@ Qué se comprueba:
 |---|---|---|
 | A | El PLC alcanza a STR y el latido se ve en la vista Técnico | La red de la PC con dos conexiones (M9) y el latido (M10) |
 | B | Una lectura de un lote registrado se contesta `valid` en el mismo request | El PLC detiene el bin y le da 5 s a STR (M5) |
-| C | Una lectura de un lote no registrado queda en revisión, y la consulta sigue al operador | Cómo se entera el PLC de un bin liberado (M5) |
+| C | Una lectura de un lote no registrado queda en revisión, y la decisión del botón del panel queda en STR | El botón del panel decide (ADR 0023, M14) |
 | D | El peso con el id de su lectura queda en su bin | El PLC lo puede agregar (19 de diciembre, M12) |
 | E | Un peso que llega antes que su lectura se liga cuando llega | El reenvío del CSV fuera de orden (M4) |
-| F | Un reenvío contesta lo mismo y un id reusado se rechaza | Si el id se reinicia (M3) |
+| F | Un reenvío contesta lo mismo y un id reusado se rechaza | El reenvío del CSV con el mismo id (M4); el id no se reinicia (M3) |
 | G | Un request mal formado se rechaza y se ve por qué | Lo primero que hace falta al programar el PLC |
 | H | Sin latido, el PLC sale en rojo | La frecuencia del latido (M10) |
 | I | Con STR detenido no hay respuesta, y el reenvío entra igual | Lo que el PLC guarda en su CSV (M4) |
@@ -151,25 +151,32 @@ Plc Post "/integrations/plc/v1/reception/reads" ([ordered]@{
 **Esperado:** `< 200 {"requestId":"R-…-1","decision":"valid","lotCode":"L-PRUEBA-1","reason":null}`, en menos de un
 segundo. Con `valid` el PLC suelta el bin.
 
-## C. Lectura en revisión y su estado
+## C. Lectura en revisión y la decisión del botón
+
+Con la ADR 0023 (19 de diciembre), el operador decide un bin en revisión con el botón del panel de Rochin, y el PLC le
+manda la decisión a STR ([contrato](../integraciones/plc-contrato-v1.md), sección 2). El PLC no consulta el estado para
+esperar al operador: la consulta solo hace falta tras un `202`. Necesita una versión de STR con
+`POST /reception/decisions`.
 
 ```powershell
 Plc Post "/integrations/plc/v1/reception/reads" ([ordered]@{
   requestId = "R-$corrida-2"; station = $estacion; lotCode = "L-NO-EXISTE"; occurredAt = (Hora) })
-Plc Get "/integrations/plc/v1/reception/reads/$estacion/R-$corrida-2"
 ```
 
-**Esperado:** la lectura contesta `"decision":"review"` con `"reason":"Lote no registrado"`, y la consulta
-`"status":"review"`. El PLC deja el bin detenido y consulta cada pocos segundos.
+**Esperado:** `"decision":"review"` con `"reason":"Lote no registrado"`. El PLC deja el bin detenido, y en la vista
+Operación aparece en «Por atender», sin botones.
 
-Ahora, en la vista Operación, libera ese bin («Liberar»), y vuelve a consultar:
+Ahora, como si el operador presionara continuar en el panel, con la estación de la lectura:
 
 ```powershell
+Plc Post "/integrations/plc/v1/reception/decisions" ([ordered]@{
+  requestId = "D-$corrida-2"; station = $estacion; readRequestId = "R-$corrida-2"; decision = "released"
+  occurredAt = (Hora) })
 Plc Get "/integrations/plc/v1/reception/reads/$estacion/R-$corrida-2"
 ```
 
-**Esperado:** `"status":"released"` con la hora en `decidedAt`. Con eso el PLC suelta el bin. Si lo rechazas en lugar
-de liberarlo, dice `"rejected"` y el bin se saca a mano.
+**Esperado:** la decisión contesta `"accepted":true`, el bin sale de «Por atender» y la consulta dice
+`"status":"released"` con la hora en `decidedAt`. Con `"decision":"rejected"` queda `"rejected"`.
 
 ## D. Peso de un bin con el id de su lectura
 
@@ -305,9 +312,9 @@ archivo `prueba-plc.log`.
 | H | | |
 | I | | |
 
-Lo que el mecatrónico decida al verlo va a [preguntas-abiertas.md](../preguntas-abiertas.md), textual y con fecha: si
-le bastan `valid` y `review`, cada cuánto consulta el estado y manda el latido, si puede mandar `readRequestId` con el
-peso, si su id se reinicia y cómo reenvía el CSV.
+Lo que el mecatrónico decida al verlo va a [preguntas-abiertas.md](../preguntas-abiertas.md), textual y con fecha:
+qué espera cuando el lote no es válido (M5), qué manda con la decisión del botón (M14) y lo que siga abierto de
+M12 a M17.
 
 ## Al terminar
 
