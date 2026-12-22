@@ -223,6 +223,22 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_rejection_waiting_for_a_valid_reading_does_not_activate_its_lot()
+    {
+        // El CSV fuera de orden: el rechazo llega antes que la lectura de un lote registrado que todavía no corre.
+        await RegisterLot("L-2");
+        var client = await Start();
+        await Post(client, Decisions, Decision("D-1", "R-1", "rejected"));
+        await WaitForDecisionOutcome();
+
+        await Post(client, Reads, Read("R-1", "L-2"));
+
+        await WaitUntil(async () => (await Bin()).Status == InboundBinStatus.Rejected);
+        var lot = await Query(db => db.Lots.SingleAsync(l => l.Code == "L-2", Ct));
+        Assert.Equal(LotStatus.Pending, lot.Status);
+    }
+
+    [Fact]
     public async Task A_release_of_a_valid_bin_changes_nothing()
     {
         await RegisterLot("L-1");

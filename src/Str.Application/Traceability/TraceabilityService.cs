@@ -42,6 +42,7 @@ public sealed class TraceabilityService(
     {
         var code = lotCode.Trim();
         InboundBin bin;
+        var waiting = requestId is null ? [] : await WaitingDecisionsAsync(station, requestId, ct);
 
         var lot = code.Length == 0 ? null : await db.Lots.FirstOrDefaultAsync(l => l.Code == code, ct);
         if (code.Length == 0)
@@ -59,14 +60,17 @@ public sealed class TraceabilityService(
         else
         {
             bin = InboundBin.Validated(station, lot, at, requestId);
-            if (lot.Status == LotStatus.Pending) await ActivateAsync(lot, at, ct);
+            // Un rechazo del panel que llegó antes que su lectura dice que el bin no entró a la línea: su lote no se
+            // activa (con ActivateBatchesInSizer encendida, cambiaría el lote de toda la máquina). Sobre un bin validado,
+            // una liberación no cambia nada y un rechazo vale, así que basta con que alguna sea un rechazo.
+            if (lot.Status == LotStatus.Pending && !waiting.Any(d => !d.Released)) await ActivateAsync(lot, at, ct);
         }
 
         db.InboundBins.Add(bin);
         if (requestId is not null)
         {
             await LinkWaitingWeightsAsync(bin, station, requestId, at, ct);
-            await ApplyWaitingDecisionsAsync(bin, station, requestId, at, ct);
+            foreach (var decision in waiting) await ApplyDecisionAsync(decision, bin, at, ct);
         }
         Changed("inbound-bin");
     }
@@ -74,18 +78,12 @@ public sealed class TraceabilityService(
     // Las decisiones del botón que llegaron antes que su lectura (el CSV del PLC fuera de orden) la estaban esperando. Se
     // aplican en el orden en que llegaron, igual que si hubieran llegado después de la lectura: la primera que se puede
     // aplicar vale, y las demás quedan ignoradas con su motivo.
-    private async Task ApplyWaitingDecisionsAsync(
-        InboundBin bin, string station, string requestId, DateTimeOffset at, CancellationToken ct)
-    {
-        var waiting = await db.ReceptionDecisions
+    private Task<List<ReceptionDecision>> WaitingDecisionsAsync(string station, string requestId, CancellationToken ct) =>
+        db.ReceptionDecisions
             .Where(d => d.Station == station && d.ReadRequestId == requestId
                 && d.Outcome == ReceptionDecisionOutcome.WaitingForRead)
             .OrderBy(d => d.Id)
             .ToListAsync(ct);
-        if (waiting.Count == 0) return;
-
-        foreach (var decision in waiting) await ApplyDecisionAsync(decision, bin, at, ct);
-    }
 
     /// <summary>
     /// Contrato v1: el operador liberó o rechazó un bin en revisión con el botón del panel de Rochin (ADR 0023), y el PLC
