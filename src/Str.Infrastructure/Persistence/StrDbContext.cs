@@ -32,7 +32,7 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
         b.Entity<StrUser>(e =>
         {
             e.ToTable("users");
-            e.Property(x => x.DisplayName).HasMaxLength(100);
+            e.Property(x => x.DisplayName).HasMaxLength(StrUser.MaxDisplayName);
             e.Property(x => x.PinHash).HasMaxLength(200);
         });
         b.Entity<IdentityRole<long>>().ToTable("roles");

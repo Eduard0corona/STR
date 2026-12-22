@@ -152,7 +152,7 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (465 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
+- `dotnet test Str.slnx` pasa completo (468 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
@@ -214,8 +214,8 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
   migra, cambia los archivos y comprueba que arranque con el commit nuevo; deja la versión de antes en
   `/opt/str/anterior` para `--volver`. Probado con systemd real en un contenedor (Ubuntu 24.04, PostgreSQL 16). Restaurar un respaldo todavía no es seguro con `Sizer:SubscribeOnStartup` encendida: los
   `PackComplete` recuperados se ligan con bins equivocados (`docs/despliegue.md`, «Respaldos»).
-- HTTPS (ADR 0021): en planta STR escucha HTTPS en el 443 para las personas y HTTP en el 5080, que por ahora sigue
-  sirviendo todo, con un certificado de una autoridad propia (`deploy/certificados.sh`). La vista Técnico avisa antes
+- HTTPS (ADR 0021): en planta STR escucha HTTPS en el 443 para las personas y HTTP en el 5080, que solo
+  atiende `/integrations/*` y `/health` (lo demás se redirige a HTTPS), con un certificado de una autoridad propia (`deploy/certificados.sh`). La vista Técnico avisa antes
   de que venza («Certificado»). Es la fase 1 del diseño de seguridad
   (`docs/superpowers/specs/2026-12-17-seguridad-design.md`); PIN y claves de equipos van en las siguientes.
   Probado con systemd real en un contenedor, no en el servidor de planta.

@@ -217,7 +217,6 @@ async function send(url: string, body: unknown): Promise<string> {
 export const getOverview = (background = false) => request<Overview>("/api/overview", { background });
 
 export const registerLot = (code: string) => send("/api/lots", { code });
-// Quien libera o rechaza es el usuario de la sesión: STR lo toma de la cookie, no del cuerpo.
 export const sendPlcEvent = (body: PlcEventBody) => send("/integrations/plc/events", body);
 
 // ---------- Contrato v1 del PLC (docs/integraciones/plc-contrato-v1.md), para el simulador ----------

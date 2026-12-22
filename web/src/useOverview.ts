@@ -36,6 +36,14 @@ export function useOverview() {
   const refresh = useCallback(() => load(false), [load]);
   const refreshBackground = useCallback(() => void load(true), [load]);
 
+  // Si la consulta falló (la base cayó) y la línea está parada, no llega ningún aviso de SignalR que la vuelva a pedir.
+  // Mientras haya error se reintenta sola cada 15 s, para cualquier rol: no depende de que la persona vea Técnico.
+  useEffect(() => {
+    if (!error) return;
+    const timer = window.setInterval(refreshBackground, 15_000);
+    return () => window.clearInterval(timer);
+  }, [error, refreshBackground]);
+
   useEffect(() => {
     void refresh();
 

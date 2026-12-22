@@ -28,9 +28,12 @@ hizo qué. La planta no tiene dominio de Windows. Esta es su fase 2; necesita la
   `DataProtection:KeysDirectory` lo cambia). En memoria, cada reinicio cerraría todas las sesiones.
 - **Contraseña:** 12 caracteres o más, sin reglas de composición, rechazando las 10 000 más comunes, las que llevan el
   nombre de usuario y las de un solo carácter repetido. **Bloqueo:** 5 intentos fallidos, 15 minutos, también al
-  cambiar la contraseña con la actual equivocada. Además, 10 intentos de inicio de sesión por minuto por IP. El mensaje
-  y el tiempo de respuesta son los mismos para usuario y contraseña. De un usuario desconocido, la bitácora no guarda
-  lo escrito: a veces es la contraseña en el campo equivocado.
+  cambiar la contraseña con la actual equivocada. Además, 10 intentos de inicio de sesión por minuto por IP. Mientras
+  no hay bloqueo, el mensaje y el tiempo de respuesta son los mismos para usuario y contraseña. El bloqueo sí se nota:
+  contesta `423` («Demasiados intentos fallidos») y sin calcular el hash, y solo le pasa a un usuario que existe. Así
+  quien intente 5 veces un nombre sabe si existe. Se aceptó para que el operador bloqueado sepa qué pasa, en una red
+  local con pocos usuarios; **pendiente de decidir** si se cambia por el mismo `401`. De un usuario desconocido, la
+  bitácora no guarda lo escrito: a veces es la contraseña en el campo equivocado.
 - **Roles y qué ve cada uno** (`Str.Api.Security.Policies`; el dashboard oculta lo demás, pero quien decide es la API):
 
   | Rol | Ve | Puede |

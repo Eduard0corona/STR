@@ -167,6 +167,11 @@ public sealed class AuthEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
         Assert.Equal("Cambia tu contraseña temporal.", (await blocked.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
 
+        // «Cambiarla» por la misma temporal no cuenta: la conoce quien la dio, y el cambio obligatorio sigue pendiente.
+        var same = await client.PostAsJsonAsync("/auth/password", new { current = DashboardEndpointsHost.Password, @new = DashboardEndpointsHost.Password });
+        Assert.Equal(HttpStatusCode.BadRequest, same.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/probe")).StatusCode);
+
         var change = await client.PostAsJsonAsync("/auth/password", new { current = DashboardEndpointsHost.Password, @new = "otra-frase-larga-nueva" });
         Assert.Equal(HttpStatusCode.NoContent, change.StatusCode);
         Assert.Equal("ok", await client.GetStringAsync("/api/probe"));

@@ -65,11 +65,16 @@ public static class UserAdminEndpoints
     {
         var userName = request.UserName?.Trim() ?? "";
         if (userName.Length == 0) return Error("Escribe el nombre de usuario.");
+        if (userName.Length > StrUser.MaxUserName)
+            return Error($"El nombre de usuario lleva a lo más {StrUser.MaxUserName} caracteres.");
         var (roles, error) = CheckRoles(request.Roles);
         if (error is not null) return Error(error);
         if (string.IsNullOrEmpty(request.TemporaryPassword)) return Error("Escribe una contraseña temporal.");
 
         var displayName = string.IsNullOrWhiteSpace(request.DisplayName) ? userName : request.DisplayName.Trim();
+        // Más largo, PostgreSQL lo rechazaría al guardar y el administrador vería un 500 sin mensaje.
+        if (displayName.Length > StrUser.MaxDisplayName)
+            return Error($"El nombre visible lleva a lo más {StrUser.MaxDisplayName} caracteres.");
         var user = new StrUser { UserName = userName, DisplayName = displayName, MustChangePassword = true };
         // El usuario, sus roles y la entrada de la bitácora se guardan juntos o nada.
         await using var tx = await db.Database.BeginTransactionAsync(ct);

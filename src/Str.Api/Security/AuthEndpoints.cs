@@ -138,6 +138,9 @@ public static class AuthEndpoints
         }
         if (!current.Succeeded)
             return Results.BadRequest(new { errors = new[] { "La contraseña actual no es correcta." } });
+        // Si la nueva fuera la misma, el cambio obligatorio se cumpliría sin cambiar nada: la temporal la conoce quien la dio.
+        if (request.New == request.Current)
+            return Results.BadRequest(new { errors = new[] { "La contraseña nueva tiene que ser distinta de la actual." } });
         var result = await users.ChangePasswordAsync(user, request.Current ?? "", request.New ?? "");
         if (!result.Succeeded)
             return Results.BadRequest(new { errors = result.Errors.Select(e => e.Description).ToArray() });

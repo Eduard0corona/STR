@@ -52,6 +52,24 @@ public sealed class UserAdminTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(("jefe", "luis"), (entry.UserName, entry.Target));
     }
 
+    [Theory]
+    [InlineData(257, 10)]
+    [InlineData(5, 101)]
+    public async Task A_name_that_does_not_fit_is_400_and_creates_nothing(int userNameLength, int displayNameLength)
+    {
+        var admin = await _host.SignedInAs("jefe", Roles.Admin);
+
+        // Sin revisar el largo, PostgreSQL lo rechazaba al guardar y el administrador veía un 500 sin mensaje.
+        var response = await admin.PostAsJsonAsync("/api/admin/users", new
+        {
+            userName = new string('u', userNameLength), displayName = new string('n', displayNameLength),
+            roles = new[] { Roles.Operador }, temporaryPassword = "temporal-larga-123",
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Single((await admin.GetFromJsonAsync<JsonElement[]>("/api/admin/users"))!);
+    }
+
     [Fact]
     public async Task Unknown_roles_are_rejected()
     {
@@ -103,7 +121,8 @@ public sealed class UserAdminTests(PostgresFixture pg) : IAsyncLifetime
     {
         // Sin el bloqueo (pg_advisory_xact_lock), cada request ve al otro como «otro administrador activo» y quedan cero.
         // Varias rondas, para que las dos transacciones se encimen al menos alguna vez.
-        for (var round = 0; round < 5; round++)
+        // Cuatro rondas son 8 inicios de sesión: deja margen al límite de 10 por minuto por IP.
+        for (var round = 0; round < 4; round++)
         {
             await pg.ResetAsync();
             var jefe = await _host.SignedInAs("jefe", Roles.Admin);

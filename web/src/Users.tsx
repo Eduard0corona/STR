@@ -71,11 +71,11 @@ function NewUser({ onCreated }: { onCreated: (userName: string) => void }) {
     <form className="stack" onSubmit={(e) => void submit(e)}>
       <label>
         Usuario
-        <input required autoCapitalize="none" spellCheck={false} value={userName} onChange={(e) => setUserName(e.target.value)} />
+        <input required maxLength={256} autoCapitalize="none" spellCheck={false} value={userName} onChange={(e) => setUserName(e.target.value)} />
       </label>
       <label>
         Nombre
-        <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Como se muestra" />
+        <input maxLength={100} value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Como se muestra" />
       </label>
       <RolePicker value={roles} onChange={setRoles} />
       <label>

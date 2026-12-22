@@ -38,6 +38,13 @@ public static class AdminCommand
             return 2;
         }
         var userName = args[1].Trim();
+        var displayName = args.Length > 2 ? args[2].Trim() : userName;
+        if (userName.Length is 0 or > StrUser.MaxUserName || displayName.Length > StrUser.MaxDisplayName)
+        {
+            await output.WriteLineAsync($"El usuario lleva de 1 a {StrUser.MaxUserName} caracteres y el nombre visible a lo más " +
+                $"{StrUser.MaxDisplayName}. No se cambió nada.");
+            return 2;
+        }
         await using var scope = services.CreateAsyncScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<StrUser>>();
         var audit = scope.ServiceProvider.GetRequiredService<AuditLog>();
@@ -69,7 +76,7 @@ public static class AdminCommand
         IdentityResult result;
         if (existing is null)
         {
-            var user = new StrUser { UserName = userName, DisplayName = args.Length > 2 ? args[2] : userName };
+            var user = new StrUser { UserName = userName, DisplayName = displayName };
             result = await users.CreateAsync(user, password);
             if (result.Succeeded)
             {

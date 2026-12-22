@@ -62,6 +62,17 @@ public sealed class AdminCommandTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_display_name_that_does_not_fit_changes_nothing()
+    {
+        var (code, output) = await Run($"{Pw}\n{Pw}\n", "crear", "admin", new string('n', 101));
+
+        // Antes fallaba con una excepción de la base al guardar.
+        Assert.Equal(2, code);
+        Assert.Contains("No se cambió nada", output);
+        Assert.Null(await Find("admin"));
+    }
+
+    [Fact]
     public async Task Mismatched_passwords_fail_without_creating()
     {
         var (code, output) = await Run($"{Pw}\notra-frase-distinta\n", "crear", "admin");

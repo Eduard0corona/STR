@@ -56,8 +56,8 @@ function Dashboard({ me, session }: { me: Me; session: Session }) {
   // Técnico: rojo si algún componente falla, amarillo si alguno pide atención. Sin estado todavía, los eventos fallidos.
   const databaseDown = systemStatus?.components.some((c) => c.key === "database" && c.state === "Bad") ?? false;
 
-  // El overview solo se vuelve a pedir con un aviso de SignalR, y si la base cayó y volvió con la línea parada no llega
-  // ninguno. Cuando el estado dice que la base responde y el overview sigue con error, se pide otra vez.
+  // Si la vista Técnico ve que la base ya responde, el overview con error se pide en seguida, sin esperar el reintento
+  // de 15 s de useOverview.
   useEffect(() => {
     // Lo pide el sondeo de 15 s, no la persona: no cuenta como uso de la sesión.
     if (error && systemStatus && !databaseDown) refreshBackground();

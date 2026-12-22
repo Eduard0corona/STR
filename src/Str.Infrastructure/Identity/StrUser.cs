@@ -8,6 +8,10 @@ namespace Str.Infrastructure.Identity;
 /// </summary>
 public sealed class StrUser : IdentityUser<long>
 {
+    /// <summary>Los largos de las columnas: lo que no cabe se rechaza con su mensaje antes de guardar.</summary>
+    public const int MaxDisplayName = 100;
+    public const int MaxUserName = 256;
+
     public string DisplayName { get; set; } = "";
     public bool IsActive { get; set; } = true;
 
