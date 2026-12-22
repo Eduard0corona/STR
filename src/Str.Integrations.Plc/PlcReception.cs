@@ -57,6 +57,12 @@ public sealed class PlcOutboundBinRequest
     [JsonConverter(typeof(PlcIdConverter))]
     public string? RequestId { get; set; }
     public string? Station { get; set; }
+
+    /// <summary>
+    /// PENDIENTE (M6): se toma como el número de salida del Sizer, y con él se busca el pack. Falta confirmar con el
+    /// mecatrónico que el PLC numera igual; si no, hace falta una tabla de equivalencias en la configuración, o el bin
+    /// quedaría ligado al pack de otra salida.
+    /// </summary>
     public int? OutletId { get; set; }
     public string? BinCode { get; set; }
     public decimal? NetWeightKg { get; set; }
