@@ -48,6 +48,29 @@ public sealed class InboundBin
         ReadAt = readAt,
     };
 
+    /// <summary>Quién registró un bin que llegó del CSV del PLC: el operador lo dejó pasar mientras STR estaba caído.</summary>
+    public const string FromPlcCsv = "PLC (CSV)";
+
+    /// <summary>
+    /// Una lectura que el PLC reenvía desde su CSV: STR estaba caído, el operador validó el bin a mano y lo dejó pasar, y
+    /// su fruta ya entró a la línea (decisión del usuario del 22 de diciembre, ADR 0023). STR registra lo que manda el
+    /// PLC: el bin queda liberado con el lote de su código, aunque no estuviera registrado o ya hubiera cerrado, y sin
+    /// lote si fue «No read». <paramref name="reason"/> dice por qué STR no lo habría validado.
+    /// </summary>
+    public static InboundBin ReleasedFromCsv(
+        string station, string lotCode, Lot? lot, string reason, DateTimeOffset readAt, string requestId) => new()
+    {
+        Station = station,
+        RequestId = requestId,
+        LotCode = lotCode,
+        Lot = lot,
+        Status = InboundBinStatus.Released,
+        ReviewReason = reason,
+        ReadAt = readAt,
+        ReviewedBy = FromPlcCsv,
+        ReviewedAt = readAt,
+    };
+
     public bool CanBeWeighed => Status is InboundBinStatus.Validated or InboundBinStatus.Released;
 
     public void Release(Lot lot, string user, DateTimeOffset now)

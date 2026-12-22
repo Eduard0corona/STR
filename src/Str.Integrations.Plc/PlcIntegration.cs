@@ -120,8 +120,10 @@ public sealed class PlcInboxHandler(TraceabilityService traceability) : IInboxHa
                 ?? throw new InvalidOperationException("Lectura de PLC vacía.");
             // Una lectura fallida llega como «No read»: para STR es un código vacío, y el bin queda en revisión.
             var lotCode = PlcDecisions.IsNoRead(read.LotCode) ? "" : read.LotCode!;
-            return traceability.OnLotCodeReadAsync(
-                read.Station!, lotCode, read.OccurredAt!.Value.ToUniversalTime(), read.RequestId, ct);
+            // resent: la lectura viene del CSV del PLC. Como el inbox descarta un reenvío de lo que ya tiene, aquí solo
+            // llega una lectura que STR no había recibido: el operador dejó pasar el bin mientras STR estaba caído.
+            return traceability.OnLotCodeReadAsync(read.Station!, lotCode, read.OccurredAt!.Value.ToUniversalTime(),
+                read.RequestId, resentFromCsv: read.Resent == true, ct);
         }
         if (item.EventType == PlcV1EventTypes.ReceptionDecision)
         {

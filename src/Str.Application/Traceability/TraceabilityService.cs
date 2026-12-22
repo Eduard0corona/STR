@@ -36,16 +36,41 @@ public sealed class TraceabilityService(
     public Task OnLotCodeReadAsync(string station, string lotCode, DateTimeOffset at, CancellationToken ct) =>
         OnLotCodeReadAsync(station, lotCode, at, requestId: null, ct);
 
+    public Task OnLotCodeReadAsync(
+        string station, string lotCode, DateTimeOffset at, string? requestId, CancellationToken ct) =>
+        OnLotCodeReadAsync(station, lotCode, at, requestId, resentFromCsv: false, ct);
+
     /// <param name="requestId">El id que el PLC le dio a la lectura (contrato v1), o null con el contrato provisional.</param>
+    /// <param name="resentFromCsv">
+    /// La lectura llega del CSV del PLC y STR no la había recibido: estaba caído, y el CSV solo guarda los bins que el
+    /// operador dejó pasar. Un bin que STR mandaría a revisión ya está en la línea, así que se registra como liberado.
+    /// </param>
     public async Task OnLotCodeReadAsync(
-        string station, string lotCode, DateTimeOffset at, string? requestId, CancellationToken ct)
+        string station, string lotCode, DateTimeOffset at, string? requestId, bool resentFromCsv, CancellationToken ct)
     {
         var code = lotCode.Trim();
         InboundBin bin;
         var waiting = requestId is null ? [] : await WaitingDecisionsAsync(station, requestId, ct);
 
         var lot = code.Length == 0 ? null : await db.Lots.FirstOrDefaultAsync(l => l.Code == code, ct);
-        if (code.Length == 0)
+        if (resentFromCsv && requestId is not null && (lot is null || lot.Status == LotStatus.Closed))
+        {
+            // El lote no se activa ni se reabre: el bin pasó mientras STR estaba caído, y activarlo ahora (con
+            // ActivateBatchesInSizer encendida) cambiaría el lote que corre en el Sizer. Un lote nuevo queda Pending hasta
+            // que llegue una lectura en vivo.
+            var reason = code.Length == 0 ? "Código vacío" : lot is null ? "Lote no registrado" : "Lote ya cerrado";
+            if (lot is null && code.Length > 0)
+            {
+                lot = new Lot(code, at);
+                db.Lots.Add(lot);
+                Changed("lot");
+            }
+            bin = InboundBin.ReleasedFromCsv(station, code, lot, reason, at, requestId);
+            notifier.Queue("warning", new { message = code.Length == 0
+                ? $"Llegó del CSV de {station} un bin sin código que el operador dejó pasar: su fruta no tiene lote."
+                : $"Llegó del CSV de {station} un bin de {code} que el operador dejó pasar ({reason.ToLowerInvariant()}): quedó liberado." });
+        }
+        else if (code.Length == 0)
         {
             bin = InboundBin.NeedsReview(station, code, "Código vacío", at, requestId);
         }
@@ -130,6 +155,12 @@ public sealed class TraceabilityService(
             bin.RejectAfterValidation(decision.DecidedBy, decision.DecidedAt);
             decision.AppliedTo(bin, at);
             notifier.Queue("warning", new { message = $"El panel rechazó un bin de {bin.Station} que STR había validado." });
+            return;
+        }
+        if (bin.Status == InboundBinStatus.Released && decision.Released && bin.ReviewedBy == InboundBin.FromPlcCsv)
+        {
+            // La liberación del panel de un bin que STR ya registró desde el CSV: dice lo mismo.
+            decision.Ignore(bin, "El bin ya estaba liberado: llegó del CSV del PLC.");
             return;
         }
         if (bin.Status != InboundBinStatus.PendingReview)

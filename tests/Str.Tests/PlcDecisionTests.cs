@@ -61,6 +61,13 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
     private static string Read(object requestId, string lotCode) =>
         JsonSerializer.Serialize(new { requestId, station = Station, lotCode, occurredAt = "2026-12-19T08:15:30-07:00" });
 
+    // Una lectura que el PLC reenvía desde su CSV: STR estaba caído y el operador dejó pasar el bin.
+    private static string ResentRead(object requestId, string lotCode) =>
+        JsonSerializer.Serialize(new
+        {
+            requestId, station = Station, lotCode, occurredAt = "2026-12-19T08:15:30-07:00", resent = true,
+        });
+
     private static string Decision(string requestId, string readRequestId, string decision, string? @operator = null) =>
         JsonSerializer.Serialize(new
         {
@@ -295,6 +302,82 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         // El aviso de SignalR se pierde al recargar: la decisión queda a la vista en la vista Técnico.
         var noted = Assert.Single(await Query(db => new TraceabilityQueries(db).NotedDecisionsAsync(20, Ct)));
         Assert.Equal(("R-1", ReceptionDecisionOutcome.Applied), (noted.ReadRequestId, noted.Outcome));
+    }
+
+    // ---------- Lecturas del CSV: el operador dejó pasar el bin con STR caído ----------
+
+    [Fact]
+    public async Task A_resent_reading_of_an_unregistered_lot_registers_the_bin_released_in_that_lot()
+    {
+        await RegisterLot("L-OTRO");
+        var client = await Start();
+        await Post(client, Reads, Read("R-0", "L-OTRO"));
+
+        var answer = await Json(await Post(client, Reads, ResentRead("R-1", "L-NUEVO")));
+
+        // Su fruta ya está en la línea (decisión del 22 de diciembre): STR registra lo que manda el PLC.
+        Assert.Equal("Lote no registrado", answer.GetProperty("reason").GetString());
+        var bin = await Bin();
+        Assert.Equal((InboundBinStatus.Released, InboundBin.FromPlcCsv), (bin.Status, bin.ReviewedBy));
+        var lot = await Query(db => db.Lots.SingleAsync(l => l.Id == bin.LotId, Ct));
+        // El lote no se activa: el bin pasó con STR caído, y activarlo ahora cambiaría el lote del Sizer.
+        Assert.Equal(("L-NUEVO", LotStatus.Pending), (lot.Code, lot.Status));
+        var status = await Json(await client.GetAsync($"{Reads}/{Station}/R-1", Ct));
+        Assert.Equal("released", status.GetProperty("status").GetString());
+        await WaitForWarning();
+    }
+
+    [Fact]
+    public async Task A_resent_no_read_is_registered_released_without_a_lot()
+    {
+        await RegisterLot("No read");
+        var client = await Start();
+
+        await Post(client, Reads, ResentRead("R-1", "No read"));
+
+        var bin = await Bin();
+        Assert.Equal((InboundBinStatus.Released, "", (long?)null), (bin.Status, bin.LotCode, bin.LotId));
+        Assert.Equal("Código vacío", bin.ReviewReason);
+        await WaitForWarning();
+    }
+
+    [Fact]
+    public async Task A_resent_reading_of_a_closed_lot_is_linked_to_it_without_reopening_it()
+    {
+        await RegisterLot("L-CERRADO", closed: true);
+        var client = await Start();
+
+        await Post(client, Reads, ResentRead("R-1", "L-CERRADO"));
+
+        var bin = await Bin();
+        var lot = await Query(db => db.Lots.SingleAsync(Ct));
+        Assert.Equal((InboundBinStatus.Released, lot.Id, LotStatus.Closed), (bin.Status, bin.LotId!.Value, lot.Status));
+    }
+
+    [Fact]
+    public async Task The_panel_release_of_a_bin_registered_from_the_csv_changes_nothing_and_does_not_warn()
+    {
+        var client = await Start();
+        await Post(client, Decisions, Decision("D-1", "R-1", "released"));
+        await WaitForDecisionOutcome();
+
+        await Post(client, Reads, ResentRead("R-1", "L-NUEVO"));
+
+        await WaitUntil(async () => (await OnlyDecision()).Outcome == ReceptionDecisionOutcome.Ignored);
+        Assert.Equal(InboundBinStatus.Released, (await Bin()).Status);
+        Assert.Contains("CSV", (await OnlyDecision()).Note);
+    }
+
+    [Fact]
+    public async Task A_resent_reading_of_a_registered_lot_is_validated_as_always()
+    {
+        await RegisterLot("L-1");
+        var client = await Start();
+
+        var answer = await Json(await Post(client, Reads, ResentRead("R-1", "L-1")));
+
+        Assert.Equal("valid", answer.GetProperty("decision").GetString());
+        Assert.Equal(InboundBinStatus.Validated, (await Bin()).Status);
     }
 
     [Fact]
