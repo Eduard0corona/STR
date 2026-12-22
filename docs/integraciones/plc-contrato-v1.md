@@ -147,7 +147,9 @@ STR guarda cada decisión que llega (`reception_decisions`), con lo que hizo con
 diciembre de 2026, ADR 0023):
 - liberar un bin en revisión lo liga a su lote si el lote está registrado; si estaba cerrado, lo reabre (E15);
 - liberar un bin cuyo lote no está registrado, o sin código («No read»), lo deja **rechazado**, sin lote, y avisa en el
-  dashboard: el bin se saca de la línea a mano;
+  dashboard: STR no crea el lote ni lo liga a otro. Ese bin no debe entrar a la línea: el operador no presiona
+  continuar con un lote que no está registrado o sin código, y si ya lo presionó, el bin se saca a mano. El PLC no
+  recibe ningún aviso de STR en ese caso; la consulta del estado dice `rejected`;
 - rechazar un bin lo deja rechazado, también si STR lo había validado (la respuesta a la lectura se perdió y el
   operador no presionó continuar); ese caso se avisa en el dashboard;
 - liberar un bin que STR había validado no cambia nada;

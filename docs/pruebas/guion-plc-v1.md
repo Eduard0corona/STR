@@ -166,7 +166,8 @@ Plc Post "/integrations/plc/v1/reception/reads" ([ordered]@{
 **Esperado:** `"decision":"review"` con `"reason":"Lote no registrado"`. El PLC deja el bin detenido, y en la vista
 Operación aparece en «Por atender», sin botones.
 
-Ahora, como si el operador presionara continuar en el panel, con la estación de la lectura:
+Ahora, como si el operador presionara continuar en el panel, con la estación de la lectura. Con un lote no registrado
+no debería presionarlo, pero la prueba muestra qué hace STR si lo hace:
 
 ```powershell
 Plc Post "/integrations/plc/v1/reception/decisions" ([ordered]@{
@@ -175,8 +176,10 @@ Plc Post "/integrations/plc/v1/reception/decisions" ([ordered]@{
 Plc Get "/integrations/plc/v1/reception/reads/$estacion/R-$corrida-2"
 ```
 
-**Esperado:** la decisión contesta `"accepted":true`, el bin sale de «Por atender» y la consulta dice
-`"status":"released"` con la hora en `decidedAt`. Con `"decision":"rejected"` queda `"rejected"`.
+**Esperado:** la decisión contesta `"accepted":true` y el bin sale de «Por atender». La consulta dice
+`"status":"rejected"` con la hora en `decidedAt`: STR no crea el lote `L-NO-EXISTE`, registra el bin como rechazado y
+avisa en el dashboard que hay que sacarlo de la línea (ADR 0023). Un bin en revisión de un lote registrado, por ejemplo
+uno cerrado, sí queda `"released"` y ligado a su lote. Con `"decision":"rejected"` queda `"rejected"`.
 
 ## D. Peso de un bin con el id de su lectura
 
