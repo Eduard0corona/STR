@@ -44,13 +44,18 @@ cada evento.
 
 ## Recepción
 
-**Un bin quedó en revisión.** Aparece en la vista Operación con el motivo:
+**Un bin quedó en revisión.** El PLC lo detiene y aparece en la vista Operación con el motivo, sin botones. El operador
+decide con el botón del panel de Rochin: si presiona continuar, el bin sigue; si no, se rechaza. El PLC le avisa a STR
+(ADR 0023).
 
 | Motivo | Qué hacer |
 |---|---|
-| Código vacío | No se leyó el código. STR no puede liberarlo, porque no sabe de qué lote es: «Rechazar» y sacarlo a mano, o volver a pasarlo por el lector. |
-| Lote no registrado | El lote no existe en STR. «Liberar» lo registra y lo activa, así que hazlo solo si la validación visual confirma que el lote es correcto; si no, «Rechazar» y sacarlo a mano. |
-| Lote ya cerrado | El lote ya terminó. Hoy, liberarlo reabre el lote: hazlo solo si de verdad sigue ese lote (pregunta E15, sin decidir). |
+| Código vacío | No se leyó el código («No read»). Si se presiona continuar, STR no lo libera, porque no sabe de qué lote es: el bin sigue en revisión en STR y sale un aviso (pregunta E18). Lo seguro es no presionar continuar y sacarlo a mano. |
+| Lote no registrado | El lote no existe en STR. Continuar lo registra y lo activa, así que hazlo solo si la validación visual confirma que el lote es correcto; si no, no presiones continuar y sácalo a mano. |
+| Lote ya cerrado | El lote ya terminó. Hoy, continuar reabre el lote: hazlo solo si de verdad sigue ese lote (pregunta E15, sin decidir). |
+
+Si el panel decidió algo que STR no pudo aplicar (un bin que ya estaba validado o decidido, o uno sin código), STR lo
+guarda con el motivo y avisa en el dashboard.
 
 Mientras no haya otra forma, los lotes se registran desde el panel «Simulador de la línea», que se quita antes de
 producción (despliegue.md, «Pendiente»), o al liberar un bin de un lote no registrado.

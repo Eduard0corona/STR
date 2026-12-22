@@ -81,8 +81,8 @@ stateDiagram-v2
 | 8 | Válido, pero de otro lote | STR | No existe. Lo valida y, si el lote no había empezado, lo activa sin preguntar; con `Traceability:ActivateBatchesInSizer` encendida, también en el Sizer. | Propuesta: el operador confirma el cambio de lote. ¿El PLC puede detener el bin hasta esa confirmación? Depende también de E2 y E8, del encargado. |
 | 9 | El operador confirma el cambio de lote | Operador | No existe. | ¿Desde qué pantalla, la de STR o el panel de Rochin (E2)? ¿El PLC necesita una señal para soltar el bin? |
 | 10 | El operador no confirma | Operador | No existe. | ¿El bin queda en revisión, como en el cambio 7? |
-| 11 | El operador libera | Operador | Botón «Liberar» en la vista Operación. | El bin pasa con validación visual (respuesta 5, opción b). ¿Cómo se entera el PLC de que el bin ya puede seguir? |
-| 12 | El operador rechaza | Operador | Botón «Rechazar» en la vista Operación. | El bin se saca a mano (respuesta 5, opción a). ¿El PLC registra que salió de la línea? |
+| 11 | El operador libera | Operador | Botón de continuar del panel de Rochin; el PLC le manda la decisión a STR (ADR 0023). | Respondido el 19 de diciembre: el botón está conectado al PLC. Falta el formato de la decisión (M14). |
+| 12 | El operador rechaza | Operador | Si no presiona continuar, el PLC rechaza el bin y le manda la decisión a STR (ADR 0023). | El bin se saca a mano. Falta confirmar que el PLC manda también el rechazo (M14). |
 | 13 | El PLC manda el peso neto | PLC | `InboundBinWeighed`. El peso va a la lectura validada o liberada más antigua sin peso de la estación (defecto conocido). | ¿El evento de peso puede traer el código o el consecutivo de su lectura? Así el peso queda en su propio bin, espere o no el PLC la validación. |
 | 14 | El PLC avisa que no pudo pesar | PLC | No existe. | ¿El PLC detecta que el pesaje falló y lo avisa? |
 | 15 | Repesaje o peso manual | PLC u operador | No existe. | Reversa y recalibración, o báscula de piso (respuesta 8). ¿Quién captura el peso manual y dónde? Si se permite, lo decide el encargado (E5, E7). |
