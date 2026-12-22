@@ -43,7 +43,8 @@ Para probarlo contra STR antes de programar el PLC, con los requests listos para
 - **Pesos** en kilogramos netos, como número (`381.2`).
 - Si STR no responde, el PLC guarda el request en su CSV y lo reenvía en automático, con el mismo `requestId` y en el
   mismo orden (M4, 19 de diciembre). El PLC sabe si STR responde por el latido (6): con STR caído guarda en el CSV, y
-  si no, manda el request. **Por confirmar:** que el reenvío lleve `"resent": true`.
+  si no, manda el request. Una lectura solo va al CSV si el operador acepta el bin; un bin rechazado no se guarda
+  (respuesta del mecatrónico a M5, 19 de diciembre). **Por confirmar:** que el reenvío lleve `"resent": true`.
 
 ### Respuestas y errores
 
@@ -53,7 +54,7 @@ Para probarlo contra STR antes de programar el PLC, con los requests listos para
 | `202` | STR lo guardó, pero no alcanzó a decidir a tiempo. | Deja el bin detenido y consulta el estado ([2](#estado-de-una-lectura)). |
 | `400` | El request está mal formado: falta un campo o un valor no sirve. El cuerpo dice cuál. STR no guardó nada. | No lo reenvía igual: es un error de programación. Si era una lectura, no suelta el bin y lo trata como `failed` (sección 2, «Estado de una lectura»). |
 | `409` | El `requestId` ya se usó con otro contenido. STR no procesó nada. | Igual que con `400`, y no consulta el estado: ese `requestId` es de otra lectura, y la consulta daría el estado de aquella. |
-| `503`, error de red o sin respuesta | STR no pudo guardarlo. | Lo guarda en el CSV y lo reenvía con el mismo `requestId`. |
+| `503`, error de red o sin respuesta | STR no pudo guardarlo. | Lo guarda en el CSV y lo reenvía con el mismo `requestId`. Una lectura, solo si el operador acepta el bin; si lo rechaza, no la guarda (M5). |
 
 Toda respuesta de error trae `{ "error": "…" }` en español. STR deja en su log y en la vista Técnico cada request
 rechazado con `400` o `409`, con su estación, su `requestId` y el motivo, para que un peso o una lectura rechazados no
