@@ -199,6 +199,10 @@ Decisiones sobre la liberación con el botón ([ADR 0023](decisiones/0023-libera
 - Un rechazo del panel sobre un bin que STR había validado se registra como rechazado.
 - No hace falta registrar el periodo sin STR cuando lo que falla es la red entre el PLC y STR.
 - Las decisiones que esperan su lectura se muestran en la vista Técnico y en el diagnóstico.
+- Lo que llega del CSV se registra como lo manda el PLC: «Si STR está caído y llega un bin no read o de un lote que STR
+  no tiene registrado y el operador lo dejó pasar porque él validó que fuera un BIN válido y lo deja continuar, entonces
+  el bin entra a la línea y su fruta se empaca, cuando STR vuelve el PLC reenvía esa lectura desde el CSV y se debe
+  registrar la información que el PLC nos mande.»
 
 ## Lo que la API del Sizer sí respondió
 

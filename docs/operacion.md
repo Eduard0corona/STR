@@ -59,6 +59,11 @@ avisa. Una segunda decisión para un bin ya decidido no cambia nada, y también 
 llegado se ve en la vista Técnico, «Decisiones del panel sin lectura», hasta que llega; si se queda ahí, esa lectura no
 llegó: revisa con la línea qué pasó con el bin.
 
+Un bin que el operador dejó pasar mientras STR estaba caído llega después, reenviado desde el CSV del PLC. STR lo
+registra liberado con el lote de su código, aunque no lo tuviera registrado (lo crea, sin activarlo) o ya hubiera
+cerrado, y sin lote si fue «No read»; avisa en el dashboard. Su fruta ya está empacada: no hay nada que sacar de la
+línea. Un lote creado así queda registrado, y las lecturas en vivo de ese código salen válidas después.
+
 El aviso del dashboard es momentáneo: solo lo ven las pantallas abiertas, y el siguiente aviso lo reemplaza. Lo que
 queda es «Decisiones del panel con motivo», en la vista Técnico y en el diagnóstico: las 20 decisiones más recientes que
 STR no aplicó tal como llegaron. Si ahí aparece un bin liberado sin lote registrado, búscalo en la línea y sácalo.

@@ -157,8 +157,9 @@ diciembre de 2026, ADR 0023):
   después de una liberación, un rechazo no lo saca de su lote.
 
 Una decisión que llega antes que su lectura espera, y se ve en la vista Técnico («Decisiones del panel sin lectura») y
-en el diagnóstico hasta que la lectura llega. Las decisiones que STR no aplicó tal como llegaron, con su motivo, se ven en la vista Técnico
-(«Decisiones del panel con motivo») y en el diagnóstico, aunque el aviso del dashboard ya se haya perdido.
+en el diagnóstico hasta que la lectura llega. Las decisiones que STR no aplicó tal como llegaron, con su motivo, se ven
+en la vista Técnico («Decisiones del panel con motivo») y en el diagnóstico, aunque el aviso del dashboard ya se haya
+perdido.
 
 Lo que llega del CSV es distinto (decisión del usuario del 22 de diciembre). Con STR caído, el operador valida el bin a
 mano y lo deja pasar, y su fruta se empaca; el CSV solo guarda esos bins. Cuando STR vuelve, una lectura con
