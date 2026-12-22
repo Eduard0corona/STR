@@ -97,7 +97,9 @@ Casos que conviene probar:
 
 - **Lote inválido:** lee un código que no registraste. STR contesta `review`, y el bin queda "En revisión" en la
   vista Operación. Decide con «Continuar» o «Rechazar» (paso 1b), como el botón del panel; «Consultar estado» dice lo
-  que el PLC vería: en revisión, y liberada o rechazada después de la decisión.
+  que el PLC vería: en revisión, y rechazada después de cualquiera de las dos. Con un lote no registrado, «Continuar»
+  no libera el bin: STR lo deja rechazado y avisa que hay que sacarlo de la línea (ADR 0023). Para ver un bin liberado,
+  lee el código de un lote registrado que ya cerró: «Continuar» lo liga a su lote y lo reabre.
 - **Idempotencia:** usa "Reenviar el último request del PLC". Una lectura reenviada contesta lo mismo; un peso o un bin
   de salida reenviado se descarta como duplicado. Ninguno crea nada.
 - **Orden invertido:** manda el paso 4 antes que el 3. El bin queda "esperando pack" y se liga cuando llega el pack.
