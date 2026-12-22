@@ -455,6 +455,22 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_stored_reading_of_a_closed_lot_resent_from_the_csv_is_linked_without_reopening_it()
+    {
+        await RegisterLot("L-CERRADO", closed: true);
+        var client = await Start();
+        await Post(client, Reads, Read("R-1", "L-CERRADO"));
+        Assert.Equal("Lote ya cerrado", (await Bin()).ReviewReason);
+
+        await Post(client, Reads, ResentRead("R-1", "L-CERRADO"));
+
+        // Queda en su lote, que no se reabre ni se activa: con ActivateBatchesInSizer encendida cambiaría el lote del Sizer.
+        await WaitUntil(async () => (await Bin()).Status == InboundBinStatus.ReleasedFromCsv);
+        var lot = await Query(db => db.Lots.SingleAsync(Ct));
+        Assert.Equal((lot.Id, LotStatus.Closed), ((await Bin()).LotId!.Value, lot.Status));
+    }
+
+    [Fact]
     public async Task A_csv_record_whose_reading_has_no_bin_fails_instead_of_being_dropped()
     {
         // Su lectura no se procesó: el registro del CSV no puede quedar como procesado sin dejar rastro.
