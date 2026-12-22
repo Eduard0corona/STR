@@ -11,7 +11,7 @@ Qué se comprueba:
 | A | El PLC alcanza a STR y el latido se ve en la vista Técnico | La red de la PC con dos conexiones (M9) y el latido (M10) |
 | B | Una lectura de un lote registrado se contesta `valid` en el mismo request | El PLC detiene el bin y le da 5 s a STR (M5) |
 | C | Una lectura de un lote no registrado queda en revisión, y la consulta sigue al operador | Cómo se entera el PLC de un bin liberado (M5) |
-| D | El peso con el id de su lectura queda en su bin | Si el PLC puede mandar `readRequestId` (M12) |
+| D | El peso con el id de su lectura queda en su bin | El PLC lo puede agregar (19 de diciembre, M12) |
 | E | Un peso que llega antes que su lectura se liga cuando llega | El reenvío del CSV fuera de orden (M4) |
 | F | Un reenvío contesta lo mismo y un id reusado se rechaza | Si el id se reinicia (M3) |
 | G | Un request mal formado se rechaza y se ve por qué | Lo primero que hace falta al programar el PLC |

@@ -218,7 +218,7 @@ deja pendiente de ligar. Cuando llega la lectura, el peso queda en su bin. Si la
 
 El peso queda en su bin aunque el bin esté en revisión: al liberarse lo conserva, y uno rechazado lo guarda sin lote.
 Si no pudo pesar, hoy el PLC manda un número aleatorio (19 de diciembre; nunca ha pasado, y no hay repesaje ni peso a
-mano). **Por confirmar (M12):** que mande el peso vacío o una marca de error, nunca un número inventado: STR lo
+mano). **Por confirmar (M17):** que mande el peso vacío o una marca de error, nunca un número inventado: STR lo
 registraría como el peso real del bin y llegaría al ERP.
 Un segundo peso para la misma lectura no reemplaza al primero, porque sería un repesaje (E5): queda en «Pesos sin
 lectura».
