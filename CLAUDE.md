@@ -129,7 +129,7 @@ No resolverlas por cuenta propia. Si una tarea depende de alguna, detente y preg
   válido; si el peso llega siempre después de la validación; si la salida del bin de salida usa la numeración del
   Sizer; el mapa de registros o un PLC de pruebas; que no mande un peso aleatorio si no pudo pesar; la marca de
   «validado a mano» en lo que reenvía del CSV; qué manda con la decisión del botón; el certificado y la clave para
-  HTTPS (M1, M5, M6, M9, M12 a M15).
+  HTTPS; cómo vuelve a entrar un bin que STR no pudo procesar (`failed`) (M1, M5, M6, M9, M12 a M16).
 - **Encargado:** validar contra el lote del Sizer o contra el ERP;
   si se permite el peso manual; si se permite repesar; si los bins se reutilizan con el mismo código;
   quién crea los lotes en el Sizer; en qué campo va el código del ERP; destino y formato del ERP (SAP, Oracle o ambos);
