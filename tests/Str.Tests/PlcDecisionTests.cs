@@ -273,6 +273,8 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(InboundBinStatus.Validated, bin.Status);
         Assert.NotNull(bin.LotId);
         Assert.Equal(LotStatus.Active, (await Query(db => db.Lots.SingleAsync(Ct))).Status);
+        // Liberar un bin validado no avisa: el aviso viene del rechazo que STR no aplicó.
+        await WaitForWarning();
     }
 
     [Fact]

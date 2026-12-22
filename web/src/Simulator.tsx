@@ -115,7 +115,7 @@ export default function Simulator({ onDone }: Props) {
     const send = async (b: PlcDecisionBody) =>
       (await sendPlcDecision(b)).duplicate
         ? `Duplicado: STR ya tenía la decisión ${b.requestId} y la descartó.`
-        : `STR recibió la decisión del panel: ${b.decision === "released" ? "liberar" : "rechazar"} el bin de la lectura ${b.readRequestId}. Solo cambia un bin en revisión; si la lectura no ha llegado, la aplica cuando llegue.`;
+        : `STR recibió la decisión del panel: ${b.decision === "released" ? "liberar" : "rechazar"} el bin de la lectura ${b.readRequestId}. Vale la primera decisión de cada bin. Un rechazo también saca de su lote a un bin validado; liberar un bin validado no cambia nada, y liberar uno sin lote registrado lo deja rechazado. Si la lectura no ha llegado, la aplica cuando llegue.`;
     setLast({ label: `la decisión ${body.requestId}`, resend: () => send({ ...body, resent: true }) });
     return run(() => send(body));
   }
