@@ -77,6 +77,11 @@ public sealed record WaitingDecisionView(
 /// <summary>Las decisiones del botón del panel que esperan su lectura: el total y las más recientes (ADR 0023).</summary>
 public sealed record WaitingDecisions(int Total, IReadOnlyList<WaitingDecisionView> Decisions);
 
+/// <summary>Una decisión del panel que STR no aplicó tal como llegó, con el motivo.</summary>
+public sealed record NotedDecisionView(
+    long Id, string Station, string ReadRequestId, bool Released, string? Operator, DateTimeOffset DecidedAt,
+    ReceptionDecisionOutcome Outcome, string Note);
+
 /// <summary>
 /// Consultas de trazabilidad, de solo lectura. Un pack se atribuye a un lote con la misma regla que el envío al ERP
 /// (TraceabilityService.QueueErpAsync): primero por el id del lote en el Sizer y, si STR no lo conoce, por el nombre
@@ -294,6 +299,20 @@ public sealed class TraceabilityQueries(StrDbContext db)
             .ToListAsync(ct);
         return new WaitingDecisions(total, decisions);
     }
+
+    /// <summary>
+    /// Las decisiones del panel más recientes que llevan motivo: un bin liberado sin lote registrado, que hay que sacar de
+    /// la línea, o una decisión que STR ignoró. El aviso de SignalR se pierde al recargar o con el siguiente aviso; esto
+    /// queda en la base.
+    /// </summary>
+    public async Task<IReadOnlyList<NotedDecisionView>> NotedDecisionsAsync(int limit, CancellationToken ct) =>
+        await db.ReceptionDecisions.AsNoTracking()
+            .Where(d => d.Note != null)
+            .OrderByDescending(d => d.Id)
+            .Take(limit)
+            .Select(d => new NotedDecisionView(
+                d.Id, d.Station, d.ReadRequestId, d.Released, d.Operator, d.DecidedAt, d.Outcome, d.Note!))
+            .ToListAsync(ct);
 
     private async Task<Dictionary<long, ErpStatus>> ErpStatusesAsync(IReadOnlyCollection<OutboundBin> bins, CancellationToken ct)
     {

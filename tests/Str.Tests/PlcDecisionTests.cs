@@ -292,6 +292,9 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(ReceptionDecisionOutcome.Applied, decision.Outcome);
         Assert.Contains("lote no registrado", decision.Note);
         await WaitForWarning();
+        // El aviso de SignalR se pierde al recargar: la decisión queda a la vista en la vista Técnico.
+        var noted = Assert.Single(await Query(db => new TraceabilityQueries(db).NotedDecisionsAsync(20, Ct)));
+        Assert.Equal(("R-1", ReceptionDecisionOutcome.Applied), (noted.ReadRequestId, noted.Outcome));
     }
 
     [Fact]

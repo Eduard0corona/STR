@@ -157,7 +157,8 @@ diciembre de 2026, ADR 0023):
   después de una liberación, un rechazo no lo saca de su lote.
 
 Una decisión que llega antes que su lectura espera, y se ve en la vista Técnico («Decisiones del panel sin lectura») y
-en el diagnóstico hasta que la lectura llega.
+en el diagnóstico hasta que la lectura llega. Las decisiones que STR no aplicó tal como llegaron, con su motivo, se ven en la vista Técnico
+(«Decisiones del panel con motivo») y en el diagnóstico, aunque el aviso del dashboard ya se haya perdido.
 
 **Por confirmar (M14):** que el PLC mande la decisión siempre que ya haya mandado la lectura, también un rechazo, y
 que la guarde en el CSV si STR no responde. Si la respuesta de STR a la lectura se pierde en la red, el bin se detiene;

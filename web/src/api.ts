@@ -60,6 +60,9 @@ export type WaitingDecision = {
   decidedAt: string;
 };
 
+/** Una decisión del panel con motivo: un bin liberado sin lote registrado, o una decisión que STR ignoró. */
+export type NotedDecision = WaitingDecision & { outcome: "Applied" | "Ignored"; note: string };
+
 export type UnlinkedWeight = {
   id: number;
   station: string;
@@ -93,6 +96,8 @@ export type Overview = {
   unlinkedWeights: { total: number; weights: UnlinkedWeight[] };
   /** Las decisiones del botón del panel que esperan su lectura: el total y las 50 más recientes (ADR 0023). */
   waitingDecisions: { total: number; decisions: WaitingDecision[] };
+  /** Las 20 decisiones del panel más recientes que STR no aplicó tal como llegaron, con su motivo. */
+  notedDecisions: NotedDecision[];
   packs: Pack[];
   outboundBins: OutboundBin[];
   outbox: OutboxMessage[];

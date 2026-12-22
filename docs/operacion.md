@@ -59,6 +59,10 @@ avisa. Una segunda decisión para un bin ya decidido no cambia nada, y también 
 llegado se ve en la vista Técnico, «Decisiones del panel sin lectura», hasta que llega; si se queda ahí, esa lectura no
 llegó: revisa con la línea qué pasó con el bin.
 
+El aviso del dashboard es momentáneo: solo lo ven las pantallas abiertas, y el siguiente aviso lo reemplaza. Lo que
+queda es «Decisiones del panel con motivo», en la vista Técnico y en el diagnóstico: las 20 decisiones más recientes que
+STR no aplicó tal como llegaron. Si ahí aparece un bin liberado sin lote registrado, búscalo en la línea y sácalo.
+
 Mientras no haya otra forma, los lotes se registran desde el panel «Simulador de la línea», que se quita antes de
 producción (despliegue.md, «Pendiente»).
 

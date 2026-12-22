@@ -112,6 +112,36 @@ export default function Technical({ data, active, status, statusError, refreshSt
         )}
       </section>
 
+      <section className="panel">
+        <h2>Decisiones del panel con motivo</h2>
+        {data.notedDecisions.length === 0 ? (
+          <p className="hint">Ninguna: STR aplicó cada decisión del botón del panel tal como llegó.</p>
+        ) : (
+          <>
+            <p className="hint">
+              Las 20 más recientes que STR no aplicó tal como llegaron. Un bin liberado sin lote registrado o sin código
+              quedó rechazado: si sigue en la línea, hay que sacarlo a mano. Una decisión ignorada no cambió el bin.
+            </p>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Decidida</th><th>Estación</th><th>Lectura</th><th>Decisión</th><th>Qué hizo STR</th></tr></thead>
+                <tbody>
+                  {data.notedDecisions.map((d) => (
+                    <tr key={d.id}>
+                      <td>{when(d.decidedAt)}</td>
+                      <td>{d.station}</td>
+                      <td>{d.readRequestId}</td>
+                      <td>{d.released ? "Liberar" : "Rechazar"}</td>
+                      <td className="wrap">{d.outcome === "Ignored" ? "Ignorada" : "Aplicada"}: {d.note}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+
       {/* Se refresca con cada aviso de SignalR y, mientras esta vista está abierta, cada 5 s (ver SizerEvents). */}
       <SizerEvents refreshKey={data} active={active} />
 

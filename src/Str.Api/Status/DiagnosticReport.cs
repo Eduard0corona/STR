@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Str.Domain.Traceability;
 using Str.Infrastructure.Queries;
 using Str.Integrations.Sizer;
 
@@ -83,6 +84,17 @@ public sealed class DiagnosticReport(
             foreach (var d in waiting.Decisions)
                 text.AppendLine($"- {d.Station}, lectura {d.ReadRequestId}: {(d.Released ? "liberar" : "rechazar")}, " +
                     $"decidida {Utc(d.DecidedAt)}" + (d.Operator is null ? "" : $" por {d.Operator}"));
+        });
+
+        Section(text, $"Decisiones del panel con motivo (las {FailedLimit} más recientes)");
+        await AppendFromDatabase(text, async () =>
+        {
+            var noted = await traceability.NotedDecisionsAsync(FailedLimit, ct);
+            if (noted.Count == 0) text.AppendLine("Ninguna.");
+            foreach (var d in noted)
+                text.AppendLine($"- {d.Station}, lectura {d.ReadRequestId}: {(d.Released ? "liberar" : "rechazar")}, " +
+                    $"decidida {Utc(d.DecidedAt)}" + (d.Operator is null ? "" : $" por {d.Operator}") +
+                    $", {(d.Outcome == ReceptionDecisionOutcome.Ignored ? "ignorada" : "aplicada")}: {d.Note}");
         });
 
         Section(text, "Recuperación del Sizer (cursor y último recibido por tipo de evento)");
