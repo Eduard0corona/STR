@@ -157,7 +157,7 @@ public sealed class TraceabilityService(
             notifier.Queue("warning", new { message = $"El panel rechazó un bin de {bin.Station} que STR había validado." });
             return;
         }
-        if (bin.Status == InboundBinStatus.Released && decision.Released && bin.ReviewedBy == InboundBin.FromPlcCsv)
+        if (bin.Status == InboundBinStatus.ReleasedFromCsv && decision.Released)
         {
             // La liberación del panel de un bin que STR ya registró desde el CSV: dice lo mismo.
             decision.Ignore(bin, "El bin ya estaba liberado: llegó del CSV del PLC.");

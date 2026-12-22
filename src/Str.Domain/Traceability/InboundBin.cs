@@ -1,6 +1,10 @@
 namespace Str.Domain.Traceability;
 
-public enum InboundBinStatus { Validated, PendingReview, Released, Rejected }
+/// <summary>
+/// ReleasedFromCsv: el PLC reenvió la lectura desde su CSV y el operador había dejado pasar el bin a mano con STR caído
+/// (ADR 0023). Es un estado aparte de Released para saber cuántas lecturas entran así.
+/// </summary>
+public enum InboundBinStatus { Validated, PendingReview, Released, Rejected, ReleasedFromCsv }
 
 /// <summary>
 /// Una lectura de código en recepción. PROVISIONAL: una lectura equivale a un bin. Con el contrato provisional del PLC
@@ -64,14 +68,15 @@ public sealed class InboundBin
         RequestId = requestId,
         LotCode = lotCode,
         Lot = lot,
-        Status = InboundBinStatus.Released,
+        Status = InboundBinStatus.ReleasedFromCsv,
         ReviewReason = reason,
         ReadAt = readAt,
         ReviewedBy = FromPlcCsv,
         ReviewedAt = readAt,
     };
 
-    public bool CanBeWeighed => Status is InboundBinStatus.Validated or InboundBinStatus.Released;
+    public bool CanBeWeighed =>
+        Status is InboundBinStatus.Validated or InboundBinStatus.Released or InboundBinStatus.ReleasedFromCsv;
 
     public void Release(Lot lot, string user, DateTimeOffset now)
     {

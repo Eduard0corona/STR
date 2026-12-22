@@ -318,13 +318,18 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         // Su fruta ya está en la línea (decisión del 22 de diciembre): STR registra lo que manda el PLC.
         Assert.Equal("Lote no registrado", answer.GetProperty("reason").GetString());
         var bin = await Bin();
-        Assert.Equal((InboundBinStatus.Released, InboundBin.FromPlcCsv), (bin.Status, bin.ReviewedBy));
+        Assert.Equal((InboundBinStatus.ReleasedFromCsv, InboundBin.FromPlcCsv), (bin.Status, bin.ReviewedBy));
         var lot = await Query(db => db.Lots.SingleAsync(l => l.Id == bin.LotId, Ct));
         // El lote no se activa: el bin pasó con STR caído, y activarlo ahora cambiaría el lote del Sizer.
         Assert.Equal(("L-NUEVO", LotStatus.Pending), (lot.Code, lot.Status));
         var status = await Json(await client.GetAsync($"{Reads}/{Station}/R-1", Ct));
         Assert.Equal("released", status.GetProperty("status").GetString());
         await WaitForWarning();
+
+        // Queda contada aparte, para ver si esto pasa seguido.
+        var csv = await Query(db => new TraceabilityQueries(db).CsvReadsAsync(20, DateTimeOffset.Parse("2026-12-20T00:00:00Z"), Ct));
+        var only = Assert.Single(csv.Reads);
+        Assert.Equal((1, 1, "R-1", "Lote no registrado"), (csv.Total, csv.Last30Days, only.RequestId, only.Reason));
     }
 
     [Fact]
@@ -336,7 +341,7 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         await Post(client, Reads, ResentRead("R-1", "No read"));
 
         var bin = await Bin();
-        Assert.Equal((InboundBinStatus.Released, "", (long?)null), (bin.Status, bin.LotCode, bin.LotId));
+        Assert.Equal((InboundBinStatus.ReleasedFromCsv, "", (long?)null), (bin.Status, bin.LotCode, bin.LotId));
         Assert.Equal("Código vacío", bin.ReviewReason);
         await WaitForWarning();
     }
@@ -351,7 +356,7 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
 
         var bin = await Bin();
         var lot = await Query(db => db.Lots.SingleAsync(Ct));
-        Assert.Equal((InboundBinStatus.Released, lot.Id, LotStatus.Closed), (bin.Status, bin.LotId!.Value, lot.Status));
+        Assert.Equal((InboundBinStatus.ReleasedFromCsv, lot.Id, LotStatus.Closed), (bin.Status, bin.LotId!.Value, lot.Status));
     }
 
     [Fact]
@@ -364,7 +369,7 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         await Post(client, Reads, ResentRead("R-1", "L-NUEVO"));
 
         await WaitUntil(async () => (await OnlyDecision()).Outcome == ReceptionDecisionOutcome.Ignored);
-        Assert.Equal(InboundBinStatus.Released, (await Bin()).Status);
+        Assert.Equal(InboundBinStatus.ReleasedFromCsv, (await Bin()).Status);
         Assert.Contains("CSV", (await OnlyDecision()).Note);
     }
 

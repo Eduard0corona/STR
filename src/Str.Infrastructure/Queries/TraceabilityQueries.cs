@@ -77,6 +77,15 @@ public sealed record WaitingDecisionView(
 /// <summary>Las decisiones del botón del panel que esperan su lectura: el total y las más recientes (ADR 0023).</summary>
 public sealed record WaitingDecisions(int Total, IReadOnlyList<WaitingDecisionView> Decisions);
 
+public sealed record CsvReadView(
+    long Id, string Station, string? RequestId, string LotCode, string? Reason, decimal? NetWeightKg, DateTimeOffset ReadAt);
+
+/// <summary>
+/// Las lecturas que el PLC reenvió desde su CSV y que el operador había dejado pasar a mano con STR caído: el total, cuántas
+/// en los últimos 30 días y las más recientes (ADR 0023). Sirve para ver si pasa seguido o muy de vez en cuando.
+/// </summary>
+public sealed record CsvReads(int Total, int Last30Days, IReadOnlyList<CsvReadView> Reads);
+
 /// <summary>Una decisión del panel que STR no aplicó tal como llegó, con el motivo.</summary>
 public sealed record NotedDecisionView(
     long Id, string Station, string ReadRequestId, bool Released, string? Operator, DateTimeOffset DecidedAt,
@@ -298,6 +307,20 @@ public sealed class TraceabilityQueries(StrDbContext db)
             .Select(d => new WaitingDecisionView(d.Id, d.Station, d.ReadRequestId, d.Released, d.Operator, d.DecidedAt))
             .ToListAsync(ct);
         return new WaitingDecisions(total, decisions);
+    }
+
+    public async Task<CsvReads> CsvReadsAsync(int limit, DateTimeOffset now, CancellationToken ct)
+    {
+        var fromCsv = db.InboundBins.AsNoTracking().Where(b => b.Status == InboundBinStatus.ReleasedFromCsv);
+        var total = await fromCsv.CountAsync(ct);
+        var since = now.AddDays(-30);
+        var recent = await fromCsv.CountAsync(b => b.ReadAt >= since, ct);
+        var reads = await fromCsv
+            .OrderByDescending(b => b.Id)
+            .Take(limit)
+            .Select(b => new CsvReadView(b.Id, b.Station, b.RequestId, b.LotCode, b.ReviewReason, b.NetWeightKg, b.ReadAt))
+            .ToListAsync(ct);
+        return new CsvReads(total, recent, reads);
     }
 
     /// <summary>

@@ -14,7 +14,7 @@ export type InboundBin = {
   /** El id que el PLC le dio a la lectura (contrato v1); null con el contrato provisional. */
   requestId: string | null;
   lotCode: string;
-  status: "Validated" | "PendingReview" | "Released" | "Rejected";
+  status: "Validated" | "PendingReview" | "Released" | "Rejected" | "ReleasedFromCsv";
   reviewReason: string | null;
   netWeightKg: number | null;
   readAt: string;
@@ -63,6 +63,17 @@ export type WaitingDecision = {
 /** Una decisión del panel con motivo: un bin liberado sin lote registrado, o una decisión que STR ignoró. */
 export type NotedDecision = WaitingDecision & { outcome: "Applied" | "Ignored"; note: string };
 
+/** Una lectura que el PLC reenvió desde su CSV: el operador dejó pasar el bin con STR caído (ADR 0023). */
+export type CsvRead = {
+  id: number;
+  station: string;
+  requestId: string | null;
+  lotCode: string;
+  reason: string | null;
+  netWeightKg: number | null;
+  readAt: string;
+};
+
 export type UnlinkedWeight = {
   id: number;
   station: string;
@@ -98,6 +109,8 @@ export type Overview = {
   waitingDecisions: { total: number; decisions: WaitingDecision[] };
   /** Las 20 decisiones del panel más recientes que STR no aplicó tal como llegaron, con su motivo. */
   notedDecisions: NotedDecision[];
+  /** Las lecturas liberadas a mano que llegaron del CSV del PLC: el total, las de 30 días y las 20 más recientes. */
+  csvReads: { total: number; last30Days: number; reads: CsvRead[] };
   packs: Pack[];
   outboundBins: OutboundBin[];
   outbox: OutboxMessage[];

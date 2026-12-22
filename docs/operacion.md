@@ -62,7 +62,9 @@ llegó: revisa con la línea qué pasó con el bin.
 Un bin que el operador dejó pasar mientras STR estaba caído llega después, reenviado desde el CSV del PLC. STR lo
 registra liberado con el lote de su código, aunque no lo tuviera registrado (lo crea, sin activarlo) o ya hubiera
 cerrado, y sin lote si fue «No read»; avisa en el dashboard. Su fruta ya está empacada: no hay nada que sacar de la
-línea. Un lote creado así queda registrado, y las lecturas en vivo de ese código salen válidas después.
+línea. Un lote creado así queda registrado, y las lecturas en vivo de ese código salen válidas después. Esos bins
+aparecen como «Liberado a mano (CSV)», y la vista Técnico («Liberadas a mano desde el CSV») y el diagnóstico dicen
+cuántos van, en total y en los últimos 30 días: si son muchos, STR o la red se están cayendo seguido.
 
 El aviso del dashboard es momentáneo: solo lo ven las pantallas abiertas, y el siguiente aviso lo reemplaza. Lo que
 queda es «Decisiones del panel con motivo», en la vista Técnico y en el diagnóstico: las 20 decisiones más recientes que

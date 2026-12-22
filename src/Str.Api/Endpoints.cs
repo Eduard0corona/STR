@@ -172,7 +172,7 @@ public static class Endpoints
 
     private static void MapQueries(WebApplication app)
     {
-        app.MapGet("/api/overview", async (StrDbContext db, TraceabilityQueries queries, CancellationToken ct) =>
+        app.MapGet("/api/overview", async (StrDbContext db, TraceabilityQueries queries, TimeProvider time, CancellationToken ct) =>
         {
             var lots = await db.Lots.AsNoTracking()
                 .OrderByDescending(l => l.Id).Take(20)
@@ -202,6 +202,7 @@ public static class Endpoints
             var unlinkedWeights = await queries.UnlinkedWeightsAsync(50, ct);
             var waitingDecisions = await queries.WaitingDecisionsAsync(50, ct);
             var notedDecisions = await queries.NotedDecisionsAsync(20, ct);
+            var csvReads = await queries.CsvReadsAsync(20, time.GetUtcNow(), ct);
             var activeLots = await queries.ActiveLotsAsync(ct);
 
             var outbox = await db.Outbox.AsNoTracking()
@@ -218,7 +219,7 @@ public static class Endpoints
 
             return Results.Ok(new
             {
-                lots, activeLots, inboundBins, pendingReview, unlinkedWeights, waitingDecisions, notedDecisions, packs,
+                lots, activeLots, inboundBins, pendingReview, unlinkedWeights, waitingDecisions, notedDecisions, csvReads, packs,
                 outboundBins, outbox, inboxPending, inboxFailed,
             });
         });

@@ -86,6 +86,17 @@ public sealed class DiagnosticReport(
                     $"decidida {Utc(d.DecidedAt)}" + (d.Operator is null ? "" : $" por {d.Operator}"));
         });
 
+        Section(text, $"Lecturas liberadas a mano desde el CSV del PLC (las {FailedLimit} más recientes)");
+        await AppendFromDatabase(text, async () =>
+        {
+            var csv = await traceability.CsvReadsAsync(FailedLimit, s.CheckedAt, ct);
+            if (csv.Total == 0) text.AppendLine("Ninguna.");
+            else text.AppendLine($"{csv.Total} en total, {csv.Last30Days} en los últimos 30 días.");
+            foreach (var r in csv.Reads)
+                text.AppendLine($"- {r.Station}, lectura {r.RequestId}, leída {Utc(r.ReadAt)}: " +
+                    (r.LotCode.Length == 0 ? "sin código" : $"lote {r.LotCode}") + (r.Reason is null ? "" : $" ({r.Reason})"));
+        });
+
         Section(text, $"Decisiones del panel con motivo (las {FailedLimit} más recientes)");
         await AppendFromDatabase(text, async () =>
         {

@@ -170,8 +170,8 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
 - Del contrato v1 del PLC (ADR 0019) están construidos, antes de que el mecatrónico lo valide, la recepción y el
   latido; tras la junta del 19 de diciembre, también la decisión del operador (`POST /reception/decisions`, guardada en
   `reception_decisions` y aplicada cuando llega su lectura si llegó antes, y mientras tanto visible en la vista Técnico
-  y en el diagnóstico; un bin liberado sin lote registrado o un rechazo sobre un bin validado quedan rechazados, ADR
-  0023), el bin de salida con su salida
+  y en el diagnóstico; un bin liberado sin lote registrado o un rechazo sobre un bin validado quedan rechazados, y uno
+  que llega del CSV con `resent` queda «Liberado a mano (CSV)», contado en la vista Técnico, ADR 0023), el bin de salida con su salida
   (`POST /outbound-bins`), «No read» como lectura fallida y el `requestId` como número. El modo sin STR no lleva
   endpoint. La lectura (`POST /integrations/plc/v1/reception/reads`) entra
   al inbox con la clave `v1:estación:requestId`, despierta al `InboxProcessor` (`IInboxSignal`) y espera hasta

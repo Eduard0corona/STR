@@ -50,6 +50,7 @@ export const BIN_LABEL: Record<InboundBin["status"], string> = {
   PendingReview: "En revisión",
   Released: "Liberado",
   Rejected: "Rechazado",
+  ReleasedFromCsv: "Liberado a mano (CSV)",
 };
 
 export const ERP_LABEL: Record<ErpState, { label: string; cls: string }> = {

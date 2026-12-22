@@ -188,7 +188,8 @@ public sealed class PlcReception(
             {
                 InboundBinStatus.Validated => "valid",
                 InboundBinStatus.PendingReview => "review",
-                InboundBinStatus.Released => "released",
+                // Para el PLC es un bin liberado; STR lo distingue para contarlos.
+                InboundBinStatus.Released or InboundBinStatus.ReleasedFromCsv => "released",
                 _ => "rejected",
             },
             // Agotó sus intentos (o se procesó sin dejar bin, que no debería pasar): STR ya no la va a procesar.

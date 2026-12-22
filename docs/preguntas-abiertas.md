@@ -203,6 +203,9 @@ Decisiones sobre la liberación con el botón ([ADR 0023](decisiones/0023-libera
   no tiene registrado y el operador lo dejó pasar porque él validó que fuera un BIN válido y lo deja continuar, entonces
   el bin entra a la línea y su fruta se empaca, cuando STR vuelve el PLC reenvía esa lectura desde el CSV y se debe
   registrar la información que el PLC nos mande.»
+- Esas lecturas llevan un estado propio: «Para este caso en particular donde STR cree desde el CSV las lecturas sí
+  debemos de tratar esos datos con un estado en particular, para tener bien identificadas esas lecturas y ver si son
+  comunes o muy esporádicas.»
 
 ## Lo que la API del Sizer sí respondió
 
