@@ -391,8 +391,81 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal((InboundBinStatus.ReleasedFromCsv, (string?)null), (bin.Status, bin.ReviewReason));
         var lot = await Query(db => db.Lots.SingleAsync(Ct));
         Assert.Equal((lot.Id, LotStatus.Pending), (bin.LotId!.Value, lot.Status));
-        // STR lo habría validado: no avisa, solo lo cuenta.
+        // STR lo habría validado: no avisa, solo lo cuenta. La lectura contesta en cuanto confirma, antes del flush de sus
+        // avisos: hay que esperarlo, o un aviso de más llegaría después de la aserción.
+        await WaitUntil(() => Task.FromResult(Volatile.Read(ref _probe.FlushCalls) >= 1));
         Assert.DoesNotContain("warning", _probe.Flushed);
+    }
+
+    // ---------- El PLC no recibió la respuesta de una lectura que STR sí guardó ----------
+
+    [Fact]
+    public async Task A_stored_reading_in_review_resent_from_the_csv_is_registered_as_released_by_hand()
+    {
+        var client = await Start();
+        await Post(client, Reads, Read("R-1", "L-NUEVO"));
+        Assert.Equal(InboundBinStatus.PendingReview, (await Bin()).Status);
+
+        // La respuesta no le llegó al PLC, el operador aceptó el bin y la lectura volvió del CSV, dos veces.
+        await Post(client, Reads, ResentRead("R-1", "L-NUEVO"));
+        await Post(client, Reads, ResentRead("R-1", "L-NUEVO"));
+
+        await WaitUntil(async () => (await Bin()).Status == InboundBinStatus.ReleasedFromCsv);
+        var bin = await Bin();
+        var lot = await Query(db => db.Lots.SingleAsync(l => l.Id == bin.LotId, Ct));
+        Assert.Equal(("L-NUEVO", LotStatus.Pending, "Lote no registrado"), (lot.Code, lot.Status, bin.ReviewReason));
+        // Una lectura y un solo registro del CSV, por muchos reenvíos que lleguen.
+        Assert.Equal(2, await Query(db => db.Inbox.CountAsync(Ct)));
+        await WaitForWarning();
+    }
+
+    [Fact]
+    public async Task A_bin_rejected_for_a_panel_release_without_lot_is_registered_when_it_comes_back_from_the_csv()
+    {
+        var client = await Start();
+        await Post(client, Reads, Read("R-1", "No read"));
+        await Post(client, Decisions, Decision("D-1", "R-1", "released"));
+        await WaitUntil(async () => (await Bin()).Status == InboundBinStatus.Rejected);
+
+        await Post(client, Reads, ResentRead("R-1", "No read"));
+
+        // El operador lo dejó pasar: su fruta entró, sin lote porque no tenía código.
+        await WaitUntil(async () => (await Bin()).Status == InboundBinStatus.ReleasedFromCsv);
+        Assert.Null((await Bin()).LotId);
+    }
+
+    [Fact]
+    public async Task A_stored_reading_that_is_valid_or_rejected_by_the_panel_does_not_change_when_resent()
+    {
+        await RegisterLot("L-1");
+        var client = await Start();
+        await Post(client, Reads, Read("R-1", "L-1"));
+        await Post(client, Reads, Read("R-2", "L-NUEVO"));
+        await Post(client, Decisions, Decision("D-2", "R-2", "rejected"));
+        await WaitUntil(async () => await Query(db => db.InboundBins.CountAsync(b => b.Status == InboundBinStatus.Rejected, Ct)) == 1);
+
+        await Post(client, Reads, ResentRead("R-1", "L-1"));
+        await Post(client, Reads, ResentRead("R-2", "L-NUEVO"));
+        await WaitUntil(async () => await Query(db => db.Inbox.CountAsync(m => m.ProcessedAt != null, Ct)) == 5);
+
+        var statuses = await Query(db => db.InboundBins.OrderBy(b => b.Id).Select(b => b.Status).ToListAsync(Ct));
+        Assert.Equal([InboundBinStatus.Validated, InboundBinStatus.Rejected], statuses);
+        Assert.False(await Query(db => db.Lots.AnyAsync(l => l.Code == "L-NUEVO", Ct)));
+    }
+
+    [Fact]
+    public async Task A_repeated_reading_of_a_valid_bin_the_panel_rejected_still_answers_valid()
+    {
+        await RegisterLot("L-1");
+        var client = await Start();
+        await Post(client, Reads, Read("R-1", "L-1"));
+        await Post(client, Decisions, Decision("D-1", "R-1", "rejected"));
+        await WaitUntil(async () => (await Bin()).Status == InboundBinStatus.Rejected);
+
+        var again = await Json(await Post(client, Reads, Read("R-1", "L-1")));
+
+        // Lo mismo que la primera vez: si contestara review, el PLC volvería a detener un bin ya decidido.
+        Assert.Equal("valid", again.GetProperty("decision").GetString());
     }
 
     [Fact]

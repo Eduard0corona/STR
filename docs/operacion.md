@@ -51,7 +51,7 @@ decide con el botón del panel de Rochin: si presiona continuar, el bin sigue; s
 | Motivo | Qué hacer |
 |---|---|
 | Código vacío | No se leyó el código («No read»). No presiones continuar: sácalo de la línea a mano. Si se presiona, STR lo registra como rechazado y avisa que hay que sacarlo. |
-| Lote no registrado | El lote no existe en STR. No presiones continuar: sácalo de la línea a mano. Si se presiona, STR no crea el lote: lo registra como rechazado y avisa que hay que sacarlo. |
+| Lote no registrado | El lote no existía en STR cuando se leyó. No presiones continuar: sácalo de la línea a mano. Si se presiona y el lote sigue sin registrarse, STR no lo crea: registra el bin como rechazado y avisa que hay que sacarlo. Si alguien registró el lote antes, el bin se libera en él. |
 | Lote ya cerrado | El lote ya terminó. Hoy, continuar reabre el lote: hazlo solo si de verdad sigue ese lote (pregunta E15, sin decidir). |
 
 Si el panel rechaza un bin que STR había validado (la respuesta de STR no le llegó al PLC), STR lo registra rechazado y

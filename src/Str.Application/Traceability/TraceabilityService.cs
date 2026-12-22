@@ -137,6 +137,39 @@ public sealed class TraceabilityService(
         Changed("inbound-bin");
     }
 
+    /// <summary>
+    /// El PLC reenvió desde su CSV una lectura que STR ya tenía: la respuesta no le llegó, y el CSV solo guarda los bins que
+    /// el operador aceptó (M5), así que su fruta entró a la línea. Un bin en revisión, o uno rechazado porque el panel lo
+    /// liberó sin lote registrado, queda liberado a mano con el lote de su código, como si la lectura hubiera llegado del
+    /// CSV desde el principio. Uno validado o ya liberado no cambia.
+    /// </summary>
+    public async Task OnStoredReadResentFromCsvAsync(string station, string requestId, DateTimeOffset at, CancellationToken ct)
+    {
+        var bin = await db.InboundBins.FirstOrDefaultAsync(b => b.Station == station && b.RequestId == requestId, ct);
+        if (bin is null) return;
+        var rejectedByARelease = bin.Status == InboundBinStatus.Rejected && await db.ReceptionDecisions.AnyAsync(
+            d => d.InboundBinId == bin.Id && d.Released && d.Outcome == ReceptionDecisionOutcome.Applied, ct);
+        if (bin.Status != InboundBinStatus.PendingReview && !rejectedByARelease) return;
+
+        // Como con una lectura que llega del CSV: el lote no se activa ni se reabre, y uno sin registrar se crea.
+        Lot? lot = null;
+        if (bin.LotCode.Length > 0)
+        {
+            lot = await db.Lots.FirstOrDefaultAsync(l => l.Code == bin.LotCode, ct);
+            if (lot is null)
+            {
+                lot = new Lot(bin.LotCode, at);
+                db.Lots.Add(lot);
+                Changed("lot");
+            }
+        }
+        bin.MarkReleasedFromCsv(lot, at);
+        notifier.Queue("warning", new { message = bin.LotCode.Length == 0
+            ? $"Llegó del CSV de {station} un bin sin código que STR tenía en revisión: el operador lo dejó pasar y su fruta no tiene lote."
+            : $"Llegó del CSV de {station} un bin de {bin.LotCode} que STR tenía en revisión o rechazado: el operador lo dejó pasar y quedó liberado." });
+        Changed("inbound-bin");
+    }
+
     private async Task ApplyDecisionAsync(ReceptionDecision decision, InboundBin bin, DateTimeOffset at, CancellationToken ct)
     {
         if (bin.Status == InboundBinStatus.Validated)

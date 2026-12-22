@@ -171,7 +171,11 @@ public sealed class PlcReceptionEndpointTests(PostgresFixture pg) : IAsyncLifeti
         Assert.Equal("valid", await Text(first, "decision"));
         Assert.Equal("valid", await Text(resent, "decision"));
         Assert.Equal(1, await Query(db => db.InboundBins.CountAsync(Ct)));
-        Assert.Equal(1, await Query(db => db.Inbox.CountAsync(Ct)));
+        Assert.Equal(1, await Query(db => db.Inbox.CountAsync(m => m.EventType == PlcV1EventTypes.ReceptionRead, Ct)));
+        // El reenvío desde el CSV deja además su registro, uno solo; sobre un bin válido no cambia nada.
+        Assert.Equal(1, await Query(db => db.Inbox.CountAsync(m => m.EventType == PlcV1EventTypes.ReceptionReadFromCsv, Ct)));
+        await WaitUntil(async () => await Query(db => db.Inbox.CountAsync(m => m.ProcessedAt == null, Ct)) == 0);
+        Assert.Equal(InboundBinStatus.Validated, (await Query(db => db.InboundBins.SingleAsync(Ct))).Status);
         Assert.Empty((await _rejections.RecentAsync(50, Ct)));
     }
 

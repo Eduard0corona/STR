@@ -97,10 +97,10 @@ Casos que conviene probar:
 
 - **Lote inválido:** lee un código que no registraste. STR contesta `review`, y el bin queda "En revisión" en la
   vista Operación. Decide con «Continuar» o «Rechazar» (paso 1b), como el botón del panel; «Consultar estado» dice lo
-  que el PLC vería: en revisión, y rechazada después de cualquiera de las dos. Con un lote no registrado, «Continuar»
-  no libera el bin: STR lo deja rechazado y avisa que hay que sacarlo de la línea (ADR 0023). El simulador no puede mostrar un
-  bin liberado: solo un bin de un lote registrado y cerrado se libera, y desde el simulador ningún lote se cierra (se
-  cierra con el `BatchChange` del Sizer). Ese caso lo cubren las pruebas automáticas (`PlcDecisionTests`).
+  que el PLC vería: en revisión, y luego liberada o rechazada. STR revisa el lote cuando llega la decisión, no cuando
+  llegó la lectura: si el lote sigue sin registrarse, «Continuar» deja el bin rechazado y STR avisa que hay que sacarlo
+  de la línea (ADR 0023). Si lo registras en el paso 0 antes de presionar «Continuar», el bin se libera en ese lote, y
+  el motivo de la tarjeta («Lote no registrado») ya no se cumple.
 - **Idempotencia:** usa "Reenviar el último request del PLC". Una lectura reenviada contesta lo mismo; un peso o un bin
   de salida reenviado se descarta como duplicado. Ninguno crea nada.
 - **Orden invertido:** manda el paso 4 antes que el 3. El bin queda "esperando pack" y se liga cuando llega el pack.

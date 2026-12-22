@@ -170,8 +170,13 @@ de su código, aunque no estuviera registrado (STR lo crea) o ya hubiera cerrado
 Sizer por un bin que ya pasó. Si STR no lo habría validado, avisa en el dashboard y contesta `review` con el motivo; si
 sí, contesta `valid`. La liberación del panel de ese bin, si llega, no cambia nada. Para el
 PLC, la consulta del estado dice `released`; dentro de STR el bin tiene un estado propio, «Liberado a mano (CSV)»
-(`ReleasedFromCsv`), para saber cuántas lecturas entran así (decisión del usuario del 22 de diciembre). Un
-reenvío de una lectura que STR ya tenía sigue siendo un duplicado y no cambia nada. Depende de que el reenvío traiga
+(`ReleasedFromCsv`), para saber cuántas lecturas entran así (decisión del usuario del 22 de diciembre).
+
+Lo mismo vale si STR sí había guardado la lectura pero el PLC no recibió la respuesta (`503` breve o la red) y la
+mandó al CSV: el reenvío con `"resent": true` es un duplicado y contesta lo mismo que la primera vez, pero STR lo
+registra aparte, una sola vez, en el inbox (clave `v1:estación:requestId:csv`). Si el bin estaba en revisión, o STR lo
+había rechazado porque el panel lo liberó sin lote registrado, queda «Liberado a mano (CSV)» con el lote de su código,
+sin activarlo. Uno validado, o rechazado porque el operador no presionó continuar, no cambia. Depende de que el reenvío traiga
 `"resent": true` (sección 1): sin esa marca, STR lo trata como una lectura en vivo.
 
 **Por confirmar (M14):** que el PLC mande la decisión siempre que ya haya mandado la lectura, también un rechazo, y
