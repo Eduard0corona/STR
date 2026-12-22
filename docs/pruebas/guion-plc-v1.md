@@ -319,6 +319,11 @@ Lo que el mecatrónico decida al verlo va a [preguntas-abiertas.md](../preguntas
 qué espera cuando el lote no es válido (M5), qué manda con la decisión del botón (M14) y lo que siga abierto de
 M12 a M17.
 
+Antes de cerrar, confirma con él dos cosas de las que depende cómo registra STR lo que llega del CSV (ADR 0023):
+- que una lectura sin respuesta de STR (`503`, error de red o STR caído) solo va al CSV si el operador acepta el bin,
+  y que un bin rechazado no se guarda (su respuesta a M5);
+- que el reenvío desde el CSV lleve `"resent": true` (contrato, sección 1).
+
 ## Al terminar
 
 En la PC de STR:
