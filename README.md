@@ -200,7 +200,7 @@ Está en [`docs/`](docs/README.md): arquitectura, flujo, glosario, decisiones y 
 3. Peso de entrada con su bin en revisión, con el contrato provisional: el peso va a la lectura validada más antigua
    sin peso, no a la suya. Si ya se leyó otro bin válido, cae en ese; si no, queda en «Pesos sin lectura». Los pesos
    que siguen pueden caer en el bin equivocado. El contrato v1 (ADR 0019) lo corrige: el peso trae el id de su lectura.
-   Falta que el mecatrónico confirme que el PLC puede mandarlo (M5, M12).
+   El mecatrónico acordó que el PLC puede mandarlo (19 de diciembre); falta construirlo en el PLC.
 4. Evento abandonado cuando el Sizer falla o no responde: con `Traceability:ActivateBatchesInSizer` encendida, un
    evento que activa un lote se abandona tras 10 intentos (unos 3 min si el Sizer no contesta) y el peso de ese bin
    puede caer en otro. Los reintentos ya respetan los 5 s entre llamadas al Sizer (`SizerCallGate`, ADR 0014), pero

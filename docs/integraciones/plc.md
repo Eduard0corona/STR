@@ -8,7 +8,8 @@ La propuesta de estados de la recepción para revisar con el mecatrónico está 
 Cuando se defina el protocolo real, solo cambia el proyecto `Str.Integrations.Plc`.
 La propuesta de contrato definitivo, para validar con el mecatrónico, está en [plc-contrato-v1.md](plc-contrato-v1.md)
 (ADR 0019). De ella ya están la lectura con su decisión, su estado, el peso con el id de su lectura y el latido
-(secciones 1, 2, 3 y 6). Falta el bin de salida (M6) y el modo sin STR. El simulador del dashboard ya manda la recepción
+(secciones 1, 2, 3 y 6). Con las respuestas del 19 de diciembre falta la decisión del operador con el botón del
+panel (ADR 0023) y el bin de salida con su salida (M6); el modo sin STR no lleva endpoint. El simulador del dashboard ya manda la recepción
 con el v1, y el bin de salida con el contrato de abajo.
 
 ## Contrato provisional
@@ -51,9 +52,8 @@ Respuestas:
 ## Idempotencia
 
 La clave del inbox es `station:eventId`. Reenviar el mismo evento no crea nada.
-El PLC manda un id único en cada request (11 de diciembre). Falta saber si se reinicia (M3): si se reiniciara, un
-evento nuevo con un id ya usado se tomaría por repetido. Si no pudiera dar un id estable, la clave tendrá que armarse con código, estación
-y una ventana de tiempo, que es más frágil.
+El PLC manda un id único en cada request (11 de diciembre): un consecutivo entero, único para todo el PLC, que no se
+reinicia (19 de diciembre, M3). Así la clave `station:eventId` no se repite.
 
 ## Qué hace STR con cada evento
 
