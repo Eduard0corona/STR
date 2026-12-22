@@ -141,8 +141,11 @@ public static class Endpoints
             RunAsync(db, notifier, ct, async () =>
             {
                 var code = request.Code ?? "";
-                await service.RegisterLotAsync(code, DateTimeOffset.UtcNow, ct);
-                audit.Add(new AuditEvent(AuditActions.LotRegistered, "ok", UserName: UserOf(http), Target: code.Trim(), Ip: IpOf(http)));
+                var lot = await service.RegisterLotAsync(code, DateTimeOffset.UtcNow, ct);
+                // Registrar un lote que ya existe no cambia nada (doble clic, o alguien más ya lo registró): no se anota, o
+                // la bitácora tendría dos responsables para un solo registro. Un lote nuevo no tiene id antes de guardarse.
+                if (lot.Id == 0)
+                    audit.Add(new AuditEvent(AuditActions.LotRegistered, "ok", UserName: UserOf(http), Target: lot.Code, Ip: IpOf(http)));
             })).RequireAuthorization(Policies.RegisterLots);
     }
 

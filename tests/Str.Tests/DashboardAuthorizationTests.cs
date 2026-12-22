@@ -143,6 +143,21 @@ public sealed class DashboardAuthorizationTests(PostgresFixture pg) : IAsyncLife
     }
 
     [Fact]
+    public async Task Registering_an_existing_lot_again_is_not_audited_twice()
+    {
+        var ana = await _host.SignedInAs("ana", Roles.Supervisor);
+        var luis = await _host.SignedInAs("luis", Roles.Supervisor);
+
+        Assert.Equal(HttpStatusCode.OK, (await ana.PostAsJsonAsync("/api/lots", new { code = "L-77" })).StatusCode);
+        // Otra vez, por otra persona y con espacios: el lote ya existe y no cambia nada.
+        Assert.Equal(HttpStatusCode.OK, (await luis.PostAsJsonAsync("/api/lots", new { code = " L-77 " })).StatusCode);
+
+        await using var db = pg.CreateContext();
+        var entry = await db.AuditLog.SingleAsync(a => a.Action == "lot-registered");
+        Assert.Equal(("ana", "L-77"), (entry.UserName, entry.Target));
+    }
+
+    [Fact]
     public async Task The_hub_refuses_without_a_session()
     {
         var response = await _host.NewClient().PostAsync("/hubs/monitor/negotiate?negotiateVersion=1", null);
