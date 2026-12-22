@@ -24,6 +24,8 @@ public sealed class SessionExpiryTests(PostgresFixture pg) : IAsyncLifetime
         {
             UserAdminEndpoints.Map(app);
             app.MapGet("/api/probe", () => "ok").RequireAuthorization(Policies.ViewOperation);
+            // Como el hub de SignalR: bajo /hubs, y sin X-STR-Background, que el navegador no manda en el WebSocket.
+            app.MapGet("/hubs/probe", () => "ok").RequireAuthorization(Policies.ViewOperation);
         });
     }
 
@@ -83,16 +85,32 @@ public sealed class SessionExpiryTests(PostgresFixture pg) : IAsyncLifetime
         var luis = await _host.SignedInAs("luis", Roles.Operador);
         var id = (await admin.GetFromJsonAsync<JsonElement[]>("/api/admin/users"))!
             .Single(u => u.GetProperty("userName").GetString() == "luis").GetProperty("id").GetInt64();
+        // 20 minutos sin uso antes del cambio: si al rehacer la identidad los tiempos volvieran a empezar, la sesión
+        // duraría 30 minutos más desde aquí.
+        _time.Advance(TimeSpan.FromMinutes(20));
         Assert.Equal(HttpStatusCode.NoContent,
             (await admin.PutAsJsonAsync($"/api/admin/users/{id}/roles", new { roles = new[] { Roles.Calidad } })).StatusCode);
 
-        // El primer request rehace la identidad con los roles nuevos; el segundo tiene que seguir leyendo los tiempos de
-        // la sesión, o la persona quedaría fuera.
-        Assert.Equal(HttpStatusCode.OK, (await Probe(luis)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Probe(luis)).StatusCode);
+        // El primer request rehace la identidad con los roles nuevos; el segundo tiene que seguir leyendo los tiempos. Son
+        // de fondo para no renovar la última actividad.
+        Assert.Equal(HttpStatusCode.OK, (await Probe(luis, background: true)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Probe(luis, background: true)).StatusCode);
 
-        // Y los tiempos no vuelven a empezar con el cambio: 31 minutos sin uso la cierran.
-        _time.Advance(TimeSpan.FromMinutes(31));
+        // 31 minutos desde el último uso real: con los tiempos conservados se cerró; si hubieran vuelto a empezar, no.
+        _time.Advance(TimeSpan.FromMinutes(11));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Probe(luis, background: true)).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_realtime_hub_does_not_keep_the_session_open()
+    {
+        var luis = await _host.SignedInAs("luis", Roles.Operador);
+
+        // El WebSocket de SignalR llega sin X-STR-Background: una reconexión a los 20 minutos no debe contar como uso.
+        _time.Advance(TimeSpan.FromMinutes(20));
+        Assert.Equal(HttpStatusCode.OK, (await luis.GetAsync("/hubs/probe")).StatusCode);
+
+        _time.Advance(TimeSpan.FromMinutes(11));
         Assert.Equal(HttpStatusCode.Unauthorized, (await Probe(luis)).StatusCode);
     }
 }

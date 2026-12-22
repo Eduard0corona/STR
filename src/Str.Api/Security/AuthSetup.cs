@@ -122,7 +122,10 @@ public static class AuthSetup
             await RejectAsync(context);
             return;
         }
-        var background = context.HttpContext.Request.Headers[SessionRules.BackgroundHeader] == "1";
+        // El hub de SignalR tampoco es uso: el navegador no puede mandar headers propios en el WebSocket, y cada
+        // reconexión (Wi-Fi, reinicio de STR) le daría 30 minutos más a una pantalla que nadie toca.
+        var request = context.HttpContext.Request;
+        var background = request.Headers[SessionRules.BackgroundHeader] == "1" || request.Path.StartsWithSegments("/hubs");
         var device = identity.HasClaim(c => c.Type == DeviceClaims.DeviceId);
         var idle = context.HttpContext.RequestServices.GetService<SessionLimits>()?.PersonIdle;
         var decision = SessionRules.Evaluate(issued, last, now, background, device, idle);
