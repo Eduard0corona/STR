@@ -164,9 +164,10 @@ que la guarde en el CSV si STR no responde. Si la respuesta de STR a la lectura 
 si el operador no presiona continuar, se rechaza y hoy no va al CSV: STR se quedaría con el bin validado y ligado a su
 lote, o en revisión para siempre, con fruta que nunca entró a la línea.
 
-**Por confirmar (M13):** en una emergencia con STR caído, el operador valida a mano y libera con el botón, y solo los
-bins aceptados quedan en el CSV. Al reenviar esa lectura, ¿puede traer una marca de que se validó a mano? Sin ella,
-STR vuelve a validarla contra el lote, y si el lote ya cambió, el bin queda en revisión aunque la fruta ya pasó.
+**Por confirmar (M13):** la marca de «validado a mano» es `"resent": true`: como el CSV solo guarda bins aceptados,
+STR registra como liberado lo que llega con ella (párrafo anterior). Falta confirmar que el reenvío la trae siempre.
+Sin ella, STR toma la lectura como en vivo y la vuelve a validar contra el lote: si el lote no está registrado o ya
+cambió, el bin queda en revisión aunque la fruta ya pasó.
 
 ### Estado de una lectura
 
@@ -276,8 +277,8 @@ lote correcto y decide con el botón (2).
 Así STR no tiene un endpoint para el modo sin STR. **Hoy el periodo solo queda registrado si STR estuvo caído**
 (`service_runs`, ADR 0016). Si lo que falla es la red entre el PLC y STR, con STR corriendo, no queda ningún registro:
 STR guarda en memoria solo el último latido de cada estación, y al volver el latido el hueco desaparece. Las lecturas
-de ese periodo llegan después con el reenvío del CSV y STR las valida entonces, sin saber que la línea las aceptó a mano
-(M13). El usuario decidió que no hace falta registrar ese periodo (22 de diciembre de 2026).
+de ese periodo llegan después con el reenvío del CSV y, con `"resent": true`, STR las registra como liberadas, porque
+la línea las aceptó a mano (sección 2, M13). El usuario decidió que no hace falta registrar ese periodo (22 de diciembre de 2026).
 
 ## 6. Latido
 

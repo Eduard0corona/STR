@@ -46,5 +46,5 @@ el botón del PLC y avisarle a STR, o permitir las dos.
   mientras tanto.
 - Quién liberó un bin deja de ser un usuario de STR. Si el request trae quién lo decidió (M14), se guarda; si no, queda
   como «panel del PLC» en la bitácora.
-- Falta acordar el formato del request (M14) y cómo se distingue, en lo que se reenvía desde el CSV, un bin liberado a
-  mano durante la emergencia (M13).
+- Falta acordar el formato del request (M14). Lo que se reenvía desde el CSV se distingue por `"resent": true`; falta
+  confirmar que el reenvío la trae siempre (M13).
