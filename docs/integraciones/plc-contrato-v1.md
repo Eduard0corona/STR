@@ -2,12 +2,11 @@
 
 **Estado: propuesta, revisada con el mecatrónico el 19 de diciembre de 2026.** Sale de sus respuestas del 11 y del 19
 de diciembre ([preguntas-abiertas.md](../preguntas-abiertas.md)), del [ADR 0019](../decisiones/0019-contrato-plc-v1.md)
-y del [ADR 0023](../decisiones/0023-liberacion-con-el-boton-del-plc.md) (la liberación con el botón del PLC). Lo
-marcado **Cambia en STR** está acordado pero todavía no construido. De esta
-versión, STR ya recibe la lectura (1), la consulta de su estado (2), el peso (3) y el latido (6), y deja a la vista cada
-request rechazado. Falta la decisión del operador (2) y el bin de salida con su salida (4). El modo sin STR (5) no
-necesita endpoint. El simulador del dashboard manda la lectura y el peso por
-este contrato, con la estación `simulador`, y el bin de salida por el provisional de [plc.md](plc.md). No manda latido:
+y del [ADR 0023](../decisiones/0023-liberacion-con-el-boton-del-plc.md) (la liberación con el botón del PLC). De esta
+versión, STR ya recibe todo: la lectura (1), la decisión del operador y la consulta del estado (2), el peso (3), el bin de
+salida con su salida (4) y el latido (6), y deja a la vista cada request rechazado. El modo sin STR (5) no necesita
+endpoint. El simulador del dashboard manda la lectura y el peso por
+este contrato, con las estaciones `simulador` y `simulador-salida`, incluida la decisión del botón. No manda latido:
 una estación de prueba que lo deja de mandar pone al PLC en rojo hasta quitarla en la vista Técnico (6). Lo marcado **Por
 confirmar** es lo que falta acordar: si el mecatrónico cambia algo, solo cambia el proyecto `Str.Integrations.Plc`.
 
@@ -29,7 +28,7 @@ Para probarlo contra STR antes de programar el PLC, con los requests listos para
 - **Cada request lleva un `requestId` único** (M3). Es un consecutivo entero, uno solo para todo el PLC (la estación va
   en el cuerpo), y no se reinicia nunca (19 de diciembre). Si el PLC manda dos veces el mismo `requestId` desde la
   misma estación, STR no lo procesa otra vez y responde lo mismo que la primera vez. Por eso un reenvío nunca duplica
-  nada. **Cambia en STR:** aceptar el `requestId` como número en el JSON, no solo como texto.
+  nada. El `requestId` puede ir como número (`123`) o como texto (`"123"`): STR los toma como el mismo.
 - **Un `requestId` repetido tiene que traer el mismo contenido.** STR compara el request repetido con el que guardó,
   sin contar `resent`. Si es igual, es un reenvío. Si cambia algo, por ejemplo `occurredAt` o el código, no es un
   reenvío sino un id usado dos veces: STR responde `409`, no procesa nada y lo marca en la vista Técnico. Así un id
@@ -83,7 +82,7 @@ está en la [prueba de carga](../pruebas/2026-12-14-carga-plc-v1.md).
 |---|---|---|
 | `requestId` | sí | Único por estación. |
 | `station` | sí | |
-| `lotCode` | sí | El código leído, de a lo más 100 caracteres y sin caracteres de control. Si el lector no pudo leer, el PLC manda `"No read"` (19 de diciembre; no hay relectura). **Cambia en STR:** tomar `"No read"` como lectura fallida («Sin lectura»), no como un lote no registrado. Vacío (`""`) también deja el bin en revisión. |
+| `lotCode` | sí | El código leído, de a lo más 100 caracteres y sin caracteres de control. Si el lector no pudo leer, el PLC manda `"No read"` (19 de diciembre; no hay relectura). STR lo toma como lectura fallida («Código vacío»), no como un lote, aunque exista uno con ese nombre. Vacío (`""`) también deja el bin en revisión. |
 | `occurredAt` | sí | |
 | `resent` | no | `true` si viene del CSV: el bin ya no está detenido y la respuesta solo informa. |
 
@@ -115,12 +114,12 @@ valida a mano si es el lote correcto (5).
 
 ## 2. Decisión del operador sobre un bin en revisión
 
-**Cambia en STR** ([ADR 0023](../decisiones/0023-liberacion-con-el-boton-del-plc.md)). El operador revisa el bin y
+**Ya está en STR** ([ADR 0023](../decisiones/0023-liberacion-con-el-boton-del-plc.md)). El operador revisa el bin y
 decide con el botón del panel de Rochin, con STR funcionando o caído: si presiona continuar, el PLC suelta el bin; si
-no, lo rechaza. El PLC le manda a STR la decisión, y STR la registra en el bin de esa lectura. STR ya no decide ni
-muestra los botones Liberar y Rechazar.
+no, lo rechaza. El PLC le manda a STR la decisión, y STR la registra en el bin de esa lectura. STR ya no decide: la
+vista Operación muestra los bins en revisión, sin botones.
 
-Propuesta, **por confirmar (M14)**:
+Construido como lo propusimos; el formato está **por confirmar (M14)**:
 
 `POST /integrations/plc/v1/reception/decisions`
 
@@ -145,24 +144,40 @@ Respuesta `200`: `{ "requestId": "D-000124", "accepted": true, "duplicate": fals
 así que el reenvío desde el CSV no duplica nada. Si la decisión llega antes que su lectura (por el orden del CSV), STR
 la aplica cuando llega la lectura.
 
-`released` no siempre deja el bin liberado en STR (decisión del usuario del 22 de diciembre, ADR 0023). Si el lote de
-la lectura no está registrado en STR, o la lectura fue «No read», STR no crea el lote ni liga el bin a otro: lo registra
-como **rechazado**, con el motivo, y avisa en el dashboard. Ese bin no debe entrar a la línea: el operador no presiona
-continuar con un lote que no está registrado o sin código, y si ya lo presionó, el bin se saca a mano. El PLC no recibe
-ningún aviso de STR en ese caso; la consulta del estado dice `rejected`.
+STR guarda cada decisión que llega (`reception_decisions`), con lo que hizo con ella (decisiones del usuario del 22 de
+diciembre de 2026, ADR 0023):
+- liberar un bin en revisión lo liga a su lote si el lote está registrado; si estaba cerrado, lo reabre (E15);
+- liberar un bin cuyo lote no está registrado, o sin código («No read»), lo deja **rechazado**, sin lote, y avisa en el
+  dashboard: STR no crea el lote ni lo liga a otro. Ese bin no debe entrar a la línea: el operador no presiona
+  continuar con un lote que no está registrado o sin código, y si ya lo presionó, el bin se saca a mano. El PLC no
+  recibe ningún aviso de STR en ese caso; la consulta del estado dice `rejected`;
+- rechazar un bin lo deja rechazado, también si STR lo había validado (la respuesta a la lectura se perdió y el
+  operador no presionó continuar); ese caso se avisa en el dashboard;
+- liberar un bin que STR había validado no cambia nada;
+- una segunda decisión para el mismo bin no cambia nada y se avisa: la primera vale. También sobre un bin validado:
+  después de una liberación, un rechazo no lo saca de su lote.
+
+Una decisión que llega antes que su lectura espera, y se ve en la vista Técnico («Decisiones del panel sin lectura») y
+en el diagnóstico hasta que la lectura llega. Las decisiones que STR no aplicó tal como llegaron, con su motivo, se ven
+en la vista Técnico («Decisiones del panel con motivo») y en el diagnóstico, aunque el aviso del dashboard ya se haya
+perdido.
 
 Lo que llega del CSV es distinto (decisión del usuario del 22 de diciembre). Con STR caído, el operador valida el bin a
 mano y lo deja pasar, y su fruta se empaca; el CSV solo guarda esos bins. Cuando STR vuelve, una lectura con
 `"resent": true` que STR no había recibido se registra tal como la manda el PLC: el bin queda **liberado** con el lote
-de su código, aunque no estuviera registrado (STR lo crea, sin activarlo) o ya hubiera cerrado (no se reabre), y sin
-lote si fue «No read». STR avisa en el dashboard. La liberación del panel de ese bin, si llega, no cambia nada. Un
+de su código, aunque no estuviera registrado (STR lo crea) o ya hubiera cerrado (no se reabre), y sin lote si fue
+«No read». STR no activa el lote, tampoco uno registrado que esperaba su primer bin: cambiaría el lote que corre en el
+Sizer por un bin que ya pasó. Si STR no lo habría validado, avisa en el dashboard y contesta `review` con el motivo; si
+sí, contesta `valid`. La liberación del panel de ese bin, si llega, no cambia nada. Para el
+PLC, la consulta del estado dice `released`; dentro de STR el bin tiene un estado propio, «Liberado a mano (CSV)»
+(`ReleasedFromCsv`), para saber cuántas lecturas entran así (decisión del usuario del 22 de diciembre). Un
 reenvío de una lectura que STR ya tenía sigue siendo un duplicado y no cambia nada. Depende de que el reenvío traiga
 `"resent": true` (sección 1): sin esa marca, STR lo trata como una lectura en vivo.
 
 **Por confirmar (M14):** que el PLC mande la decisión siempre que ya haya mandado la lectura, también un rechazo, y
 que la guarde en el CSV si STR no responde. Si la respuesta de STR a la lectura se pierde en la red, el bin se detiene;
-si el operador no presiona continuar, se rechaza y hoy no va al CSV: STR se quedaría con el bin validado y ligado a su
-lote, o en revisión para siempre, con fruta que nunca entró a la línea.
+si el operador no presiona continuar, se rechaza y hoy no va al CSV. Si el PLC no manda ese rechazo, STR se queda con
+el bin validado y ligado a su lote, o en revisión para siempre, con fruta que nunca entró a la línea.
 
 **Por confirmar (M13):** la marca de «validado a mano» es `"resent": true`: como el CSV solo guarda bins aceptados,
 STR registra como liberado lo que llega con ella (párrafo anterior). Falta confirmar que el reenvío la trae siempre.
@@ -239,7 +254,7 @@ si el peso llega siempre después de la validación; depende de la posición de 
 
 ## 4. Bin de salida
 
-**Cambia en STR.** El PLC manda el código del bin y la salida en el JSON (M6, 19 de diciembre). El `PackComplete` de
+**Ya está en STR.** El PLC manda el código del bin y la salida en el JSON (M6, 19 de diciembre). El `PackComplete` de
 cada salida lo recibe STR del Sizer (M7).
 
 `POST /integrations/plc/v1/outbound-bins`
@@ -257,7 +272,8 @@ cada salida lo recibe STR del Sizer (M7).
 
 | Campo | Obligatorio | Notas |
 |---|---|---|
-| `outletId` | sí | La salida donde se llenó el bin. STR liga el bin con el pack más antiguo sin bin de esa salida. |
+| `station` | sí | Como en las demás secciones, pero de a lo más 50 caracteres. |
+| `outletId` | sí | La salida donde se llenó el bin, mayor que 0. STR liga el bin con el pack más antiguo sin bin de esa salida. |
 | `binCode` | sí | Código único del bin (los bins de salida lo traen desde vacíos). |
 | `netWeightKg` | no | Si viene, el bin se manda al ERP. |
 
@@ -318,5 +334,5 @@ rojo después de tres latidos perdidos.
   significado no cambia.
 - **Autenticación.** El PLC usará HTTPS (19 de diciembre); la clave en un encabezado llega con la fase de claves de
   equipos del diseño de seguridad (M15).
-- El contrato provisional de [plc.md](plc.md) (`POST /integrations/plc/events`) sigue mientras el simulador lo use para
-  el bin de salida. La recepción del simulador ya va por este contrato.
+- El contrato provisional de [plc.md](plc.md) (`POST /integrations/plc/events`) sigue en STR, pero el simulador ya no lo
+  usa: todo va por este contrato.

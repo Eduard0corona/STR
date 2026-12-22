@@ -8,9 +8,9 @@ La propuesta de estados de la recepción para revisar con el mecatrónico está 
 Cuando se defina el protocolo real, solo cambia el proyecto `Str.Integrations.Plc`.
 La propuesta de contrato definitivo, para validar con el mecatrónico, está en [plc-contrato-v1.md](plc-contrato-v1.md)
 (ADR 0019). De ella ya están la lectura con su decisión, su estado, el peso con el id de su lectura y el latido
-(secciones 1, 2, 3 y 6). Con las respuestas del 19 de diciembre falta la decisión del operador con el botón del
-panel (ADR 0023) y el bin de salida con su salida (M6); el modo sin STR no lleva endpoint. El simulador del dashboard ya manda la recepción
-con el v1, y el bin de salida con el contrato de abajo.
+(secciones 1, 2, 3 y 6), y con las respuestas del 19 de diciembre, la decisión del operador con el botón del panel
+(ADR 0023) y el bin de salida con su salida (M6); el modo sin STR no lleva endpoint. El simulador del dashboard ya manda todo con el
+v1; el contrato de abajo sigue en STR, pero el simulador ya no lo usa.
 
 ## Contrato provisional
 

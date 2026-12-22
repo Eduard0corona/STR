@@ -2,11 +2,13 @@ import { useState, type FormEvent } from "react";
 import {
   getPlcReadStatus,
   registerLot,
-  sendPlcEvent,
+  sendPlcDecision,
+  sendPlcOutboundBin,
   sendPlcRead,
   sendPlcWeight,
   simulatePack,
-  type PlcEventBody,
+  type PlcDecisionBody,
+  type PlcOutboundBinBody,
   type PlcReadBody,
   type PlcReadReply,
   type PlcReadState,
@@ -20,11 +22,10 @@ import { fullDate, kg } from "./format";
 
 type Props = { onDone: () => void };
 
-// La recepción manda lo mismo que mandará el PLC con el contrato v1, pero con su propia estación: sus requestId no se
-// cruzan con los de la estación real, y en las vistas se distingue qué vino del simulador.
+// Todo va por el contrato v1, como lo mandará el PLC, pero con su propia estación: sus requestId no se cruzan con los
+// de las estaciones reales, y en las vistas se distingue qué vino del simulador.
 const STATION_IN = "simulador";
-// El bin de salida sigue en el contrato provisional: el del v1 depende de cómo sabe STR la salida (M6).
-const STATION_OUT = "salida";
+const STATION_OUT = "simulador-salida";
 
 const READ_STATE: Record<PlcReadState, string> = {
   valid: "válida",
@@ -45,7 +46,7 @@ function describeRead(body: PlcReadBody, reply: PlcReadReply): string {
     return `${read}: STR la guardó, pero no alcanzó a decidir en 3 s (202). El PLC deja el bin detenido y consulta el estado.`;
   if (reply.decision === "valid") return `${read}: válida (lote ${reply.lotCode}). El PLC suelta el bin.`;
   if (reply.decision === "review")
-    return `${read}: en revisión (${reply.reason ?? "sin motivo"}). El PLC deja el bin detenido hasta que el operador lo libere o lo rechace en Operación.`;
+    return `${read}: en revisión (${reply.reason ?? "sin motivo"}). El PLC deja el bin detenido hasta que el operador decida con el botón del panel (paso 1b).`;
   return `${read}: ${reply.reason ?? "STR no pudo procesarla."}`;
 }
 
@@ -103,18 +104,38 @@ export default function Simulator({ onDone }: Props) {
     return run(() => send(body));
   }
 
-  function outbound() {
-    const body: PlcEventBody = {
-      type: "OutboundBinWeighed",
-      station: STATION_OUT,
-      binCode,
-      outletId: Number(outlet),
-      weightKg: Number(outWeight),
-      eventId: String(Date.now()),
+  function decide(readId: string, decision: PlcDecisionBody["decision"]) {
+    const body: PlcDecisionBody = {
+      requestId: newId("D"),
+      station: STATION_IN,
+      readRequestId: readId,
+      decision,
       occurredAt: now(),
     };
-    setLast({ label: `el bin de salida ${binCode}`, resend: () => sendPlcEvent(body) });
-    return run(() => sendPlcEvent(body));
+    const send = async (b: PlcDecisionBody) =>
+      (await sendPlcDecision(b)).duplicate
+        ? `Duplicado: STR ya tenía la decisión ${b.requestId} y la descartó.`
+        : `STR recibió la decisión del panel: ${b.decision === "released" ? "liberar" : "rechazar"} el bin de la lectura ${b.readRequestId}. Vale la primera decisión de cada bin. Un rechazo también saca de su lote a un bin validado; liberar un bin validado no cambia nada, y liberar uno sin lote registrado lo deja rechazado. Si la lectura no ha llegado, la aplica cuando llegue.`;
+    setLast({ label: `la decisión ${body.requestId}`, resend: () => send({ ...body, resent: true }) });
+    return run(() => send(body));
+  }
+
+  function outbound() {
+    const body: PlcOutboundBinBody = {
+      requestId: newId("S"),
+      station: STATION_OUT,
+      outletId: Number(outlet),
+      binCode,
+      // Sin peso, el campo no va: el contrato lo permite y el bin no se manda al ERP hasta tener peso.
+      netWeightKg: outWeight.trim() === "" ? undefined : Number(outWeight),
+      occurredAt: now(),
+    };
+    const send = async (b: PlcOutboundBinBody) =>
+      (await sendPlcOutboundBin(b)).duplicate
+        ? `Duplicado: STR ya tenía el bin de salida ${b.requestId} y lo descartó.`
+        : `STR recibió el bin de salida ${b.binCode} de la salida ${b.outletId}: lo liga con el pack más antiguo sin bin de esa salida.`;
+    setLast({ label: `el bin de salida ${binCode}`, resend: () => send({ ...body, resent: true }) });
+    return run(() => send(body));
   }
 
   const status = (requestId: string) => async () => {
@@ -136,8 +157,8 @@ export default function Simulator({ onDone }: Props) {
         pesos reales.
       </p>
       <p className="hint">
-        Cada botón manda a STR lo mismo que mandaría el equipo real. Sigue el orden de arriba hacia abajo. La recepción usa
-        el contrato v1 del PLC, con la estación <code>{STATION_IN}</code>.
+        Cada botón manda a STR lo mismo que mandaría el equipo real. Sigue el orden de arriba hacia abajo. Todo va por el
+        contrato v1 del PLC, con las estaciones <code>{STATION_IN}</code> y <code>{STATION_OUT}</code>.
       </p>
 
       <form onSubmit={submit(() => void run(() => registerLot(lotCode)))}>
@@ -168,12 +189,37 @@ export default function Simulator({ onDone }: Props) {
         <span className="hint">
           {lastRead ? (
             <>
-              Si quedó en revisión o STR contestó 202, el PLC consulta el estado de <code>{lastRead}</code>.
+              Si STR contestó 202, el PLC consulta el estado de <code>{lastRead}</code>.
             </>
           ) : (
             "Después de leer un código, el PLC puede consultar su estado."
           )}
         </span>
+      </div>
+
+      <div className="row">
+        <span className="step">1b</span>
+        <span className="who">Panel</span>
+        <span className="desc">
+          {lastRead ? (
+            <>
+              Si quedó en revisión, el operador decide con el botón y el PLC avisa a STR (lectura <code>{lastRead}</code>)
+            </>
+          ) : (
+            "Si una lectura queda en revisión, el operador decide con el botón del panel"
+          )}
+        </span>
+        <button type="button" disabled={busy || !lastRead} onClick={() => lastRead && void decide(lastRead, "released")}>
+          Continuar
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          disabled={busy || !lastRead}
+          onClick={() => lastRead && void decide(lastRead, "rejected")}
+        >
+          Rechazar
+        </button>
       </div>
 
       <form onSubmit={submit(() => void weigh())}>
@@ -217,8 +263,8 @@ export default function Simulator({ onDone }: Props) {
         <button disabled={busy}>Leer y pesar bin de salida</button>
       </form>
       <p className="hint">
-        El bin de salida va todavía por el contrato provisional, con la salida elegida en el paso 3: en el v1 falta saber
-        cómo sabe STR la salida (M6).
+        El PLC manda el bin con la salida elegida en el paso 3 (M6). Falta confirmar si la numeración de salidas del PLC es
+        la misma que la del Sizer.
       </p>
 
       <div className="row">

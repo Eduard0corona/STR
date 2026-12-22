@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Str.Domain.Traceability;
 using Str.Infrastructure.Queries;
 using Str.Integrations.Sizer;
 
@@ -72,6 +73,39 @@ public sealed class DiagnosticReport(
             foreach (var w in unlinked.Weights)
                 text.AppendLine($"- {w.Station}, {w.NetWeightKg.ToString(CultureInfo.InvariantCulture)} kg, pesado {Utc(w.WeighedAt)}" +
                     (w.ReadRequestId is null ? "" : $", lectura {w.ReadRequestId}") + $": {w.Reason}");
+        });
+
+        Section(text, $"Decisiones del panel sin lectura (las {FailedLimit} más recientes)");
+        await AppendFromDatabase(text, async () =>
+        {
+            var waiting = await traceability.WaitingDecisionsAsync(FailedLimit, ct);
+            if (waiting.Total == 0) text.AppendLine("Ninguna.");
+            else text.AppendLine($"{waiting.Total} en total.");
+            foreach (var d in waiting.Decisions)
+                text.AppendLine($"- {d.Station}, lectura {d.ReadRequestId}: {(d.Released ? "liberar" : "rechazar")}, " +
+                    $"decidida {Utc(d.DecidedAt)}" + (d.Operator is null ? "" : $" por {d.Operator}"));
+        });
+
+        Section(text, $"Lecturas liberadas a mano desde el CSV del PLC (las {FailedLimit} más recientes)");
+        await AppendFromDatabase(text, async () =>
+        {
+            var csv = await traceability.CsvReadsAsync(FailedLimit, s.CheckedAt, ct);
+            if (csv.Total == 0) text.AppendLine("Ninguna.");
+            else text.AppendLine($"{csv.Total} en total, {csv.Last30Days} en los últimos 30 días.");
+            foreach (var r in csv.Reads)
+                text.AppendLine($"- {r.Station}, lectura {r.RequestId}, leída {Utc(r.ReadAt)}: " +
+                    (r.LotCode.Length == 0 ? "sin código" : $"lote {r.LotCode}") + (r.Reason is null ? "" : $" ({r.Reason})"));
+        });
+
+        Section(text, $"Decisiones del panel con motivo (las {FailedLimit} más recientes)");
+        await AppendFromDatabase(text, async () =>
+        {
+            var noted = await traceability.NotedDecisionsAsync(FailedLimit, ct);
+            if (noted.Count == 0) text.AppendLine("Ninguna.");
+            foreach (var d in noted)
+                text.AppendLine($"- {d.Station}, lectura {d.ReadRequestId}: {(d.Released ? "liberar" : "rechazar")}, " +
+                    $"decidida {Utc(d.DecidedAt)}" + (d.Operator is null ? "" : $" por {d.Operator}") +
+                    $", {(d.Outcome == ReceptionDecisionOutcome.Ignored ? "ignorada" : "aplicada")}: {d.Note}");
         });
 
         Section(text, "Recuperación del Sizer (cursor y último recibido por tipo de evento)");

@@ -191,6 +191,22 @@ manda los datos de manera normal.
 del PLC, con STR funcionando o caído. El PLC le manda a STR la decisión con el id de la lectura, y STR solo la
 registra. La pantalla de liberación es el panel de Rochin, no STR ([ADR 0023](decisiones/0023-liberacion-con-el-boton-del-plc.md)).
 
+### 22 de diciembre de 2026 — Usuario
+
+Decisiones sobre la liberación con el botón ([ADR 0023](decisiones/0023-liberacion-con-el-boton-del-plc.md)):
+- Un bin liberado que no tenga lote registrado, también uno «No read» (E18), se saca de la línea a mano. STR lo
+  registra como rechazado y no crea el lote.
+- Un rechazo del panel sobre un bin que STR había validado se registra como rechazado.
+- No hace falta registrar el periodo sin STR cuando lo que falla es la red entre el PLC y STR.
+- Las decisiones que esperan su lectura se muestran en la vista Técnico y en el diagnóstico.
+- Lo que llega del CSV se registra como lo manda el PLC: «Si STR está caído y llega un bin no read o de un lote que STR
+  no tiene registrado y el operador lo dejó pasar porque él validó que fuera un BIN válido y lo deja continuar, entonces
+  el bin entra a la línea y su fruta se empaca, cuando STR vuelve el PLC reenvía esa lectura desde el CSV y se debe
+  registrar la información que el PLC nos mande.»
+- Esas lecturas llevan un estado propio: «Para este caso en particular donde STR cree desde el CSV las lecturas sí
+  debemos de tratar esos datos con un estado en particular, para tener bien identificadas esas lecturas y ver si son
+  comunes o muy esporádicas.»
+
 ## Lo que la API del Sizer sí respondió
 
 Ver [integraciones/sizer.md](integraciones/sizer.md). En resumen: campos del `PackComplete`, forma de los eventos,

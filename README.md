@@ -87,16 +87,20 @@ Abre `http://localhost:5173` y entra a la vista «Simulador». El panel «Simula
 | 1 | PLC | Lectura del código de lote, por el contrato v1 | Contesta `valid` o `review` en el mismo request. Si es válido, activa el lote; si no, deja el bin en revisión. |
 | 2 | PLC | Peso neto del bin de entrada, con el id de su lectura | Lo deja en el bin de esa lectura, esté como esté. Si la lectura no ha llegado o ya tenía peso, queda en «Pesos sin lectura», en la vista Técnico; en el primer caso se liga cuando llega. |
 | 3 | Sizer | `PackComplete` de una salida | Registra el pack con su desglose por lote. |
-| 4 | PLC | Código y peso del bin de salida, por el contrato provisional | Liga bin con pack y encola el envío al ERP. |
+| 4 | PLC | Código, salida y peso del bin de salida | Liga bin con pack de esa salida y encola el envío al ERP. |
 
-Los pasos 1 y 2 mandan lo mismo que mandará el PLC con el [contrato v1](docs/integraciones/plc-contrato-v1.md), con
-la estación `simulador`. El paso 4 sigue en el contrato provisional, porque el bin de salida del v1 depende de M6.
+Todos los pasos del PLC mandan lo mismo que mandará el PLC con el [contrato v1](docs/integraciones/plc-contrato-v1.md),
+con las estaciones `simulador` y `simulador-salida`. Una lectura en revisión se decide con «Continuar» o «Rechazar»
+(paso 1b), como el botón del panel de Rochin (ADR 0023).
 
 Casos que conviene probar:
 
 - **Lote inválido:** lee un código que no registraste. STR contesta `review`, y el bin queda "En revisión" en la
-  vista Operación con botones de liberar y rechazar. «Consultar estado» dice lo que el PLC vería: en revisión, y
-  liberada o rechazada después de que el operador decide.
+  vista Operación. Decide con «Continuar» o «Rechazar» (paso 1b), como el botón del panel; «Consultar estado» dice lo
+  que el PLC vería: en revisión, y rechazada después de cualquiera de las dos. Con un lote no registrado, «Continuar»
+  no libera el bin: STR lo deja rechazado y avisa que hay que sacarlo de la línea (ADR 0023). El simulador no puede mostrar un
+  bin liberado: solo un bin de un lote registrado y cerrado se libera, y desde el simulador ningún lote se cierra (se
+  cierra con el `BatchChange` del Sizer). Ese caso lo cubren las pruebas automáticas (`PlcDecisionTests`).
 - **Idempotencia:** usa "Reenviar el último request del PLC". Una lectura reenviada contesta lo mismo; un peso o un bin
   de salida reenviado se descarta como duplicado. Ninguno crea nada.
 - **Orden invertido:** manda el paso 4 antes que el 3. El bin queda "esperando pack" y se liga cuando llega el pack.

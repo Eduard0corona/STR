@@ -1,6 +1,10 @@
 namespace Str.Domain.Traceability;
 
-public enum InboundBinStatus { Validated, PendingReview, Released, Rejected }
+/// <summary>
+/// ReleasedFromCsv: el PLC reenvió la lectura desde su CSV y el operador había dejado pasar el bin a mano con STR caído
+/// (ADR 0023). Es un estado aparte de Released para saber cuántas lecturas entran así.
+/// </summary>
+public enum InboundBinStatus { Validated, PendingReview, Released, Rejected, ReleasedFromCsv }
 
 /// <summary>
 /// Una lectura de código en recepción. PROVISIONAL: una lectura equivale a un bin. Con el contrato provisional del PLC
@@ -48,7 +52,31 @@ public sealed class InboundBin
         ReadAt = readAt,
     };
 
-    public bool CanBeWeighed => Status is InboundBinStatus.Validated or InboundBinStatus.Released;
+    /// <summary>Quién registró un bin que llegó del CSV del PLC: el operador lo dejó pasar mientras STR estaba caído.</summary>
+    public const string FromPlcCsv = "PLC (CSV)";
+
+    /// <summary>
+    /// Una lectura que el PLC reenvía desde su CSV: STR estaba caído, el operador validó el bin a mano y lo dejó pasar, y
+    /// su fruta ya entró a la línea (decisión del usuario del 22 de diciembre, ADR 0023). STR registra lo que manda el
+    /// PLC: el bin queda liberado con el lote de su código, aunque no estuviera registrado o ya hubiera cerrado, y sin
+    /// lote si fue «No read». <paramref name="reason"/> dice por qué STR no lo habría validado, o null si lo habría hecho.
+    /// </summary>
+    public static InboundBin ReleasedFromCsv(
+        string station, string lotCode, Lot? lot, string? reason, DateTimeOffset readAt, string requestId) => new()
+    {
+        Station = station,
+        RequestId = requestId,
+        LotCode = lotCode,
+        Lot = lot,
+        Status = InboundBinStatus.ReleasedFromCsv,
+        ReviewReason = reason,
+        ReadAt = readAt,
+        ReviewedBy = FromPlcCsv,
+        ReviewedAt = readAt,
+    };
+
+    public bool CanBeWeighed =>
+        Status is InboundBinStatus.Validated or InboundBinStatus.Released or InboundBinStatus.ReleasedFromCsv;
 
     public void Release(Lot lot, string user, DateTimeOffset now)
     {
@@ -62,6 +90,21 @@ public sealed class InboundBin
     public void Reject(string user, DateTimeOffset now)
     {
         EnsurePendingReview();
+        Status = InboundBinStatus.Rejected;
+        ReviewedBy = user;
+        ReviewedAt = now;
+    }
+
+    /// <summary>
+    /// El operador rechazó en el panel un bin que STR había validado: la respuesta de STR no le llegó al PLC y el bin no
+    /// entró a la línea (ADR 0023). Queda rechazado y sin lote, como cualquier bin rechazado.
+    /// </summary>
+    public void RejectAfterValidation(string user, DateTimeOffset now)
+    {
+        if (Status != InboundBinStatus.Validated)
+            throw new InvalidOperationException($"El bin {Id} no está validado (estado {Status}).");
+        Lot = null;
+        LotId = null;
         Status = InboundBinStatus.Rejected;
         ReviewedBy = user;
         ReviewedAt = now;

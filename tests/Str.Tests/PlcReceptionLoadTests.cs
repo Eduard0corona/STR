@@ -274,7 +274,9 @@ public sealed class PlcLoad(PostgresFixture pg) : IAsyncDisposable
         var known = n % 5 != 0;
         var body = JsonSerializer.Serialize(new
         {
-            requestId, station, lotCode = known ? RegisteredLot : "L-NO-REGISTRADO",
+            // Cada lectura no registrada con su propio código: una lectura reenviada del CSV registra su lote (ADR 0023),
+            // y las demás de ese código ya saldrían válidas.
+            requestId, station, lotCode = known ? RegisteredLot : $"L-NO-REGISTRADO-{n}",
             occurredAt = FirstRead.AddSeconds(n).ToString("O"), resent = resent ? true : (bool?)null,
         });
         var sw = Stopwatch.StartNew();

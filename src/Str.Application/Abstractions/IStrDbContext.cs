@@ -10,5 +10,6 @@ public interface IStrDbContext
     DbSet<Pack> Packs { get; }
     DbSet<OutboundBin> OutboundBins { get; }
     DbSet<UnlinkedWeight> UnlinkedWeights { get; }
+    DbSet<ReceptionDecision> ReceptionDecisions { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }

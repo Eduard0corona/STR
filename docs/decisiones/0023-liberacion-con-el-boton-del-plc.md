@@ -1,7 +1,7 @@
 # 0023. La liberación de un bin en revisión se hace con el botón del PLC
 
-**Estado:** aceptada (19 de diciembre de 2026). Falta construirla en STR y acordar con el mecatrónico el formato del
-request de la decisión (M14).
+**Estado:** aceptada (19 de diciembre de 2026) y construida el 21 de diciembre. Falta acordar con el mecatrónico el
+formato del request de la decisión (M14).
 
 ## Contexto
 Cuando STR no puede validar el lote de un bin de recepción (lote no registrado, lote cerrado, código ilegible), el
@@ -29,9 +29,11 @@ el botón del PLC y avisarle a STR, o permitir las dos.
   registra el bin como rechazado, con el motivo. Un lote cerrado sí está registrado: liberarlo lo reabre, como hoy (E15).
 - **Lo que llega del CSV se registra como lo manda el PLC** (decisión del usuario, 22 de diciembre). Con STR caído, el
   operador valida a mano y deja pasar el bin, y su fruta se empaca. Cuando el PLC reenvía esa lectura (`resent`), el bin
-  queda liberado con el lote de su código, aunque STR no lo tuviera registrado (lo crea sin activarlo) o ya hubiera
-  cerrado (no lo reabre), y sin lote si fue «No read». La regla anterior, rechazar y sacar a mano, vale solo con STR
-  funcionando, cuando el bin todavía está detenido.
+  queda liberado con el lote de su código, aunque STR no lo tuviera registrado (lo crea) o ya hubiera cerrado (no lo
+  reabre), y sin lote si fue «No read». STR no activa el lote, tampoco uno registrado que esperaba su primer bin. La
+  regla anterior, rechazar y sacar a mano, vale solo con STR
+  funcionando, cuando el bin todavía está detenido. Esos bins llevan un estado propio, «Liberado a mano (CSV)», y la
+  vista Técnico y el diagnóstico los cuentan, para ver si pasa seguido o muy de vez en cuando.
 - **Un rechazo del panel sobre un bin que STR había validado se registra** (decisión del usuario, 22 de diciembre): pasa
   cuando la respuesta de STR a la lectura se pierde y el operador no presiona continuar. El bin queda rechazado y sin
   lote. Una liberación sobre un bin validado no cambia nada. **Pendiente, sin decidir:** si ese bin era el primero de
@@ -45,9 +47,11 @@ el botón del PLC y avisarle a STR, o permitir las dos.
 
 ## Consecuencias
 - E2 queda respondida: la pantalla de liberación es el panel de Rochin.
-- Los endpoints `/api/inbound-bins/{id}/release` y `/reject` dejan de usarse desde el dashboard. Se quitan al construir el request de la decisión, no antes, para no dejar a la línea sin forma de liberar
-  mientras tanto.
-- Quién liberó un bin deja de ser un usuario de STR. Si el request trae quién lo decidió (M14), se guarda; si no, queda
-  como «panel del PLC» en la bitácora.
+- Los endpoints `/api/inbound-bins/{id}/release` y `/reject` ya no los usa el dashboard. Se quitan después de fusionar
+  los usuarios (PR #33), que los toca.
+- Quién liberó un bin deja de ser un usuario de STR. Si el request trae quién lo decidió (`operator`), se guarda en el
+  bin; si no, queda como «panel del PLC».
+- Un bin sin código de lote («No read») que el operador libera con el botón queda rechazado en STR, como uno de un lote
+  no registrado: se saca de la línea a mano. Eso responde la pregunta E18.
 - Falta acordar el formato del request (M14). Lo que se reenvía desde el CSV se distingue por `"resent": true`; falta
   confirmar que el reenvío la trae siempre (M13).
