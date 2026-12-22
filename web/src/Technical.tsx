@@ -78,6 +78,40 @@ export default function Technical({ data, active, status, statusError, refreshSt
         )}
       </section>
 
+      <section className="panel">
+        <h2>
+          Decisiones del panel sin lectura{" "}
+          {data.waitingDecisions.total > 0 && <small>{count(data.waitingDecisions.total)} esperando</small>}
+        </h2>
+        {data.waitingDecisions.total === 0 ? (
+          <p className="hint">Ninguna: cada decisión del botón del panel encontró su lectura.</p>
+        ) : (
+          <>
+            <p className="hint">
+              El operador decidió con el botón del panel, pero la lectura de ese bin no ha llegado a STR. Normalmente llega
+              en seguida, con el reenvío del CSV del PLC, y la decisión se aplica sola. Si una se queda aquí, esa lectura no
+              llegó: revisa con la línea qué pasó con el bin.
+            </p>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Decidida</th><th>Estación</th><th>Lectura</th><th>Decisión</th><th>Quién</th></tr></thead>
+                <tbody>
+                  {data.waitingDecisions.decisions.map((d) => (
+                    <tr key={d.id}>
+                      <td>{when(d.decidedAt)}</td>
+                      <td>{d.station}</td>
+                      <td>{d.readRequestId}</td>
+                      <td>{d.released ? "Liberar" : "Rechazar"}</td>
+                      <td>{d.operator ?? "panel del PLC"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+
       {/* Se refresca con cada aviso de SignalR y, mientras esta vista está abierta, cada 5 s (ver SizerEvents). */}
       <SizerEvents refreshKey={data} active={active} />
 

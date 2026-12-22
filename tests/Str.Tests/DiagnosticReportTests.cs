@@ -181,8 +181,9 @@ public sealed class DiagnosticReportTests(PostgresFixture pg) : IAsyncLifetime
 
         Assert.Contains("- Base de datos: falla.", text);
         Assert.Contains("Última falla: Subscribe 2026-12-10 08:00:00 UTC, falló: Connection refused", text);
-        // Los rechazos del PLC, la recuperación, los eventos sin procesar, los pesos sin lectura y los huecos salen de la base.
-        Assert.Equal(5, text.Split("No se pudo consultar: la base no responde.").Length - 1);
+        // Los rechazos del PLC, la recuperación, los eventos sin procesar, los pesos sin lectura, las decisiones del panel sin
+        // lectura y los huecos salen de la base.
+        Assert.Equal(6, text.Split("No se pudo consultar: la base no responde.").Length - 1);
         Assert.Contains("Requests del PLC rechazados (los 10 más recientes)" + Environment.NewLine +
             "No se pudo consultar: la base no responde.", text);
         Assert.Contains("Configuración", text);

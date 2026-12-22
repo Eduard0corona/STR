@@ -71,6 +71,12 @@ public sealed record UnlinkedWeightView(
 /// <summary>Los pesos que no quedaron en ningún bin y siguen sin ligarse: el total y los más recientes.</summary>
 public sealed record UnlinkedWeights(int Total, IReadOnlyList<UnlinkedWeightView> Weights);
 
+public sealed record WaitingDecisionView(
+    long Id, string Station, string ReadRequestId, bool Released, string? Operator, DateTimeOffset DecidedAt);
+
+/// <summary>Las decisiones del botón del panel que esperan su lectura: el total y las más recientes (ADR 0023).</summary>
+public sealed record WaitingDecisions(int Total, IReadOnlyList<WaitingDecisionView> Decisions);
+
 /// <summary>
 /// Consultas de trazabilidad, de solo lectura. Un pack se atribuye a un lote con la misma regla que el envío al ERP
 /// (TraceabilityService.QueueErpAsync): primero por el id del lote en el Sizer y, si STR no lo conoce, por el nombre
@@ -270,6 +276,23 @@ public sealed class TraceabilityQueries(StrDbContext db)
             .Select(w => new UnlinkedWeightView(w.Id, w.Station, w.NetWeightKg, w.WeighedAt, w.ReadRequestId, w.Reason))
             .ToListAsync(ct);
         return new UnlinkedWeights(total, weights);
+    }
+
+    /// <summary>
+    /// Las decisiones del panel que llegaron antes que su lectura y la siguen esperando, de la más reciente a la más vieja.
+    /// Normalmente la lectura llega en seguida con el reenvío del CSV; una que se queda aquí es una lectura que no llegó.
+    /// </summary>
+    public async Task<WaitingDecisions> WaitingDecisionsAsync(int limit, CancellationToken ct)
+    {
+        var waiting = db.ReceptionDecisions.AsNoTracking()
+            .Where(d => d.Outcome == ReceptionDecisionOutcome.WaitingForRead);
+        var total = await waiting.CountAsync(ct);
+        var decisions = await waiting
+            .OrderByDescending(d => d.Id)
+            .Take(limit)
+            .Select(d => new WaitingDecisionView(d.Id, d.Station, d.ReadRequestId, d.Released, d.Operator, d.DecidedAt))
+            .ToListAsync(ct);
+        return new WaitingDecisions(total, decisions);
     }
 
     private async Task<Dictionary<long, ErpStatus>> ErpStatusesAsync(IReadOnlyCollection<OutboundBin> bins, CancellationToken ct)

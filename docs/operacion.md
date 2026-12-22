@@ -50,15 +50,17 @@ decide con el botón del panel de Rochin: si presiona continuar, el bin sigue; s
 
 | Motivo | Qué hacer |
 |---|---|
-| Código vacío | No se leyó el código («No read»). Si se presiona continuar, STR no lo libera, porque no sabe de qué lote es: el bin sigue en revisión en STR y sale un aviso (pregunta E18). Lo seguro es no presionar continuar y sacarlo a mano. |
-| Lote no registrado | El lote no existe en STR. Continuar lo registra y lo activa, así que hazlo solo si la validación visual confirma que el lote es correcto; si no, no presiones continuar y sácalo a mano. |
+| Código vacío | No se leyó el código («No read»). No presiones continuar: sácalo de la línea a mano. Si se presiona, STR lo registra como rechazado y avisa que hay que sacarlo. |
+| Lote no registrado | El lote no existe en STR. No presiones continuar: sácalo de la línea a mano. Si se presiona, STR no crea el lote: lo registra como rechazado y avisa que hay que sacarlo. |
 | Lote ya cerrado | El lote ya terminó. Hoy, continuar reabre el lote: hazlo solo si de verdad sigue ese lote (pregunta E15, sin decidir). |
 
-Si el panel decidió algo que STR no pudo aplicar (un bin que ya estaba validado o decidido, o uno sin código), STR lo
-guarda con el motivo y avisa en el dashboard.
+Si el panel rechaza un bin que STR había validado (la respuesta de STR no le llegó al PLC), STR lo registra rechazado y
+avisa. Una segunda decisión para un bin ya decidido no cambia nada, y también se avisa. Una decisión cuya lectura no ha
+llegado se ve en la vista Técnico, «Decisiones del panel sin lectura», hasta que llega; si se queda ahí, esa lectura no
+llegó: revisa con la línea qué pasó con el bin.
 
 Mientras no haya otra forma, los lotes se registran desde el panel «Simulador de la línea», que se quita antes de
-producción (despliegue.md, «Pendiente»), o al liberar un bin de un lote no registrado.
+producción (despliegue.md, «Pendiente»).
 
 **El peso de un bin no aparece, o quedó en otro bin.** Con el contrato provisional es un defecto conocido: el peso va a
 la lectura más antigua sin peso de la estación y se salta las que están en revisión. Con un bin en revisión, su peso

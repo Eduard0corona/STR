@@ -67,6 +67,21 @@ public sealed class InboundBin
         ReviewedAt = now;
     }
 
+    /// <summary>
+    /// El operador rechazó en el panel un bin que STR había validado: la respuesta de STR no le llegó al PLC y el bin no
+    /// entró a la línea (ADR 0023). Queda rechazado y sin lote, como cualquier bin rechazado.
+    /// </summary>
+    public void RejectAfterValidation(string user, DateTimeOffset now)
+    {
+        if (Status != InboundBinStatus.Validated)
+            throw new InvalidOperationException($"El bin {Id} no está validado (estado {Status}).");
+        Lot = null;
+        LotId = null;
+        Status = InboundBinStatus.Rejected;
+        ReviewedBy = user;
+        ReviewedAt = now;
+    }
+
     public void SetWeight(decimal netWeightKg, DateTimeOffset at)
     {
         if (!CanBeWeighed)

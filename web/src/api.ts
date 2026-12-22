@@ -50,6 +50,16 @@ export type OutboundBin = {
 export type PendingReview = { total: number; bins: Omit<InboundBin, "reviewedBy">[] };
 
 /** Un peso de recepción que no quedó en ningún bin. readRequestId: la lectura que dice el PLC (contrato v1). */
+/** Una decisión del botón del panel que llegó antes que su lectura y la sigue esperando. */
+export type WaitingDecision = {
+  id: number;
+  station: string;
+  readRequestId: string;
+  released: boolean;
+  operator: string | null;
+  decidedAt: string;
+};
+
 export type UnlinkedWeight = {
   id: number;
   station: string;
@@ -81,6 +91,8 @@ export type Overview = {
   pendingReview: PendingReview;
   /** Los pesos sin lectura que siguen sin ligarse: el total y los 50 más recientes. */
   unlinkedWeights: { total: number; weights: UnlinkedWeight[] };
+  /** Las decisiones del botón del panel que esperan su lectura: el total y las 50 más recientes (ADR 0023). */
+  waitingDecisions: { total: number; decisions: WaitingDecision[] };
   packs: Pack[];
   outboundBins: OutboundBin[];
   outbox: OutboxMessage[];

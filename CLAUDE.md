@@ -135,8 +135,7 @@ No resolverlas por cuenta propia. Si una tarea depende de alguna, detente y preg
   si se permite el peso manual; si se permite repesar; si los bins se reutilizan con el mismo código;
   quién crea los lotes en el Sizer; en qué campo va el código del ERP; destino y formato del ERP (SAP, Oracle o ambos);
   qué pasa con la línea si STR cae; si un bin de un lote cerrado se rechaza o reabre el lote; si el operador confirma
-  el cambio de lote; si el ERP da los lotes con los bins esperados; a qué lote va un bin «No read» liberado con el
-  botón del panel (E18).
+  el cambio de lote; si el ERP da los lotes con los bins esperados.
 - **Cliente:** campos exactos del código de recepción.
 
 Respuestas ya recibidas: el peso llega neto desde automatización; los bins de salida traen código único desde vacíos;
@@ -153,7 +152,7 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (357 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
+- `dotnet test Str.slnx` pasa completo (360 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
@@ -170,7 +169,9 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
   `service_runs`, y la trazabilidad de un lote avisa si STR no corrió mientras estaba en la línea.
 - Del contrato v1 del PLC (ADR 0019) están construidos, antes de que el mecatrónico lo valide, la recepción y el
   latido; tras la junta del 19 de diciembre, también la decisión del operador (`POST /reception/decisions`, guardada en
-  `reception_decisions` y aplicada cuando llega su lectura si llegó antes), el bin de salida con su salida
+  `reception_decisions` y aplicada cuando llega su lectura si llegó antes, y mientras tanto visible en la vista Técnico
+  y en el diagnóstico; un bin liberado sin lote registrado o un rechazo sobre un bin validado quedan rechazados, ADR
+  0023), el bin de salida con su salida
   (`POST /outbound-bins`), «No read» como lectura fallida y el `requestId` como número. El modo sin STR no lleva
   endpoint. La lectura (`POST /integrations/plc/v1/reception/reads`) entra
   al inbox con la clave `v1:estación:requestId`, despierta al `InboxProcessor` (`IInboxSignal`) y espera hasta

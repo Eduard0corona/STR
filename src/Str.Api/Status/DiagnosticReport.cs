@@ -74,6 +74,17 @@ public sealed class DiagnosticReport(
                     (w.ReadRequestId is null ? "" : $", lectura {w.ReadRequestId}") + $": {w.Reason}");
         });
 
+        Section(text, $"Decisiones del panel sin lectura (las {FailedLimit} más recientes)");
+        await AppendFromDatabase(text, async () =>
+        {
+            var waiting = await traceability.WaitingDecisionsAsync(FailedLimit, ct);
+            if (waiting.Total == 0) text.AppendLine("Ninguna.");
+            else text.AppendLine($"{waiting.Total} en total.");
+            foreach (var d in waiting.Decisions)
+                text.AppendLine($"- {d.Station}, lectura {d.ReadRequestId}: {(d.Released ? "liberar" : "rechazar")}, " +
+                    $"decidida {Utc(d.DecidedAt)}" + (d.Operator is null ? "" : $" por {d.Operator}"));
+        });
+
         Section(text, "Recuperación del Sizer (cursor y último recibido por tipo de evento)");
         await AppendFromDatabase(text, async () =>
         {

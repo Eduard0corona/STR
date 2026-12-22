@@ -108,21 +108,36 @@ public sealed class TraceabilityService(
 
     private async Task ApplyDecisionAsync(ReceptionDecision decision, InboundBin bin, DateTimeOffset at, CancellationToken ct)
     {
-        if (bin.Status != InboundBinStatus.PendingReview)
+        if (bin.Status == InboundBinStatus.Validated)
         {
-            decision.Ignore(bin, bin.Status switch
+            if (decision.Released)
             {
-                InboundBinStatus.Validated => "El bin no estaba en revisión: STR lo había validado.",
-                _ => "El bin ya tenía otra decisión.",
-            });
-            notifier.Queue("warning", new { message = $"Llegó una decisión del panel para un bin de {bin.Station} que no estaba en revisión." });
+                // El PLC no recibió la respuesta y el operador lo dejó pasar: ya estaba validado, no cambia nada.
+                decision.Ignore(bin, "El bin ya estaba validado.");
+                return;
+            }
+            // La respuesta se perdió y el operador no lo dejó pasar: la fruta no entró a la línea (ADR 0023).
+            bin.RejectAfterValidation(decision.DecidedBy, decision.DecidedAt);
+            decision.AppliedTo(bin, at);
+            notifier.Queue("warning", new { message = $"El panel rechazó un bin de {bin.Station} que STR había validado." });
             return;
         }
-        if (decision.Released && bin.LotCode.Length == 0)
+        if (bin.Status != InboundBinStatus.PendingReview)
         {
-            // Sin código no se sabe de qué lote es la fruta: liberarlo la mezclaría con un lote cualquiera.
-            decision.Ignore(bin, "El bin no tiene código de lote: sigue en revisión.");
-            notifier.Queue("warning", new { message = $"El panel liberó un bin de {bin.Station} sin código de lote; sigue en revisión en STR." });
+            decision.Ignore(bin, "El bin ya tenía otra decisión.");
+            notifier.Queue("warning", new { message = $"Llegó otra decisión del panel para un bin de {bin.Station} que ya estaba decidido." });
+            return;
+        }
+        if (decision.Released && (bin.LotCode.Length == 0
+            || !await db.Lots.AnyAsync(l => l.Code == bin.LotCode, ct)))
+        {
+            // Un bin liberado sin lote registrado se saca de la línea a mano (decisión del 22 de diciembre, ADR 0023):
+            // STR no crea el lote ni lo liga a otro.
+            bin.Reject(decision.DecidedBy, decision.DecidedAt);
+            decision.AppliedTo(bin, at, bin.LotCode.Length == 0
+                ? "Liberado en el panel sin código de lote: se saca de la línea a mano."
+                : "Liberado en el panel con un lote no registrado: se saca de la línea a mano.");
+            notifier.Queue("warning", new { message = $"Un bin de {bin.Station} liberado en el panel no tiene lote registrado: hay que sacarlo de la línea." });
             return;
         }
 

@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Str.Application.Traceability;
 using Str.Domain.Traceability;
 using Str.Infrastructure.Persistence;
+using Str.Infrastructure.Queries;
 using Str.Integrations.Plc;
 
 namespace Str.Tests;
@@ -44,10 +45,16 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         return _host.Client;
     }
 
-    private async Task RegisterLot(string code)
+    private async Task RegisterLot(string code, bool closed = false)
     {
         await using var db = pg.CreateContext();
-        db.Lots.Add(new Lot(code, DateTimeOffset.UtcNow));
+        var lot = new Lot(code, DateTimeOffset.UtcNow);
+        if (closed)
+        {
+            lot.Activate(null, DateTimeOffset.UtcNow);
+            lot.Close(DateTimeOffset.UtcNow);
+        }
+        db.Lots.Add(lot);
         await db.SaveChangesAsync(Ct);
     }
 
@@ -99,11 +106,13 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
     [Fact]
     public async Task The_panel_releases_a_bin_in_review_and_the_status_follows()
     {
-        // Otro lote activo, para que una ligadura equivocada tenga a dónde ir.
+        // Otro lote activo, para que una ligadura equivocada tenga a dónde ir. El bin queda en revisión porque su lote,
+        // registrado, ya cerró: es el caso en que liberar con el botón sí lo liga a su lote.
         await RegisterLot("L-OTRO");
+        await RegisterLot("L-CERRADO", closed: true);
         var client = await Start();
         await Post(client, Reads, Read("R-0", "L-OTRO"));
-        Assert.Equal("review", (await Json(await Post(client, Reads, Read("R-1", "L-NUEVO")))).GetProperty("decision").GetString());
+        Assert.Equal("review", (await Json(await Post(client, Reads, Read("R-1", "L-CERRADO")))).GetProperty("decision").GetString());
 
         var response = await Post(client, Decisions, Decision("D-1", "R-1", "released"));
 
@@ -112,7 +121,7 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         await WaitUntil(async () => (await Bin()).Status == InboundBinStatus.Released);
         var bin = await Bin();
         Assert.Equal(ReceptionDecision.Panel, bin.ReviewedBy);
-        Assert.Equal("L-NUEVO", (await Query(db => db.Lots.SingleAsync(l => l.Id == bin.LotId, Ct))).Code);
+        Assert.Equal("L-CERRADO", (await Query(db => db.Lots.SingleAsync(l => l.Id == bin.LotId, Ct))).Code);
         var decision = await OnlyDecision();
         Assert.Equal((ReceptionDecisionOutcome.Applied, bin.Id), (decision.Outcome, decision.InboundBinId));
         var status = await Json(await client.GetAsync($"{Reads}/{Station}/R-1", Ct));
@@ -170,7 +179,8 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
     {
         var client = await Start();
 
-        // Liberar un «No read» no se aplica; el rechazo que sigue sí, como por el camino directo.
+        // Liberar un «No read» lo deja rechazado (se saca a mano); el rechazo que sigue ya no cambia nada, como por el
+        // camino directo.
         await Post(client, Decisions, Decision("D-1", "R-1", "released"));
         await Post(client, Decisions, Decision("D-2", "R-1", "rejected"));
         await WaitUntil(async () => await Query(db => db.ReceptionDecisions.CountAsync(Ct)) == 2);
@@ -179,39 +189,83 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
         await WaitUntil(async () => (await Bin()).Status == InboundBinStatus.Rejected);
         var outcomes = await Query(db => db.ReceptionDecisions.OrderBy(d => d.Id)
             .Select(d => d.Outcome).ToListAsync(Ct));
-        Assert.Equal([ReceptionDecisionOutcome.Ignored, ReceptionDecisionOutcome.Applied], outcomes);
+        Assert.Equal([ReceptionDecisionOutcome.Applied, ReceptionDecisionOutcome.Ignored], outcomes);
     }
 
     [Fact]
-    public async Task A_waiting_decision_whose_reading_turns_out_valid_is_ignored()
+    public async Task A_waiting_release_whose_reading_turns_out_valid_changes_nothing()
     {
         await RegisterLot("L-1");
         var client = await Start();
-        await Post(client, Decisions, Decision("D-1", "R-1", "rejected"));
+        await Post(client, Decisions, Decision("D-1", "R-1", "released"));
         await WaitForDecisionOutcome();
 
         await Post(client, Reads, Read("R-1", "L-1"));
 
         await WaitUntil(async () => (await OnlyDecision()).Outcome == ReceptionDecisionOutcome.Ignored);
         Assert.Equal(InboundBinStatus.Validated, (await Bin()).Status);
-        await WaitForWarning();
     }
 
     [Fact]
-    public async Task A_decision_for_a_valid_bin_changes_nothing_and_stays_on_record()
+    public async Task A_rejection_of_a_valid_bin_is_recorded_because_the_bin_did_not_enter()
     {
+        // La respuesta de STR a la lectura se perdió y el operador no presionó continuar (ADR 0023).
         await RegisterLot("L-1");
         var client = await Start();
         await Post(client, Reads, Read("R-1", "L-1"));
 
         await Post(client, Decisions, Decision("D-1", "R-1", "rejected"));
 
-        await WaitForDecisionOutcome(ReceptionDecisionOutcome.WaitingForRead);
-        var decision = await OnlyDecision();
-        Assert.Equal(ReceptionDecisionOutcome.Ignored, decision.Outcome);
-        Assert.Contains("no estaba en revisión", decision.Note);
-        Assert.Equal(InboundBinStatus.Validated, (await Bin()).Status);
+        await WaitUntil(async () => (await Bin()).Status == InboundBinStatus.Rejected);
+        Assert.Null((await Bin()).LotId);
+        Assert.Equal(ReceptionDecisionOutcome.Applied, (await OnlyDecision()).Outcome);
         await WaitForWarning();
+    }
+
+    [Fact]
+    public async Task A_release_of_a_valid_bin_changes_nothing()
+    {
+        await RegisterLot("L-1");
+        var client = await Start();
+        await Post(client, Reads, Read("R-1", "L-1"));
+
+        await Post(client, Decisions, Decision("D-1", "R-1", "released"));
+
+        await WaitForDecisionOutcome(ReceptionDecisionOutcome.WaitingForRead);
+        Assert.Equal(ReceptionDecisionOutcome.Ignored, (await OnlyDecision()).Outcome);
+        Assert.Equal(InboundBinStatus.Validated, (await Bin()).Status);
+    }
+
+    [Fact]
+    public async Task A_release_with_an_unregistered_lot_is_recorded_as_taken_out_by_hand()
+    {
+        var client = await Start();
+        await Post(client, Reads, Read("R-1", "L-NUEVO"));
+
+        await Post(client, Decisions, Decision("D-1", "R-1", "released"));
+
+        // Decisión del 22 de diciembre: se saca de la línea a mano, y STR no crea el lote.
+        await WaitUntil(async () => (await Bin()).Status == InboundBinStatus.Rejected);
+        Assert.False(await Query(db => db.Lots.AnyAsync(Ct)));
+        var decision = await OnlyDecision();
+        Assert.Equal(ReceptionDecisionOutcome.Applied, decision.Outcome);
+        Assert.Contains("lote no registrado", decision.Note);
+        await WaitForWarning();
+    }
+
+    [Fact]
+    public async Task A_decision_waiting_for_its_reading_shows_until_the_reading_comes()
+    {
+        var client = await Start();
+        await Post(client, Decisions, Decision("D-1", "R-1", "rejected", @operator: "op-17"));
+        await WaitForDecisionOutcome();
+
+        var waiting = await Query(db => new TraceabilityQueries(db).WaitingDecisionsAsync(50, Ct));
+        var only = Assert.Single(waiting.Decisions);
+        Assert.Equal((1, "R-1", false, "op-17"), (waiting.Total, only.ReadRequestId, only.Released, only.Operator));
+
+        await Post(client, Reads, Read("R-1", "L-NUEVO"));
+        await WaitUntil(async () => (await Query(db => new TraceabilityQueries(db).WaitingDecisionsAsync(50, Ct))).Total == 0);
     }
 
     [Fact]
@@ -260,9 +314,10 @@ public sealed class PlcDecisionTests(PostgresFixture pg) : IAsyncLifetime
 
         await Post(client, Decisions, Decision("D-1", "R-1", "released"));
 
-        await WaitForDecisionOutcome(ReceptionDecisionOutcome.WaitingForRead);
-        Assert.Equal(ReceptionDecisionOutcome.Ignored, (await OnlyDecision()).Outcome);
-        Assert.Equal(InboundBinStatus.PendingReview, (await Bin()).Status);
+        // Liberado sin lote registrado: se saca de la línea a mano, y STR lo registra rechazado, sin lote.
+        await WaitUntil(async () => (await Bin()).Status == InboundBinStatus.Rejected);
+        Assert.Null((await Bin()).LotId);
+        Assert.Contains("sin código de lote", (await OnlyDecision()).Note);
         await WaitForWarning();
     }
 

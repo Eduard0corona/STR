@@ -31,7 +31,7 @@ public sealed class ReceptionDecision
 
     public ReceptionDecisionOutcome Outcome { get; private set; }
 
-    /// <summary>Por qué no se aplicó, cuando Outcome es Ignored.</summary>
+    /// <summary>Por qué no se aplicó, cuando Outcome es Ignored, o cómo se aplicó cuando no fue lo que pidió el panel.</summary>
     public string? Note { get; private set; }
 
     public long? InboundBinId { get; private set; }
@@ -54,12 +54,12 @@ public sealed class ReceptionDecision
         Outcome = ReceptionDecisionOutcome.WaitingForRead,
     };
 
-    public void AppliedTo(InboundBin bin, DateTimeOffset at)
+    public void AppliedTo(InboundBin bin, DateTimeOffset at, string? note = null)
     {
+        Note = note;
         Outcome = ReceptionDecisionOutcome.Applied;
         InboundBin = bin;
         AppliedAt = at;
-        Note = null;
     }
 
     public void Ignore(InboundBin? bin, string note)

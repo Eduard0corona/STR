@@ -200,6 +200,7 @@ public static class Endpoints
             var outboundBins = await queries.RecentOutboundBinsAsync(30, ct);
             var pendingReview = await queries.PendingReviewAsync(100, ct);
             var unlinkedWeights = await queries.UnlinkedWeightsAsync(50, ct);
+            var waitingDecisions = await queries.WaitingDecisionsAsync(50, ct);
             var activeLots = await queries.ActiveLotsAsync(ct);
 
             var outbox = await db.Outbox.AsNoTracking()
@@ -216,8 +217,8 @@ public static class Endpoints
 
             return Results.Ok(new
             {
-                lots, activeLots, inboundBins, pendingReview, unlinkedWeights, packs, outboundBins, outbox, inboxPending,
-                inboxFailed,
+                lots, activeLots, inboundBins, pendingReview, unlinkedWeights, waitingDecisions, packs, outboundBins, outbox,
+                inboxPending, inboxFailed,
             });
         });
 
