@@ -52,9 +52,8 @@ Respuestas:
 ## Idempotencia
 
 La clave del inbox es `station:eventId`. Reenviar el mismo evento no crea nada.
-El PLC manda un id único en cada request (11 de diciembre). Falta saber si se reinicia (M3): si se reiniciara, un
-evento nuevo con un id ya usado se tomaría por repetido. Si no pudiera dar un id estable, la clave tendrá que armarse con código, estación
-y una ventana de tiempo, que es más frágil.
+El PLC manda un id único en cada request (11 de diciembre): un consecutivo entero, único para todo el PLC, que no se
+reinicia (19 de diciembre, M3). Así la clave `station:eventId` no se repite.
 
 ## Qué hace STR con cada evento
 
