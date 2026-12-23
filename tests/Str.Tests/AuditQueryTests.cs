@@ -42,6 +42,11 @@ public sealed class AuditQueryTests(PostgresFixture pg) : IAsyncLifetime
 
         var future = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddHours(1).ToString("O"));
         Assert.Empty((await calidad.GetFromJsonAsync<JsonElement[]>($"/api/audit?from={future}"))!);
+        // Y hasta una hora antes de que existieran: nada. Si se ignorara «to», vendría toda la bitácora.
+        var past = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddHours(-1).ToString("O"));
+        Assert.Empty((await calidad.GetFromJsonAsync<JsonElement[]>($"/api/audit?to={past}"))!);
+        Assert.Equal(3, (await calidad.GetFromJsonAsync<JsonElement[]>($"/api/audit?to={future}&user=ana"))!.Length
+            + (await calidad.GetFromJsonAsync<JsonElement[]>($"/api/audit?to={future}&user=luis"))!.Length);
     }
 
     [Fact]
