@@ -216,6 +216,10 @@ async function send(url: string, body: unknown): Promise<string> {
 
 export const getOverview = (background = false) => request<Overview>("/api/overview", { background });
 
+/** Lo que quedó en la base: si se creó y en qué estado está, aunque el lote no esté entre los 20 del overview. */
+export type RegisteredLot = { ok: true; created: boolean; code: string; status: Lot["status"] };
+export const registerLotDetailed = (code: string) =>
+  request<RegisteredLot>("/api/lots", { body: { code } });
 export const registerLot = (code: string) => send("/api/lots", { code });
 export const sendPlcEvent = (body: PlcEventBody) => send("/integrations/plc/events", body);
 

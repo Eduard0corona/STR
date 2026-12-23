@@ -144,8 +144,12 @@ public static class Endpoints
                 var lot = await service.RegisterLotAsync(code, DateTimeOffset.UtcNow, ct);
                 // Registrar un lote que ya existe no cambia nada (doble clic, o alguien más ya lo registró): no se anota, o
                 // la bitácora tendría dos responsables para un solo registro. Un lote nuevo no tiene id antes de guardarse.
-                if (lot.Id == 0)
+                var created = lot.Id == 0;
+                if (created)
                     audit.Add(new AuditEvent(AuditActions.LotRegistered, "ok", UserName: UserOf(http), Target: lot.Code, Ip: IpOf(http)));
+                // El panel arma su aviso con esto y no con el overview, que solo trae los 20 lotes más recientes: un lote
+                // cerrado hace días no cambia al registrarlo otra vez, y sus bins siguen en revisión.
+                return new { ok = true, created, code = lot.Code, status = lot.Status };
             })).RequireAuthorization(Policies.RegisterLots);
     }
 
@@ -174,15 +178,24 @@ public static class Endpoints
 
     private static string? IpOf(HttpContext http) => http.Connection.RemoteIpAddress?.ToString();
 
-    private static async Task<IResult> RunAsync(
-        IStrDbContext db, IRealtimeNotifier notifier, CancellationToken ct, Func<Task> action)
+    private static Task<IResult> RunAsync(
+        IStrDbContext db, IRealtimeNotifier notifier, CancellationToken ct, Func<Task> action) =>
+        RunAsync<object>(db, notifier, ct, async () =>
+        {
+            await action();
+            return new { ok = true };
+        });
+
+    /// <summary>Como el de arriba, pero contesta con lo que devuelve la acción, ya confirmado.</summary>
+    private static async Task<IResult> RunAsync<T>(
+        IStrDbContext db, IRealtimeNotifier notifier, CancellationToken ct, Func<Task<T>> action)
     {
         try
         {
-            await action();
+            var result = await action();
             await db.SaveChangesAsync(ct);
             await notifier.FlushAsync(ct);
-            return Results.Ok(new { ok = true });
+            return Results.Ok(result);
         }
         catch (KeyNotFoundException ex)
         {

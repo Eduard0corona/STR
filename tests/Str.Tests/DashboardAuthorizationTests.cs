@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -175,6 +176,37 @@ public sealed class DashboardAuthorizationTests(PostgresFixture pg) : IAsyncLife
         var entry = await db.AuditLog.SingleAsync(a => a.Action == "lot-registered");
         Assert.Equal(("ana", "L-77"), (entry.UserName, entry.Target));
     }
+
+    [Fact]
+    public async Task Registering_a_lot_says_whether_it_was_created_and_its_state()
+    {
+        var ana = await _host.SignedInAs("ana", Roles.Supervisor);
+        await using (var db = pg.CreateContext())
+        {
+            var closed = new Lot("L-VIEJO", DateTimeOffset.UtcNow.AddDays(-9));
+            closed.Activate(null, DateTimeOffset.UtcNow.AddDays(-9));
+            closed.Close(DateTimeOffset.UtcNow.AddDays(-8));
+            db.Lots.Add(closed);
+            await db.SaveChangesAsync();
+        }
+
+        var created = await (await ana.PostAsJsonAsync("/api/lots", new { code = "L-NUEVO" })).Content.ReadFromJsonAsync<JsonElement>();
+        var again = await (await ana.PostAsJsonAsync("/api/lots", new { code = "L-NUEVO" })).Content.ReadFromJsonAsync<JsonElement>();
+        // Un lote cerrado hace días, fuera de los 20 del overview: el panel tiene que saber que no cambió y que está cerrado.
+        var old = await (await ana.PostAsJsonAsync("/api/lots", new { code = "L-VIEJO" })).Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.True(created.GetProperty("created").GetBoolean());
+        Assert.False(again.GetProperty("created").GetBoolean());
+        Assert.False(old.GetProperty("created").GetBoolean());
+        Assert.Equal("L-VIEJO", old.GetProperty("code").GetString());
+        Assert.Equal(LotStatus.Closed.ToString(), StatusOf(old));
+        Assert.Equal(LotStatus.Pending.ToString(), StatusOf(created));
+    }
+
+    // El host de prueba no registra el convertidor de enums como texto: acepta las dos formas.
+    private static string StatusOf(JsonElement lot) => lot.GetProperty("status") is { ValueKind: JsonValueKind.Number } n
+        ? ((LotStatus)n.GetInt32()).ToString()
+        : lot.GetProperty("status").GetString()!;
 
     [Theory]
     [InlineData("")]

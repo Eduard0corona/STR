@@ -1,8 +1,19 @@
 import { useState, type FormEvent } from "react";
-import { registerLot, type Overview } from "./api";
+import { registerLotDetailed, type Overview, type RegisteredLot } from "./api";
 import { when } from "./format";
 
 const MAX_CODE = 100;
+
+/** El aviso sale de lo que contestó STR, no del overview: un lote cerrado puede no estar entre los 20 recientes. */
+function outcome(lot: RegisteredLot): { text: string; ok: boolean } {
+  if (lot.created) return { text: `Lote ${lot.code} registrado. STR valida los bins que lleguen con ese código.`, ok: true };
+  if (lot.status === "Closed")
+    return {
+      text: `El lote ${lot.code} ya existe y está cerrado; no cambió nada. Sus bins se quedan en revisión y se liberan con el botón del panel de Rochin.`,
+      ok: false,
+    };
+  return { text: `El lote ${lot.code} ya estaba registrado; no cambió nada.`, ok: true };
+}
 
 type Props = {
   data: Overview;
@@ -25,17 +36,10 @@ export default function RegisterLot({ data, onRegistered }: Props) {
     e.preventDefault();
     const trimmed = code.trim();
     if (!trimmed) return;
-    const exists = data.lots.some((l) => l.code === trimmed);
     setBusy(true);
     setMessage(null);
     try {
-      await registerLot(trimmed);
-      setMessage({
-        text: exists
-          ? `El lote ${trimmed} ya estaba registrado; no cambió nada.`
-          : `Lote ${trimmed} registrado. STR valida los bins que lleguen con ese código.`,
-        ok: true,
-      });
+      setMessage(outcome(await registerLotDetailed(trimmed)));
       setCode("");
       onRegistered();
     } catch (err) {
