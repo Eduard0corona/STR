@@ -10,9 +10,10 @@ Cómo instalar, actualizar y operar STR en el servidor de planta. La decisión y
 - PostgreSQL 17 en el mismo servidor.
 - Un solo servidor: si se cae, STR se detiene. Qué hace la línea en ese caso y si hace falta un respaldo es la
   pregunta E12 ([preguntas-abiertas.md](preguntas-abiertas.md)).
-- El dashboard pide usuario y contraseña, y cada quien ve lo de su rol (ADR 0022). Va por HTTPS (ADR 0021). Las
-  integraciones (`/integrations/*`) todavía no piden clave: el PLC y el Sizer entran sin credencial hasta la fase de
-  claves de equipos. Igual que la API del Sizer, STR no debe quedar expuesto a internet.
+- El dashboard pide usuario y contraseña, y cada quien ve lo de su rol (ADR 0022). Va por HTTPS (ADR 0021). El
+  callback del Sizer pide la clave que va al final de `Sizer__CallbackUrl` (ADR 0025): genérala y ponla al instalar
+  (sección 3). El PLC todavía entra sin credencial, hasta que el mecatrónico confirme cómo mandar la suya (M15). Igual
+  que la API del Sizer, STR no debe quedar expuesto a internet.
 
 ## Qué se instala
 
@@ -114,7 +115,7 @@ sudo systemctl daemon-reload
 
 # La configuración va antes de arrancar: sin /etc/str/str.env la unidad no arranca.
 sudo install -o root -g str -m 640 deploy/str.env.example /etc/str/str.env
-sudoedit /etc/str/str.env    # contraseña de la base, IP del Sizer y de STR, salidas con bin filler
+sudoedit /etc/str/str.env    # contraseña de la base, IP del Sizer y de STR, clave del callback, salidas con bin filler
 
 sudo systemctl enable --now str-api str-backup.timer
 
@@ -169,6 +170,10 @@ esperar a la noche, `sudo systemctl start str-backup.service`.
 trae `deploy/str.env.example`. Un cambio en una línea que ya existe no llega así; esos van aquí, y se aplican con
 `sudoedit /etc/str/str.env` antes de arrancar:
 
+- **Desde la clave del callback del Sizer (ADR 0025, diciembre de 2026):** `Sizer__CallbackUrl` lleva una clave al
+  final: `http://IP-DE-STR:5080/integrations/sizer/events/<clave>`, con una de `openssl rand -hex 24`. Sin ella STR
+  sigue aceptando el callback sin clave, como antes, y la vista Técnico lo marca en «Configuración». El Sizer recibe la
+  URL nueva al suscribirse; no hay que tocar nada en su PC.
 - **Desde usuarios y roles (ADR 0022, diciembre de 2026):** necesita HTTPS ya funcionando (el punto siguiente): la
   cookie de sesión solo viaja por HTTPS, y por HTTP nadie podría entrar. `str.env` no cambia. Después de actualizar,
   nadie entra al dashboard hasta que haya un administrador: créalo en seguida con
@@ -388,7 +393,7 @@ sudo systemctl start str-api
 - **Quitar el panel «Simulador de la línea» antes de salir a producción.** Se deja mientras se configura la planta
   (decisión del 4 de diciembre de 2026), pero **no se usa en cuanto pase fruta real por la línea**. Lo que manda
   entra a la base real y se liga con los datos reales. Ya solo lo ven Soporte y Admin, pero sus pasos van por las
-  integraciones, que todavía no piden clave:
+  integraciones, y el PLC todavía no pide clave (M15):
   - El paso 4 se lleva el pack real más antiguo sin bin de esa salida. Desde ahí, cada bin real de la salida queda
     con el pack del anterior, también en lo que va al ERP.
   - Los pasos 1 y 2 van por el contrato v1 con la estación `simulador`: no se cruzan con las lecturas ni con los
