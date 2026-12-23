@@ -181,7 +181,7 @@ Respuesta: `{ "accepted": true, "duplicate": false }`.
 ## Endpoints
 
 - `POST /integrations/plc/events`, `POST /integrations/sizer/events` — entradas de equipos; guardan en inbox.
-- `POST /api/lots` — supervisor: registra un lote y contesta `created` (si es nuevo), `code` y `status` (un lote cerrado no cambia: sus bins siguen en revisión). Los bins en revisión se deciden en el panel de Rochin (ADR 0023).
+- `POST /api/lots` — supervisor: registra un lote y contesta `created` (si es nuevo), `code` y `status` (un lote cerrado no cambia: sus bins siguen en revisión). Dos registros simultáneos del mismo lote nuevo contestan los dos `200`, uno con `created: true`. Los bins en revisión se deciden en el panel de Rochin (ADR 0023).
 - `GET /api/overview` — estado para el dashboard: lo reciente, los lotes activos, los bins en revisión (del más viejo
   al más nuevo, hasta 100, con el total) y el estado del envío al ERP de cada bin de salida.
 - `GET /api/trace/outbound-bin?code=`, `GET /api/trace/lot?code=` — trazabilidad de un bin de salida o de un lote.

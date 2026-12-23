@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Str.Api.Hubs;
 using Str.Api.Security;
 using Str.Api.Status;
@@ -137,8 +138,8 @@ public static class Endpoints
     private static void MapOperator(WebApplication app)
     {
         app.MapPost("/api/lots", (RegisterLotRequest request, HttpContext http, TraceabilityService service,
-            IStrDbContext db, AuditLog audit, IRealtimeNotifier notifier, CancellationToken ct) =>
-            RunAsync(db, notifier, ct, async () =>
+            StrDbContext db, AuditLog audit, IRealtimeNotifier notifier, CancellationToken ct) =>
+            RegisterLotOnceAsync(db, request.Code, ct, () => RunAsync(db, notifier, ct, async () =>
             {
                 var code = request.Code ?? "";
                 var lot = await service.RegisterLotAsync(code, DateTimeOffset.UtcNow, ct);
@@ -150,7 +151,30 @@ public static class Endpoints
                 // El panel arma su aviso con esto y no con el overview, que solo trae los 20 lotes más recientes: un lote
                 // cerrado hace días no cambia al registrarlo otra vez, y sus bins siguen en revisión.
                 return new { ok = true, created, code = lot.Code, status = lot.Status };
-            })).RequireAuthorization(Policies.RegisterLots);
+            }))).RequireAuthorization(Policies.RegisterLots);
+    }
+
+    /// <summary>
+    /// Dos supervisores que registran el mismo lote nuevo a la vez lo ven nuevo los dos, y el UNIQUE de lots.code hace
+    /// fallar al segundo al guardar. No es un error: el lote quedó registrado, por el otro. Se contesta como un registro
+    /// repetido, sin su entrada de bitácora, que cayó con la transacción.
+    /// </summary>
+    private static async Task<IResult> RegisterLotOnceAsync(
+        StrDbContext db, string? requestedCode, CancellationToken ct, Func<Task<IResult>> register)
+    {
+        try
+        {
+            return await register();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+                                           { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_lots_code" })
+        {
+            // Lo que quedó sin guardar (el lote y su entrada de bitácora) no debe ir en otro SaveChanges de este request.
+            db.ChangeTracker.Clear();
+            var code = (requestedCode ?? "").Trim();
+            var lot = await db.Lots.AsNoTracking().SingleAsync(l => l.Code == code, ct);
+            return Results.Ok(new { ok = true, created = false, code = lot.Code, status = lot.Status });
+        }
     }
 
     // Deja de vigilar el latido de una estación: una de prueba o una que se retira dejaría al PLC en rojo hasta reiniciar
