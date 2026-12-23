@@ -156,14 +156,15 @@ public static class Endpoints
     // El contrato promete 503 cuando STR no pudo atender el request (la base caída, por ejemplo): el PLC lo guarda en su
     // CSV y lo reenvía con el mismo requestId, que el inbox reconoce si alcanzó a entrar. Un 500 sin cuerpo podría
     // tomarse por un request mal formado, que el PLC no reenvía, y el evento se perdería.
-    private static async Task<IResult> PlcReplyAsync(Func<Task<PlcReply>> call, ILogger log, CancellationToken ct)
+    internal static async Task<IResult> PlcReplyAsync(Func<Task<PlcReply>> call, ILogger log, CancellationToken ct)
     {
         try
         {
             var reply = await call();
             return Results.Json(reply.Body, statusCode: reply.StatusCode);
         }
-        catch (BadHttpRequestException ex)
+        // Solo el tope: un 408 de Kestrel (el cuerpo llegó demasiado lento) es de la red, y sigue al 503 de «reenvíalo».
+        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
         {
             // Un cuerpo de más de 64 KB que llegó por partes (IntegrationLimits): con 503 el PLC lo reenviaría de su CSV
             // para siempre, y como reenvía en orden, detendría lo que viene detrás. No se arregla reenviando.
