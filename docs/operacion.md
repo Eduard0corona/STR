@@ -172,6 +172,14 @@ en «Registrar lote», con el código tal como viene en la etiqueta; STR valida 
 está detenido se libera con el botón del panel de Rochin (ADR 0023). Si el lote ya existía y está cerrado, el panel lo
 dice y sus bins siguen en revisión: liberar uno reabre el lote, y qué hacer con ellos está sin decidir (E15).
 
+**Una pantalla de la línea muestra el inicio de sesión.** Pasaron 30 días desde que se registró, o la revocaron. Un
+administrador entra en esa PC con su usuario y, en Usuarios, «Pantallas de la planta», usa «Registrar este navegador»;
+si estaba revocada, da de alta otra. Que alguien entre con su propio usuario en esa PC deja abierta su sesión, con sus
+permisos, a quien pase: para eso están las pantallas (ADR 0024).
+
+**Una pantalla que ya no se usa, o una PC que se perdió.** En Usuarios, «Pantallas de la planta», «Revocar»: sale en
+su siguiente consulta y deja de recibir el tiempo real. No se borra; la bitácora sigue diciendo cuál fue.
+
 **Alguien dejó la planta.** Desactívalo en la vista Usuarios: su sesión se cierra en su siguiente consulta y ya no
 puede entrar. Su conexión en tiempo real se cierra en cuanto se confirma el cambio, y su pantalla vuelve sola al inicio
 de sesión.

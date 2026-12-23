@@ -127,6 +127,11 @@ La contraseña lleva al menos 12 caracteres, sin reglas de símbolos; STR rechaz
 de usuario. Una frase de varias palabras sirve. El administrador entra por `https://<ip-del-servidor>` y en la vista
 **Usuarios** da de alta a los demás con una contraseña temporal, que cada quien cambia al entrar. Roles y qué ve cada uno: ADR 0022.
 
+Las PC o monitores de la línea que solo muestran Operación o la salud no usan un usuario: un administrador los da de
+alta en **Usuarios**, «Pantallas de la planta», y desde el navegador de esa PC entra con su usuario y usa «Registrar
+este navegador». Su sesión se cambia por la de la pantalla, que no se cierra por falta de uso y dura 30 días (ADR 0024).
+Para quitar una, «Revocar».
+
 Si se olvida la contraseña del único administrador, o se bloqueó tras 5 intentos fallidos (15 minutos):
 `sudo /opt/str/deploy/admin.sh restablecer <usuario>` pone una nueva, lo desbloquea, lo activa y le devuelve el rol
 Admin. Queda en la bitácora como hecho
@@ -373,9 +378,9 @@ sudo systemctl start str-api
 - Si hace falta un servidor de respaldo y a dónde se copian los respaldos (E12).
 - Cómo restaurar un respaldo sin ligar packs con bins equivocados: qué hacer con los `PackComplete` que STR recupera
   del Sizer, con lo que el PLC mandó después del respaldo y con lo que el ERP ya recibió (sección 6; E12).
-- Lo que falta del diseño de seguridad (`docs/superpowers/specs/2026-12-17-seguridad-design.md`): la estación de línea
-  con PIN y la pantalla fija, y las claves del PLC y del Sizer, con el 5080 solo para integraciones. El acceso desde
-  fuera de la planta queda para una versión futura.
+- Lo que falta del diseño de seguridad (`docs/superpowers/specs/2026-12-17-seguridad-design.md`): las claves del PLC y
+  del Sizer, con el 5080 solo para integraciones (fase 4). Las pantallas de la línea ya están, sin PIN (ADR 0024). El
+  acceso desde fuera de la planta queda para una versión futura.
 - La distribución y la arquitectura del servidor (`deploy/publish.sh` arma `linux-x64` por defecto; `STR_RUNTIME`
   lo cambia).
 - **Quitar el panel «Simulador de la línea» antes de salir a producción.** Se deja mientras se configura la planta

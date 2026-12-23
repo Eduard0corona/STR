@@ -94,4 +94,22 @@ public sealed class StatusWithoutDatabaseTests(PostgresFixture pg) : IAsyncLifet
             DbConnection connection, ConnectionEventData eventData, InterceptionResult result) =>
             Down ? throw new InvalidOperationException("La base no responde (prueba).") : result;
     }
+
+    [Fact]
+    public async Task With_the_database_down_a_health_screen_still_shows_the_database_in_red()
+    {
+        var admin = await _host.SignedInAs("jefe", Roles.Admin);
+        var created = await admin.PostAsJsonAsync("/api/admin/devices", new { name = "Mantenimiento", views = new[] { "salud" } });
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt64();
+        await admin.PostAsync($"/api/admin/devices/{id}/register-this", null);
+
+        _database.Down = true;
+        var response = await admin.GetAsync("/api/health");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var components = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("components");
+        var database = components.EnumerateArray().Single(c => c.GetProperty("key").GetString() == "database");
+        Assert.Equal(nameof(HealthState.Bad), database.GetProperty("state").GetString());
+    }
+
 }
