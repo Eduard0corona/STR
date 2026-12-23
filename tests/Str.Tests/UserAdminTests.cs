@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.DependencyInjection;
+using Str.Api.Hubs;
 using Microsoft.EntityFrameworkCore;
 using Str.Api.Security;
 
@@ -187,6 +190,61 @@ public sealed class UserAdminTests(PostgresFixture pg) : IAsyncLifetime
 
         Assert.All(roles.Concat(passwords), a => Assert.Equal(HttpStatusCode.NoContent, a.StatusCode));
         Assert.Equal(Roles.Calidad, (await UserRow(admin, "ana")).GetProperty("roles")[0].GetString());
+    }
+
+    [Theory]
+    [InlineData("deactivate")]
+    [InlineData("roles")]
+    [InlineData("password")]
+    public async Task Changing_a_user_closes_their_open_realtime_connections(string change)
+    {
+        var admin = await _host.SignedInAs("jefe", Roles.Admin);
+        var ana = await _host.CreateUserAsync("ana", Roles.Operador);
+        var otro = await _host.CreateUserAsync("otro", Roles.Operador);
+        // El hub revisa la sesión solo al conectarse: un WebSocket abierto seguiría recibiendo avisos.
+        var hubs = _host.Services.GetRequiredService<HubSessions>();
+        var anaConnection = new FakeConnection(ana.Id);
+        var otherConnection = new FakeConnection(otro.Id);
+        hubs.Add(anaConnection);
+        hubs.Add(otherConnection);
+
+        var response = change switch
+        {
+            "deactivate" => await admin.PostAsync($"/api/admin/users/{ana.Id}/deactivate", null),
+            "roles" => await admin.PutAsJsonAsync($"/api/admin/users/{ana.Id}/roles", new { roles = new[] { Roles.Calidad } }),
+            _ => await admin.PostAsJsonAsync($"/api/admin/users/{ana.Id}/password", new { temporaryPassword = "temporal-larga-789" }),
+        };
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.True(anaConnection.Aborted);
+        Assert.False(otherConnection.Aborted);
+    }
+
+    [Fact]
+    public async Task A_refused_change_leaves_the_connections_open()
+    {
+        var admin = await _host.SignedInAs("jefe", Roles.Admin);
+        var jefe = (await UserRow(admin, "jefe")).GetProperty("id").GetInt64();
+        var connection = new FakeConnection(jefe);
+        _host.Services.GetRequiredService<HubSessions>().Add(connection);
+
+        // El último administrador no se puede desactivar: nada cambió, y su conexión sigue.
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/admin/users/{jefe}/deactivate", null)).StatusCode);
+        Assert.False(connection.Aborted);
+    }
+
+    /// <summary>Una conexión del hub sin red: solo importa su usuario y si se cerró.</summary>
+    private sealed class FakeConnection(long userId) : HubCallerContext
+    {
+        public bool Aborted { get; private set; }
+        public override string ConnectionId { get; } = Guid.NewGuid().ToString("N");
+        public override string? UserIdentifier { get; } = userId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        public override System.Security.Claims.ClaimsPrincipal? User => null;
+        public override IDictionary<object, object?> Items { get; } = new Dictionary<object, object?>();
+        public override Microsoft.AspNetCore.Http.Features.IFeatureCollection Features { get; } =
+            new Microsoft.AspNetCore.Http.Features.FeatureCollection();
+        public override CancellationToken ConnectionAborted => CancellationToken.None;
+        public override void Abort() => Aborted = true;
     }
 
     [Fact]

@@ -73,10 +73,11 @@ hizo qué. La planta no tiene dominio de Windows. Esta es su fase 2; necesita la
 - El operador en la línea todavía entra con usuario y contraseña; el PIN en la estación es la fase 3.
 - Registrar lotes pide el rol Supervisor. Hoy solo se registran desde el Simulador, que ven Soporte y Admin: para usarlo
   hace falta además el rol Supervisor, hasta que la fase 3 lleve el registro de lotes a Operación.
-- SignalR revisa la sesión al conectar. Una conexión abierta sigue recibiendo avisos (qué cambió, y en un aviso de
-  peso, la estación y el peso) después de desactivar al usuario, hasta que se cierra; el dashboard la cierra con la
-  siguiente consulta, que da 401. Se acepta: los avisos no traen trazabilidad completa y un cliente hecho a propósito
-  ya tenía la sesión.
+- SignalR revisa la sesión al conectar, y un WebSocket abierto ya no vuelve a pasar por ahí. Por eso STR anota cada
+  conexión del hub con su usuario (`HubSessions`) y, al desactivarlo, cambiarle los roles o darle una contraseña
+  temporal, cierra las suyas en cuanto se confirma el cambio (decisión del usuario del 23 de diciembre de 2026). El
+  dashboard vuelve a conectarse solo, y la sesión se revisa otra vez al entrar. Lo que no cierra: que la sesión venza
+  por inactividad o a las 12 h; esa conexión sigue hasta que el dashboard hace su siguiente consulta, que da 401.
 - Desde la red, cualquiera que conozca un nombre de usuario puede bloquearlo 15 minutos con 5 intentos, por ejemplo a
   un supervisor al empezar el turno. Se acepta hasta la fase 3 (decisión del 18 de diciembre de 2026): con el PIN en
   la estación, operadores y supervisores ya no dependen de la contraseña en la línea. Si después hace falta, las

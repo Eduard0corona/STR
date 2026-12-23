@@ -1,3 +1,4 @@
+using Str.Api.Hubs;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Str.Infrastructure.Audit;
@@ -25,10 +26,10 @@ public static class UserAdminEndpoints
         group.MapPost("", CreateAsync);
         group.MapPut("/{id:long}/roles", SetRolesAsync);
         group.MapPost("/{id:long}/password", ResetPasswordAsync);
-        group.MapPost("/{id:long}/deactivate", (long id, HttpContext http, UserManager<StrUser> users, StrDbContext db,
-            AuditLog audit, CancellationToken ct) => SetActiveAsync(id, false, http, users, db, audit, ct));
-        group.MapPost("/{id:long}/activate", (long id, HttpContext http, UserManager<StrUser> users, StrDbContext db,
-            AuditLog audit, CancellationToken ct) => SetActiveAsync(id, true, http, users, db, audit, ct));
+        group.MapPost("/{id:long}/deactivate", (long id, HttpContext http, HubSessions hubs, UserManager<StrUser> users,
+            StrDbContext db, AuditLog audit, CancellationToken ct) => SetActiveAsync(id, false, http, hubs, users, db, audit, ct));
+        group.MapPost("/{id:long}/activate", (long id, HttpContext http, HubSessions hubs, UserManager<StrUser> users,
+            StrDbContext db, AuditLog audit, CancellationToken ct) => SetActiveAsync(id, true, http, hubs, users, db, audit, ct));
     }
 
     private static string? Ip(HttpContext http) => http.Connection.RemoteIpAddress?.ToString();
@@ -113,7 +114,7 @@ public static class UserAdminEndpoints
     private static IResult LastAdmin() =>
         Results.Conflict(new { error = "Es el único administrador activo: primero da el rol Admin a otro usuario." });
 
-    private static async Task<IResult> SetRolesAsync(long id, RolesRequest request, HttpContext http, UserManager<StrUser> users,
+    private static async Task<IResult> SetRolesAsync(long id, RolesRequest request, HttpContext http, HubSessions hubs, UserManager<StrUser> users,
         RoleManager<IdentityRole<long>> roleManager, StrDbContext db, AuditLog audit, CancellationToken ct)
     {
         var user = await users.FindByIdAsync(id.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -143,11 +144,13 @@ public static class UserAdminEndpoints
             Detail: $"{string.Join(", ", current.Order())} → {string.Join(", ", roles.Order())}"));
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        // Después del commit: si se cerraran antes y el cambio fallara, el usuario perdería su conexión por nada.
+        hubs.Close(user.Id);
         return Results.NoContent();
     }
 
     private static async Task<IResult> ResetPasswordAsync(long id, TemporaryPasswordRequest request, HttpContext http,
-        UserManager<StrUser> users, StrDbContext db, AuditLog audit, CancellationToken ct)
+        HubSessions hubs, UserManager<StrUser> users, StrDbContext db, AuditLog audit, CancellationToken ct)
     {
         var user = await users.FindByIdAsync(id.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (user is null) return Results.NotFound();
@@ -180,10 +183,12 @@ public static class UserAdminEndpoints
         audit.Add(new AuditEvent(AuditActions.UserPasswordReset, "ok", UserName: Actor(http), Target: user.UserName, Ip: Ip(http)));
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        // Después del commit: si se cerraran antes y el cambio fallara, el usuario perdería su conexión por nada.
+        hubs.Close(user.Id);
         return Results.NoContent();
     }
 
-    private static async Task<IResult> SetActiveAsync(long id, bool active, HttpContext http, UserManager<StrUser> users,
+    private static async Task<IResult> SetActiveAsync(long id, bool active, HttpContext http, HubSessions hubs, UserManager<StrUser> users,
         StrDbContext db, AuditLog audit, CancellationToken ct)
     {
         var user = await users.FindByIdAsync(id.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -208,6 +213,8 @@ public static class UserAdminEndpoints
             Target: user.UserName, Ip: Ip(http)));
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        // Después del commit: si se cerraran antes y el cambio fallara, el usuario perdería su conexión por nada.
+        hubs.Close(user.Id);
         return Results.NoContent();
     }
 }

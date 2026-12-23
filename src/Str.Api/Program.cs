@@ -41,6 +41,7 @@ builder.Services.AddSignalR().AddJsonProtocol(o => o.PayloadSerializerOptions.Co
 
 builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddScoped<IRealtimeNotifier, SignalRNotifier>();
+builder.Services.AddSingleton<HubSessions>();
 builder.Services.AddSingleton<IErpPublisher, LoggingErpPublisher>();
 builder.Services.AddScoped<TraceabilityService>();
 builder.Services.AddStrAuth(builder.Configuration);

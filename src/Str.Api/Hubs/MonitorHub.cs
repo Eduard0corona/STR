@@ -1,9 +1,58 @@
+using System.Collections.Concurrent;
 using Microsoft.AspNetCore.SignalR;
 using Str.Application.Abstractions;
 
 namespace Str.Api.Hubs;
 
-public sealed class MonitorHub : Hub;
+/// <summary>
+/// El tiempo real del dashboard. La sesión se revisa al conectarse, y un WebSocket abierto ya no vuelve a pasar por
+/// ahí: por eso cada conexión queda anotada con su usuario, para cerrarla cuando un administrador lo cambia.
+/// </summary>
+public sealed class MonitorHub(HubSessions sessions) : Hub
+{
+    public override Task OnConnectedAsync()
+    {
+        sessions.Add(Context);
+        return base.OnConnectedAsync();
+    }
+
+    public override Task OnDisconnectedAsync(Exception? exception)
+    {
+        sessions.Remove(Context);
+        return base.OnDisconnectedAsync(exception);
+    }
+}
+
+/// <summary>
+/// Las conexiones abiertas del hub, por usuario. Desactivar a alguien, cambiarle los roles o darle una contraseña
+/// temporal cierra las suyas al momento: si no, un cliente que dejó el WebSocket abierto seguiría recibiendo avisos
+/// con estaciones, lotes y pesos. El dashboard vuelve a conectarse solo, y la sesión se revisa otra vez al entrar.
+/// </summary>
+public sealed class HubSessions
+{
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, HubCallerContext>> _byUser = new();
+
+    public void Add(HubCallerContext context)
+    {
+        if (context.UserIdentifier is not { } user) return;
+        _byUser.GetOrAdd(user, _ => new())[context.ConnectionId] = context;
+    }
+
+    public void Remove(HubCallerContext context)
+    {
+        if (context.UserIdentifier is { } user && _byUser.TryGetValue(user, out var connections))
+            connections.TryRemove(context.ConnectionId, out _);
+    }
+
+    /// <summary>Cierra las conexiones abiertas del usuario. Devuelve cuántas cerró.</summary>
+    public int Close(long userId)
+    {
+        if (!_byUser.TryRemove(userId.ToString(System.Globalization.CultureInfo.InvariantCulture), out var connections))
+            return 0;
+        foreach (var context in connections.Values) context.Abort();
+        return connections.Count;
+    }
+}
 
 /// <summary>Uno por operación (scoped): acumula los avisos y los envía al confirmar.</summary>
 public sealed class SignalRNotifier(IHubContext<MonitorHub> hub) : IRealtimeNotifier

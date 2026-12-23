@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Builder;
+using Str.Api.Hubs;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -51,6 +52,8 @@ public sealed class DashboardEndpointsHost : IAsyncDisposable
             builder.Services.AddSingleton(time);
         }
         builder.Services.AddStrAuth(builder.Configuration);
+        // Como Program.cs: la administración de usuarios cierra las conexiones del hub del usuario que cambia.
+        builder.Services.AddSingleton<HubSessions>();
         configure?.Invoke(builder.Services);
         host._app = builder.Build();
         host._app.UseStrAuth();
