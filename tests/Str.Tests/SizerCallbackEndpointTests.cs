@@ -142,6 +142,21 @@ public sealed class SizerCallbackEndpointTests(PostgresFixture pg) : IAsyncLifet
     }
 
     [Fact]
+    public async Task With_a_key_and_a_trailing_slash_the_callback_is_stored()
+    {
+        // STR le da al Sizer la URL tal cual; si termina en «/», el Sizer manda con esa «/».
+        await _host.DisposeAsync();
+        _host = await IntegrationEndpointsHost.StartAsync(pg.ConnectionString, _time, sizer: _status,
+            sizerCallbackUrl: $"http://172.16.50.130:5080{Path}/{Key}/");
+
+        var response = await _host.Client.PostAsync($"{Path}/{Key}/", new StringContent(Event, Encoding.UTF8, "application/json"));
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        await using var db = pg.CreateContext();
+        Assert.Single(await db.Inbox.ToListAsync());
+    }
+
+    [Fact]
     public async Task An_unreadable_callback_url_keeps_the_route_without_key_closed()
     {
         await _host.DisposeAsync();

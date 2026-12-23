@@ -88,6 +88,8 @@ public static class Endpoints
         {
             var expected = options.Value.CallbackKey;
             if (expected is null) return Results.NotFound();
+            // Como CallbackKey: una «/» al final de Sizer:CallbackUrl no es parte de la clave, y el Sizer manda con ella.
+            key = key.TrimEnd('/');
             if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(expected)))
             {
                 // Sin la clave en el log: ni la buena ni la que llegó, que puede ser la vieja tras cambiarla.
