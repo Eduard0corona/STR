@@ -152,7 +152,7 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (478 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
+- `dotnet test Str.slnx` pasa completo (479 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.

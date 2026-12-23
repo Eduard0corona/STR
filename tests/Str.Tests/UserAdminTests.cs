@@ -170,6 +170,26 @@ public sealed class UserAdminTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Changing_the_same_user_twice_at_once_is_not_an_error()
+    {
+        var admin = await _host.SignedInAs("jefe", Roles.Admin);
+        await _host.CreateUserAsync("ana", Roles.Operador);
+        var id = (await UserRow(admin, "ana")).GetProperty("id").GetInt64();
+
+        // Un doble clic en «Guardar» roles y otro en «Contraseña temporal»: antes el segundo de cada par contestaba un
+        // error de concurrencia, en inglés, por un cambio que sí se aplicó.
+        var roles = await Task.WhenAll(
+            admin.PutAsJsonAsync($"/api/admin/users/{id}/roles", new { roles = new[] { Roles.Calidad } }),
+            admin.PutAsJsonAsync($"/api/admin/users/{id}/roles", new { roles = new[] { Roles.Calidad } }));
+        var passwords = await Task.WhenAll(
+            admin.PostAsJsonAsync($"/api/admin/users/{id}/password", new { temporaryPassword = "temporal-larga-456" }),
+            admin.PostAsJsonAsync($"/api/admin/users/{id}/password", new { temporaryPassword = "temporal-larga-456" }));
+
+        Assert.All(roles.Concat(passwords), a => Assert.Equal(HttpStatusCode.NoContent, a.StatusCode));
+        Assert.Equal(Roles.Calidad, (await UserRow(admin, "ana")).GetProperty("roles")[0].GetString());
+    }
+
+    [Fact]
     public async Task Deactivating_ends_the_session_on_the_next_request()
     {
         var admin = await _host.SignedInAs("jefe", Roles.Admin);

@@ -251,6 +251,9 @@ public static class DeviceClaims
 /// <summary>Los mensajes de Identity que ve la gente, en español.</summary>
 public sealed class SpanishIdentityErrors : IdentityErrorDescriber
 {
+    public override IdentityError ConcurrencyFailure() =>
+        new() { Code = nameof(ConcurrencyFailure), Description = "Alguien más cambió este usuario al mismo tiempo. Vuelve a intentarlo." };
+
     public override IdentityError PasswordTooShort(int length) =>
         new() { Code = nameof(PasswordTooShort), Description = $"La contraseña debe tener al menos {length} caracteres." };
 

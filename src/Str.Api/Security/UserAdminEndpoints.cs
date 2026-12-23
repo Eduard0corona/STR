@@ -122,6 +122,9 @@ public static class UserAdminEndpoints
         if (error is not null) return Error(error);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await LockAdminsAsync(db, ct);
+        // Con el bloqueo, otra vez: otro request (doble clic, otro administrador) pudo cambiarlo, y con su sello de antes
+        // guardar fallaría por concurrencia aunque su cambio ya esté aplicado.
+        await db.Entry(user).ReloadAsync(ct);
         var current = await users.GetRolesAsync(user);
         if (current.Contains(Roles.Admin) && !roles.Contains(Roles.Admin) && user.IsActive
             && !await AnotherActiveAdminAsync(db, user, ct))
@@ -157,8 +160,11 @@ public static class UserAdminEndpoints
         }
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        // Cada paso puede fallar (otro administrador cambió al usuario al mismo tiempo): se contesta con su error, sin
-        // guardar nada, en lugar de un 500 al guardar.
+        // El mismo bloqueo que los demás cambios de usuarios, y releerlo: dos contraseñas temporales a la vez para el
+        // mismo usuario se hacen una tras otra en lugar de chocar.
+        await LockAdminsAsync(db, ct);
+        await db.Entry(user).ReloadAsync(ct);
+        // Cada paso puede fallar: se contesta con su error, sin guardar nada, en lugar de un 500 al guardar.
         foreach (var step in new Func<Task<IdentityResult>>[]
         {
             () => users.RemovePasswordAsync(user),
