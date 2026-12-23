@@ -161,6 +161,10 @@ public sealed class SimulatorEndpointsTests(PostgresFixture pg) : IAsyncLifetime
 
         var simulator = status.GetProperty("components").EnumerateArray().Single(c => c.GetProperty("key").GetString() == "simulator");
         Assert.Equal("Bad", simulator.GetProperty("state").GetString());
+        // Lo que leen las pantallas de salud de la planta: solo nombre y color, y el Simulador entre ellos.
+        var health = await support.GetFromJsonAsync<JsonElement>("/api/health");
+        var onScreen = health.GetProperty("components").EnumerateArray().Single(c => c.GetProperty("key").GetString() == "simulator");
+        Assert.Equal("Bad", onScreen.GetProperty("state").GetString());
         Assert.True((await support.GetFromJsonAsync<JsonElement>("/auth/me")).GetProperty("simulatorEnabled").GetBoolean());
     }
 
