@@ -85,7 +85,8 @@ public sealed class SystemStatus(
                 sizer.Snapshot(),
                 sizerActivity,
                 run.StartedAt,
-                SizerCallbackAddress.IsLocalWhileSizerIsRemote(options.BaseUrl, options.CallbackUrl))));
+                SizerCallbackAddress.IsLocalWhileSizerIsRemote(options.BaseUrl, options.CallbackUrl),
+                CallbackKeyRejected(options))));
             components.Add(HealthRules.Plc(new PlcHealthInput(plcActivity, heartbeats, now, heartbeatTimeout)));
             components.Add(HealthRules.Erp(outbox, trace.ErpDestination));
         }
@@ -116,4 +117,12 @@ public sealed class SystemStatus(
             heartbeats,
             plcRejections);
     }
+
+    /// <summary>Por qué el endpoint rechaza todo callback con esta configuración; null si lo acepta.</summary>
+    internal static string? CallbackKeyRejected(SizerOptions options) =>
+        string.IsNullOrWhiteSpace(options.CallbackUrl) ? null
+        : options.CallbackUrlUnreadable ? "no se pudo leer la clave de Sizer:CallbackUrl (otra ruta o un prefijo)"
+        : options.CallbackKey is { Length: < SizerOptions.MinCallbackKeyLength } k
+            ? $"la clave tiene {k.Length} caracteres y pide al menos {SizerOptions.MinCallbackKeyLength}"
+        : null;
 }

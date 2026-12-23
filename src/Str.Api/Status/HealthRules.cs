@@ -21,7 +21,8 @@ public sealed record SizerHealthInput(
     SizerStatusSnapshot Status,
     SourceActivity Activity,
     DateTimeOffset RunStartedAt,
-    bool CallbackIsLocalWhileSizerIsRemote = false);
+    bool CallbackIsLocalWhileSizerIsRemote = false,
+    string? CallbackKeyRejected = null);
 
 /// <param name="Activity">Los eventos del PLC en el inbox; null si la base no respondió.</param>
 /// <param name="Heartbeats">El último latido de cada estación en esta corrida de STR; vacío hasta que llega el primero.</param>
@@ -59,6 +60,13 @@ public static class HealthRules
         if (!i.CallbackConfigured)
             return new(key, name, HealthState.Bad,
                 "La suscripción está encendida, pero falta Sizer:CallbackUrl: STR no se suscribe ni recibe eventos del Sizer.",
+                a.LastReceivedAt);
+        // STR rechaza cada callback con esa URL (401 o 404), aunque el Sizer acepte la suscripción: sin este aviso la salud
+        // mandaría a revisar la red, que está bien (ADR 0025).
+        if (i.CallbackKeyRejected is { } why)
+            return new(key, name, HealthState.Bad,
+                $"STR rechaza cada callback del Sizer: {why}. Los eventos solo entran por la recuperación. Cambia " +
+                "Sizer:CallbackUrl (la clave sale de openssl rand -hex 24) y reinicia STR.",
                 a.LastReceivedAt);
         // El Sizer acepta la suscripción con cualquier dirección: si apunta a localhost, nada falla y nada llega. Un
         // callback que ya llegó demuestra que sí sirve, como un simulador en esta misma PC configurado con su IP de red.
