@@ -109,6 +109,23 @@ public sealed class SizerCallbackEndpointTests(PostgresFixture pg) : IAsyncLifet
         Assert.Null(_status.Snapshot().LastCallbackAt);
     }
 
+    [Theory]
+    [InlineData("upper")]
+    [InlineData("last-char")]
+    public async Task A_wrong_key_of_the_same_length_is_401(string variant)
+    {
+        // Del mismo largo que la buena: la comparación tiene que ver cada carácter, con mayúsculas.
+        var client = await HostWithKey();
+        var wrong = variant == "upper" ? Key.ToUpperInvariant() : Key[..^1] + "x";
+
+        var response = await client.PostAsync($"{Path}/{wrong}", new StringContent(Event, Encoding.UTF8, "application/json"));
+
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, response.StatusCode);
+        await using var db = pg.CreateContext();
+        Assert.Empty(await db.Inbox.ToListAsync());
+        Assert.Null(_status.Snapshot().LastCallbackAt);
+    }
+
     [Fact]
     public async Task With_a_key_the_route_without_key_is_404_and_nothing_is_stored()
     {
