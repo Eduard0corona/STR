@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using Npgsql;
+using Str.Infrastructure.Identity;
 using Str.Api;
 using Str.Api.Hubs;
 using Str.Api.Security;
@@ -165,6 +167,24 @@ public sealed class DeviceTests(PostgresFixture pg) : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.Conflict,
             (await admin.PostAsJsonAsync("/api/admin/devices", new { name = " Recepción 1 ", views = new[] { "salud" } })).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_database_refuses_two_screens_with_the_same_name()
+    {
+        // La consulta previa del endpoint no basta con dos altas a la vez: el UNIQUE es la defensa, y el catch del
+        // endpoint lo reconoce por este nombre de restricción para contestar 409 y no 500.
+        await using var db = pg.CreateContext();
+        db.Devices.Add(new Device("Recepción 1", ["operacion"], "jefe", DateTimeOffset.UtcNow));
+        await db.SaveChangesAsync();
+        await using var other = pg.CreateContext();
+        other.Devices.Add(new Device("Recepción 1", ["salud"], "otro", DateTimeOffset.UtcNow));
+
+        var ex = await Assert.ThrowsAsync<DbUpdateException>(() => other.SaveChangesAsync());
+
+        var pgEx = Assert.IsType<PostgresException>(ex.InnerException);
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, pgEx.SqlState);
+        Assert.Equal("IX_devices_name", pgEx.ConstraintName);
     }
 
     [Fact]
