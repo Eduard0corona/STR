@@ -17,18 +17,29 @@ export function useSession() {
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
   const [expired, setExpired] = useState(false);
+  // STR no contestó (caído, reiniciándose con update.sh, o sin base): no es lo mismo que no tener sesión. La cookie
+  // puede seguir valiendo, así que la pantalla lo avisa y vuelve a preguntar sola.
+  const [unreachable, setUnreachable] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
       setMe(await getMe());
+      setUnreachable(false);
     } catch (e) {
-      // Sin sesión es lo normal al abrir; otro error (STR caído) también deja la pantalla de inicio, que lo dice.
-      if (!(e instanceof ApiError && e.status === 401)) console.warn("No se pudo consultar la sesión", e);
+      const noSession = e instanceof ApiError && e.status === 401;
+      if (!noSession) console.warn("No se pudo consultar la sesión", e);
+      setUnreachable(!noSession);
       setMe(null);
     } finally {
       setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (!unreachable) return;
+    const timer = window.setInterval(() => void refresh(), 15_000);
+    return () => window.clearInterval(timer);
+  }, [unreachable, refresh]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -62,6 +73,7 @@ export function useSession() {
   const login = useCallback(async (userName: string, password: string) => {
     const result = await apiLogin(userName, password);
     setExpired(false);
+    setUnreachable(false);
     setMe(result);
   }, []);
 
@@ -74,7 +86,7 @@ export function useSession() {
     }
   }, []);
 
-  return { me, loading, expired, login, logout, refresh };
+  return { me, loading, expired, unreachable, login, logout, refresh };
 }
 
 export type Session = ReturnType<typeof useSession>;

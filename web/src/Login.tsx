@@ -37,6 +37,12 @@ export default function Login({ session }: { session: Session }) {
           STR <span>Trazabilidad</span>
         </h1>
         {session.expired && <p className="msg warn">Tu sesión se cerró. Vuelve a entrar.</p>}
+        {session.unreachable && (
+          <p className="msg warn" role="status">
+            No se pudo contactar a STR. Se vuelve a intentar solo cada 15 segundos; si tu sesión sigue abierta, el
+            dashboard regresa sin que escribas la contraseña.
+          </p>
+        )}
         <label>
           Usuario
           <input
