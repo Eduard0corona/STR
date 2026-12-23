@@ -53,6 +53,7 @@ Para probarlo contra STR antes de programar el PLC, con los requests listos para
 | `202` | STR lo guardó, pero no alcanzó a decidir a tiempo. | Deja el bin detenido y consulta el estado ([2](#estado-de-una-lectura)). |
 | `400` | El request está mal formado: falta un campo o un valor no sirve. El cuerpo dice cuál. STR no guardó nada. | No lo reenvía igual: es un error de programación. Si era una lectura, no suelta el bin y lo trata como `failed` (sección 2, «Estado de una lectura»). |
 | `409` | El `requestId` ya se usó con otro contenido. STR no procesó nada. | Igual que con `400`, y no consulta el estado: ese `requestId` es de otra lectura, y la consulta daría el estado de aquella. |
+| `413` | El cuerpo pasa de 64 KB. STR no guardó nada y lo anota en su log y en la vista Técnico, como un `400`. | Igual que con `400`: reenviarlo no lo arregla. |
 | `503`, error de red o sin respuesta | STR no pudo guardarlo. | Lo guarda en el CSV y lo reenvía con el mismo `requestId`. Una lectura, solo si el operador acepta el bin; si lo rechaza, no la guarda (M5). |
 
 Toda respuesta de error trae `{ "error": "…" }` en español. STR deja en su log y en la vista Técnico cada request

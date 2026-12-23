@@ -194,7 +194,9 @@ public sealed class SizerCallbackEndpointTests(PostgresFixture pg) : IAsyncLifet
     {
         // 503 le dice al PLC «reenvíalo», y lo reenviaría de su CSV para siempre.
         await _host.DisposeAsync();
-        _host = await IntegrationEndpointsHost.StartAsync(pg.ConnectionString, _time, sizer: _status, kestrel: true);
+        var rejections = InMemoryRejectedRequestLog.Plc(_time);
+        _host = await IntegrationEndpointsHost.StartAsync(pg.ConnectionString, _time, sizer: _status, rejections: rejections,
+            kestrel: true);
         var content = new StreamContent(new MemoryStream(new byte[(int)IntegrationLimits.MaxBodyBytes + 1]));
         content.Headers.ContentLength = null;
         var request = new HttpRequestMessage(HttpMethod.Post, "/integrations/plc/v1/reception/reads") { Content = content };
@@ -203,6 +205,22 @@ public sealed class SizerCallbackEndpointTests(PostgresFixture pg) : IAsyncLifet
         var response = await _host.Client.SendAsync(request);
 
         Assert.Equal(System.Net.HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        // Queda en los rechazos que muestra la vista Técnico, como un 400.
+        Assert.Contains(await rejections.RecentAsync(10, CancellationToken.None), r => r.StatusCode == 413 && r.Endpoint.Contains("/reception/reads"));
+    }
+
+    [Fact]
+    public async Task A_plc_body_over_64_KB_with_its_length_is_413_and_recorded()
+    {
+        await _host.DisposeAsync();
+        var rejections = InMemoryRejectedRequestLog.Plc(_time);
+        _host = await IntegrationEndpointsHost.StartAsync(pg.ConnectionString, _time, sizer: _status, rejections: rejections);
+
+        var response = await _host.Client.PostAsync("/integrations/plc/v1/reception/reads",
+            new StringContent(new string('x', (int)IntegrationLimits.MaxBodyBytes + 1), Encoding.UTF8, "application/json"));
+
+        Assert.Equal(System.Net.HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        Assert.Contains(await rejections.RecentAsync(10, CancellationToken.None), r => r.StatusCode == 413);
     }
 
     [Fact]
