@@ -139,7 +139,7 @@ export default function Simulator({ onDone }: Props) {
   }
 
   const status = (requestId: string) => async () => {
-    const s = await getPlcReadStatus(STATION_IN, requestId);
+    const s = await getPlcReadStatus(requestId);
     const decided = s.decidedAt ? `, ${fullDate(s.decidedAt)}` : "";
     return `Estado de la lectura ${requestId}: ${READ_STATE[s.status]}${decided}.`;
   };

@@ -7,7 +7,8 @@
       "applicationUrl": "http://localhost:5080",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
-        "Auth__RequireHttps": "false"
+        "Auth__RequireHttps": "false",
+        "Simulator__Enabled": "true"
       }
     }
   }

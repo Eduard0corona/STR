@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Options;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
@@ -88,7 +89,7 @@ public static class AuthEndpoints
 
         await SignInAsync(http, signIn, user, time.GetUtcNow());
         await audit.RecordNowAsync(new AuditEvent(AuditActions.Login, "ok", UserName: user.UserName, Ip: Ip(http)), ct);
-        return Results.Ok(await MeOf(users, user));
+        return Results.Ok(await MeOf(http, users, user));
     }
 
     private static readonly Lazy<string> DummyHash =
@@ -106,8 +107,10 @@ public static class AuthEndpoints
             new AuthenticationProperties { IsPersistent = false });
     }
 
-    private static async Task<Me> MeOf(UserManager<StrUser> users, StrUser user) =>
-        new(user.UserName!, user.DisplayName, [.. await users.GetRolesAsync(user)], user.MustChangePassword, null, false);
+    // El dashboard muestra el Simulador solo con el interruptor encendido; la API lo exige igual (SimulatorEndpoints).
+    private static async Task<Me> MeOf(HttpContext http, UserManager<StrUser> users, StrUser user) =>
+        new(user.UserName!, user.DisplayName, [.. await users.GetRolesAsync(user)], user.MustChangePassword, null,
+            http.RequestServices.GetRequiredService<IOptions<SimulatorOptions>>().Value.Enabled);
 
     private static async Task<IResult> LogoutAsync(HttpContext http, AuditLog audit, CancellationToken ct)
     {
@@ -130,7 +133,7 @@ public static class AuthEndpoints
                 : Results.Ok(new Me(device.Name, device.Name, [], false, new DeviceInfo(device.Id, device.Name, device.Views), false));
         }
         var user = await users.GetUserAsync(http.User);
-        return user is null ? Results.Unauthorized() : Results.Ok(await MeOf(users, user));
+        return user is null ? Results.Unauthorized() : Results.Ok(await MeOf(http, users, user));
     }
 
     private static async Task<IResult> ChangePasswordAsync(ChangePasswordRequest request, HttpContext http,

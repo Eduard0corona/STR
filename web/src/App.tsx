@@ -37,7 +37,12 @@ export default function App() {
 }
 
 function Dashboard({ me, session }: { me: Me; session: Session }) {
-  const allowed = useMemo(() => VIEWS.filter((v) => canSee(me.roles, v.id)).map((v) => v.id), [me.roles]);
+  // El Simulador, además del rol, pide el interruptor encendido en el servidor (Simulator:Enabled).
+  const allowed = useMemo(
+    () =>
+      VIEWS.filter((v) => canSee(me.roles, v.id) && (v.id !== "simulador" || me.simulatorEnabled)).map((v) => v.id),
+    [me.roles, me.simulatorEnabled],
+  );
   const { status, data, error, warning, refresh, refreshBackground, clearWarning } = useOverview();
   const { view, go } = useView(allowed);
   const technical = allowed.includes("tecnico");

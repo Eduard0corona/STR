@@ -77,8 +77,11 @@ El aviso del dashboard es momentáneo: solo lo ven las pantallas abiertas, y el 
 queda es «Decisiones del panel con motivo», en la vista Técnico y en el diagnóstico: las 20 decisiones más recientes que
 STR no aplicó tal como llegaron. Si ahí aparece un bin liberado sin lote registrado, búscalo en la línea y sácalo.
 
-Mientras no haya otra forma, los lotes se registran desde el panel «Simulador de la línea», que se quita antes de
-producción (despliegue.md, «Pendiente»).
+Los lotes se registran en Operación, con el rol Supervisor («Registrar lote»).
+
+**«Simulador» en rojo en la salud.** El Simulador de la línea está encendido (`Simulator__Enabled=true`): lo que mande
+se liga con los packs, bins y pesos reales. Si no se está configurando la planta, quita la línea de
+`/etc/str/str.env` y reinicia STR (ADR 0026).
 
 **El peso de un bin no aparece, o quedó en otro bin.** Con el contrato provisional es un defecto conocido: el peso va a
 la lectura más antigua sin peso de la estación y se salta las que están en revisión. Con un bin en revisión, su peso

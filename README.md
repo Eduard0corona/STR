@@ -79,7 +79,9 @@ dotnet ef migrations bundle --project src/Str.Infrastructure --self-contained -r
 
 ## Simular el flujo
 
-Abre `http://localhost:5173` y entra a la vista «Simulador». El panel «Simulador de la línea» tiene los pasos en orden:
+Abre `http://localhost:5173` y entra a la vista «Simulador», con un usuario de Soporte o Admin. Solo aparece con
+`Simulator:Enabled` encendido, como en desarrollo (`launchSettings.json`); en planta viene apagado (ADR 0026). El panel
+«Simulador de la línea» tiene los pasos en orden:
 
 | Paso | Quién | Qué manda | Qué hace STR |
 |---|---|---|---|
@@ -90,7 +92,8 @@ Abre `http://localhost:5173` y entra a la vista «Simulador». El panel «Simula
 | 4 | PLC | Código, salida y peso del bin de salida | Liga bin con pack de esa salida y encola el envío al ERP. |
 
 Todos los pasos del PLC mandan lo mismo que mandará el PLC con el [contrato v1](docs/integraciones/plc-contrato-v1.md),
-con las estaciones `simulador` y `simulador-salida`. Una lectura en revisión se decide con «Continuar» o «Rechazar»
+pero por `/api/sim/plc/v1/…`, con la sesión y anotados en la bitácora; el servidor pone las estaciones `simulador` y
+`simulador-salida`. Una lectura en revisión se decide con «Continuar» o «Rechazar»
 (paso 1b), como el botón del panel de Rochin (ADR 0023).
 
 Casos que conviene probar:
@@ -195,7 +198,9 @@ Respuesta: `{ "accepted": true, "duplicate": false }`.
 - `GET /api/status` — salud de cada componente, huecos en que STR no estuvo corriendo y configuración sin secretos.
   Lee la base de STR y lo que STR registró de sus llamadas; no llama al Sizer (ADR 0016).
 - `GET /api/sizer/staged-batches`, `GET /api/sizer/outlets` — diagnóstico del Sizer, uso manual.
-- `POST /api/sim/pack-complete` — solo en desarrollo.
+- `POST /api/sim/plc/v1/reception/reads`, `GET …/reception/reads/{requestId}`, `POST …/reception/weights`,
+  `…/reception/decisions` y `…/outbound-bins` — el Simulador: Soporte o Admin, solo con `Simulator:Enabled`.
+- `POST /api/sim/pack-complete` — solo en desarrollo, y con `Simulator:Enabled`.
 - `/hubs/monitor` — SignalR. `GET /health`.
 
 ## Documentación

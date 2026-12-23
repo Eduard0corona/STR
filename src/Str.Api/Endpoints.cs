@@ -34,6 +34,7 @@ public static class Endpoints
         UserAdminEndpoints.Map(app);
         DeviceEndpoints.Map(app);
         AuditEndpoints.Map(app);
+        SimulatorEndpoints.Map(app);
         if (app.Environment.IsDevelopment()) MapSimulation(app);
         // Sin sesión no hay tiempo real: los avisos dicen qué bins y lotes cambian.
         app.MapHub<MonitorHub>("/hubs/monitor").RequireAuthorization(Policies.ViewOperation);
@@ -433,7 +434,11 @@ public static class Endpoints
 
             var added = await ingestor.IngestAsync(body, ct);
             return Results.Ok(new { ok = true, added });
-        }).RequireAuthorization(Policies.Simulator);
+        }).RequireAuthorization(Policies.Simulator)
+            .AddEndpointFilter(async (context, next) =>
+                context.HttpContext.RequestServices.GetRequiredService<IOptions<SimulatorOptions>>().Value.Enabled
+                    ? await next(context)
+                    : Results.NotFound());
     }
 }
 
