@@ -179,3 +179,12 @@ select { width: auto; max-width: 100%; }
 .user-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .audit-filter { padding-bottom: 8px; }
 .audit-filter input { width: 150px; }
+
+/* Pantallas registradas (ADR 0024) */
+.device-list { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
+.device-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 8px 0; border-top: 1px solid var(--rule); }
+.device-list li.revoked { opacity: 0.6; }
+.device-form { display: grid; gap: 8px; max-width: 28rem; }
+.screen-leave { margin-left: auto; }
+.screen-status { margin: 0 0 8px; }
