@@ -168,8 +168,9 @@ cambia los roles en la vista Usuarios; aplica en la siguiente acción, sin volve
 al recargar la página.
 
 **Un bin de un lote nuevo se queda en revisión.** El lote no está registrado. Un supervisor lo registra en Operación,
-en «Registrar lote», con el código tal como viene en la etiqueta; STR valida los bins que lleguen después (si el lote ya se cerró, siguen en revisión, E2). El
-que ya está detenido se libera con el botón del panel de Rochin (ADR 0023).
+en «Registrar lote», con el código tal como viene en la etiqueta; STR valida los bins que lleguen después. El que ya
+está detenido se libera con el botón del panel de Rochin (ADR 0023). Si el lote ya existía y está cerrado, el panel lo
+dice y sus bins siguen en revisión: liberar uno reabre el lote, y qué hacer con ellos está sin decidir (E15).
 
 **Alguien dejó la planta.** Desactívalo en la vista Usuarios: su sesión se cierra en su siguiente consulta y ya no
 puede entrar. Su conexión en tiempo real se cierra en cuanto se confirma el cambio, y su pantalla vuelve sola al inicio

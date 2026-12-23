@@ -9,7 +9,8 @@ function outcome(lot: RegisteredLot): { text: string; ok: boolean } {
   if (lot.created) return { text: `Lote ${lot.code} registrado. STR valida los bins que lleguen con ese código.`, ok: true };
   if (lot.status === "Closed")
     return {
-      text: `El lote ${lot.code} ya existe y está cerrado; no cambió nada. Sus bins se quedan en revisión y se liberan con el botón del panel de Rochin.`,
+      // No se recomienda liberarlos: liberar un bin de un lote cerrado lo reabre, y qué hacer está sin decidir (E15).
+      text: `El lote ${lot.code} ya existe y está cerrado; no cambió nada. Sus bins se quedan en revisión: liberar uno reabre el lote (pendiente de decidir, E15).`,
       ok: false,
     };
   return { text: `El lote ${lot.code} ya estaba registrado; no cambió nada.`, ok: true };
