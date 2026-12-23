@@ -181,6 +181,15 @@ permisos, a quien pase: para eso están las pantallas (ADR 0024).
 **Una pantalla que ya no se usa, o una PC que se perdió.** En Usuarios, «Pantallas de la planta», «Revocar»: sale en
 su siguiente consulta y deja de recibir el tiempo real. No se borra; la bitácora sigue diciendo cuál fue.
 
+**«Callback del Sizer con una clave equivocada» en el log.** Algo mandó a la ruta del callback con una clave que no es
+la de `Sizer__CallbackUrl`: el Sizer con la clave de antes, si se cambió y no ha vuelto a suscribirse (pasa sola cada
+`Sizer__ResubscribeMinutes`), o un equipo que no es el Sizer. No se guardó; lo que el Sizer haya mandado lo trae la
+recuperación (ADR 0017 y 0025).
+
+**«Clave del callback: sin clave», en Configuración de la vista Técnico.** `Sizer__CallbackUrl` termina en
+`/integrations/sizer/events`: cualquiera en la red puede mandar eventos del Sizer. Agrega una clave al final
+(`openssl rand -hex 24`) y reinicia STR (ADR 0025).
+
 **Alguien dejó la planta.** Desactívalo en la vista Usuarios: su sesión se cierra en su siguiente consulta y ya no
 puede entrar. Su conexión en tiempo real se cierra en cuanto se confirma el cambio, y su pantalla vuelve sola al inicio
 de sesión.

@@ -70,4 +70,98 @@ public sealed class SizerCallbackEndpointTests(PostgresFixture pg) : IAsyncLifet
         Assert.Equal(T0, _status.Snapshot().LastCallbackAt);
         Assert.Null(_status.Snapshot().LastLateRecoveryAt);
     }
+
+    private const string Key = "clave-del-callback-de-prueba-0123456789";
+    private const string Event = """{"Id":7,"EventName":"BatchChange","EventTime":"2026-12-08T07:00:00","EventArgs":{"BatchId":"7"}}""";
+
+    private async Task<HttpClient> HostWithKey()
+    {
+        await _host.DisposeAsync();
+        _host = await IntegrationEndpointsHost.StartAsync(pg.ConnectionString, _time, sizer: _status,
+            sizerCallbackUrl: $"http://172.16.50.130:5080{Path}/{Key}");
+        return _host.Client;
+    }
+
+    [Fact]
+    public async Task With_a_key_the_callback_on_its_route_is_stored()
+    {
+        var client = await HostWithKey();
+
+        var response = await client.PostAsync($"{Path}/{Key}", new StringContent(Event, Encoding.UTF8, "application/json"));
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        await using var db = pg.CreateContext();
+        Assert.Single(await db.Inbox.ToListAsync());
+        Assert.NotNull(_status.Snapshot().LastCallbackAt);
+    }
+
+    [Fact]
+    public async Task With_a_key_a_wrong_key_is_401_and_nothing_is_stored()
+    {
+        var client = await HostWithKey();
+
+        var response = await client.PostAsync($"{Path}/otra-clave", new StringContent(Event, Encoding.UTF8, "application/json"));
+
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, response.StatusCode);
+        await using var db = pg.CreateContext();
+        Assert.Empty(await db.Inbox.ToListAsync());
+        // Un request con la clave equivocada no es el Sizer: no cuenta como que el callback funciona.
+        Assert.Null(_status.Snapshot().LastCallbackAt);
+    }
+
+    [Fact]
+    public async Task With_a_key_the_route_without_key_is_404_and_nothing_is_stored()
+    {
+        var client = await HostWithKey();
+
+        var response = await client.PostAsync(Path, new StringContent(Event, Encoding.UTF8, "application/json"));
+
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+        await using var db = pg.CreateContext();
+        Assert.Empty(await db.Inbox.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Without_a_key_configured_a_route_with_key_is_404()
+    {
+        var response = await _client.PostAsync($"{Path}/cualquiera", new StringContent(Event, Encoding.UTF8, "application/json"));
+
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_integration_body_over_64_KB_is_413_and_not_stored()
+    {
+        var big = new string('x', (int)IntegrationLimits.MaxBodyBytes + 1);
+
+        var response = await PostAsync(big);
+
+        Assert.Equal(System.Net.HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        await using var db = pg.CreateContext();
+        Assert.Empty(await db.Inbox.ToListAsync());
+    }
+
+}
+
+/// <summary>De dónde sale la clave del callback y cómo se oculta.</summary>
+public sealed class SizerCallbackKeyTests
+{
+    [Theory]
+    [InlineData("http://172.16.50.130:5080/integrations/sizer/events/abc123", "abc123")]
+    [InlineData("http://172.16.50.130:5080/integrations/sizer/events/abc123/", "abc123")]
+    [InlineData("http://172.16.50.130:5080/integrations/sizer/events", null)]
+    [InlineData("http://172.16.50.130:5080/integrations/sizer/events/", null)]
+    [InlineData("http://172.16.50.130:5080/integrations/sizer/events/a/b", null)]
+    [InlineData("http://172.16.50.130:5080/otra/ruta/abc123", null)]
+    [InlineData("", null)]
+    public void The_key_is_the_segment_after_the_callback_path(string url, string? key) =>
+        Assert.Equal(key, new SizerOptions { CallbackUrl = url }.CallbackKey);
+
+    [Fact]
+    public void The_status_shows_the_callback_url_without_its_key()
+    {
+        var safe = Str.Api.Status.StatusConfig.SafeCallbackUrl("http://172.16.50.130:5080/integrations/sizer/events/clave-secreta");
+
+        Assert.Equal("http://172.16.50.130:5080/integrations/sizer/events/****", safe);
+    }
 }

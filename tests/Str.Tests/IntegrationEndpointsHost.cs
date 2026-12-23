@@ -32,7 +32,7 @@ public sealed class IntegrationEndpointsHost : IAsyncDisposable
     /// <summary>Solo los endpoints, con la base en <paramref name="connectionString"/> y sin procesar el inbox.</summary>
     public static Task<IntegrationEndpointsHost> StartAsync(
         string connectionString, TimeProvider time, SizerConnectionStatus? sizer = null, PlcConnectionStatus? plc = null,
-        PlcRejections? rejections = null, PlcOptions? plcOptions = null) =>
+        PlcRejections? rejections = null, PlcOptions? plcOptions = null, string? sizerCallbackUrl = null) =>
         new IntegrationEndpointsHost().StartAsync(services =>
         {
             services
@@ -41,6 +41,8 @@ public sealed class IntegrationEndpointsHost : IAsyncDisposable
                 .AddScoped<IStrDbContext>(sp => sp.GetRequiredService<StrDbContext>())
                 .AddSingleton<IInboxSignal, InboxSignal>();
             AddEndpointServices(services, time, sizer, plc, rejections, plcOptions);
+            // Como Program.cs (Configure<SizerOptions>): de aquí sale la clave del callback, si la lleva.
+            if (sizerCallbackUrl is not null) services.Configure<SizerOptions>(o => o.CallbackUrl = sizerCallbackUrl);
         });
 
     /// <summary>
@@ -95,6 +97,7 @@ public sealed class IntegrationEndpointsHost : IAsyncDisposable
         builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning);
         configure(builder.Services);
         _app = builder.Build();
+        IntegrationLimits.Use(_app);
         Endpoints.MapIntegrations(_app);
         Endpoints.MapPlcStations(_app);
         await _app.StartAsync();

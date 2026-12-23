@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Options;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -57,16 +59,42 @@ public static class Endpoints
         return await reader.ReadToEndAsync(ct);
     }
 
+    private static async Task<IResult> IngestSizerCallbackAsync(HttpRequest request, SizerEventIngestor ingestor,
+        SizerConnectionStatus status, ILogger log, CancellationToken ct)
+    {
+        // Para el estado del dashboard: el Sizer alcanzó la dirección del callback, venga lo que venga en el cuerpo.
+        status.CallbackReceived();
+        // La línea que dice en el log que el Sizer está mandando (despliegue.md, «Si no llegan eventos del Sizer»). El
+        // log de cada request ya no la da: lleva la ruta, y la ruta lleva la clave.
+        log.LogInformation("Callback del Sizer recibido desde {Ip}.", request.HttpContext.Connection.RemoteIpAddress);
+        await ingestor.IngestAsync(await ReadBodyAsync(request, ct), ct);
+        return Results.Ok();
+    }
+
     // Entradas de los equipos: guardar en inbox y responder de inmediato. Nunca procesar aquí.
     internal static void MapIntegrations(WebApplication app)
     {
-        app.MapPost("/integrations/sizer/events", async (HttpRequest request, SizerEventIngestor ingestor,
-            SizerConnectionStatus status, CancellationToken ct) =>
+        // El callback del Sizer. Con clave en Sizer:CallbackUrl (ADR 0025), solo entra por su ruta con esa clave; la ruta
+        // sin clave contesta 404, como si no existiera. Sin clave configurada, la ruta sin clave sigue como antes.
+        app.MapPost(SizerOptions.CallbackPath, async (HttpRequest request, SizerEventIngestor ingestor,
+            SizerConnectionStatus status, IOptions<SizerOptions> options, ILogger<SizerEventIngestor> log, CancellationToken ct) =>
+            options.Value.CallbackKey is not null
+                ? Results.NotFound()
+                : await IngestSizerCallbackAsync(request, ingestor, status, log, ct)).AllowAnonymous();
+
+        app.MapPost(SizerOptions.CallbackPath + "/{key}", async (string key, HttpRequest request, SizerEventIngestor ingestor,
+            SizerConnectionStatus status, IOptions<SizerOptions> options, ILogger<SizerEventIngestor> log, CancellationToken ct) =>
         {
-            // Para el estado del dashboard: el Sizer alcanzó la dirección del callback, venga lo que venga en el cuerpo.
-            status.CallbackReceived();
-            await ingestor.IngestAsync(await ReadBodyAsync(request, ct), ct);
-            return Results.Ok();
+            var expected = options.Value.CallbackKey;
+            if (expected is null) return Results.NotFound();
+            if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(expected)))
+            {
+                // Sin la clave en el log: ni la buena ni la que llegó, que puede ser la vieja tras cambiarla.
+                log.LogWarning("Callback del Sizer con una clave equivocada desde {Ip}: no se guardó.",
+                    request.HttpContext.Connection.RemoteIpAddress);
+                return Results.Unauthorized();
+            }
+            return await IngestSizerCallbackAsync(request, ingestor, status, log, ct);
         }).AllowAnonymous();
 
         app.MapPost("/integrations/plc/events", async (HttpRequest request, PlcEventIngestor ingestor,

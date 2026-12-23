@@ -87,6 +87,10 @@ builder.Services.AddSingleton(backupOptions);
 builder.Services.AddSingleton(new BackupMonitor(backupOptions));
 builder.Services.AddSingleton(new CertificateMonitor(builder.Configuration[CertificateMonitor.PathKey]));
 
+// El log de cada request lleva la ruta, y la del callback del Sizer lleva su clave (ADR 0025): este log solo con
+// advertencias. En código, después de la configuración, para que appsettings no lo vuelva a encender sin querer.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+
 var app = builder.Build();
 
 // En desarrollo aplica las migraciones; en planta solo comprueba que estén aplicadas (ver DatabaseStartup).
@@ -101,6 +105,7 @@ await using (var scope = app.Services.CreateAsyncScope())
 
 SecurityHeaders.Use(app);
 HttpsForPeople.Use(app);
+IntegrationLimits.Use(app);
 DashboardFiles.Use(app);
 app.UseStrAuth();
 AuthEndpoints.Map(app);

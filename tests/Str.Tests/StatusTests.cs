@@ -456,14 +456,27 @@ public sealed class StatusConfigTests
     }
 
     [Fact]
+    public void The_callback_key_is_never_shown_only_whether_there_is_one()
+    {
+        var sizer = new SizerOptions { CallbackUrl = "http://172.16.50.130:5080/integrations/sizer/events/k-0123456789abcdef0123456789" };
+
+        var json = Json(Config(), sizer);
+
+        Assert.DoesNotContain("k-0123456789abcdef0123456789", json);
+        Assert.Contains("/integrations/sizer/events/****", json);
+        Assert.Contains("configurada", json);
+    }
+
+    [Fact]
     public void Urls_lose_any_user_or_password_and_invalid_ones_are_not_echoed()
     {
-        var sizer = new SizerOptions { BaseUrl = "http://admin:clave@192.168.1.50:8001/", CallbackUrl = "no-es-url clave2" };
+        // Contraseñas que no se confundan con texto de la pantalla («Clave del callback: sin clave»).
+        var sizer = new SizerOptions { BaseUrl = "http://admin:pw-secreta-1@192.168.1.50:8001/", CallbackUrl = "no-es-url pw-secreta-2" };
 
         var json = Json(Config(), sizer);
 
         Assert.Contains("http://192.168.1.50:8001/", json);
-        Assert.DoesNotContain("clave", json);
+        Assert.DoesNotContain("pw-secreta", json);
         Assert.DoesNotContain("admin", json);
     }
 

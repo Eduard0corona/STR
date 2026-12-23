@@ -152,7 +152,7 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (506 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
+- `dotnet test Str.slnx` pasa completo (520 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
@@ -227,7 +227,7 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
   cierra a los 30 min sin uso (los refrescos mandan `X-STR-Background: 1` y no cuentan) o a las 12 h, y en cada request
   se revisa que el usuario siga activo. Contraseña de 12 o más, sin las comunes; bloqueo de 5 intentos por 15 min.
   La bitácora (`audit_log`) solo admite inserciones (trigger). El primer administrador se crea con `deploy/admin.sh`;
-  `update.sh` comprueba con `/health/ready`. Por HTTP solo quedan `/integrations/*` y `/health`; lo demás va a HTTPS. Las integraciones todavía no piden clave (fase 4). Registrar lotes pide Supervisor: el panel «Registrar
+  `update.sh` comprueba con `/health/ready`. Por HTTP solo quedan `/integrations/*` y `/health`; lo demás va a HTTPS. El PLC todavía no manda clave (fase 4, M15). Registrar lotes pide Supervisor: el panel «Registrar
   lote» de Operación (solo con ese rol) acepta hasta 100 caracteres, sin caracteres de control, y lista los
   registrados que todavía no corren.
 - Pantallas de la planta (ADR 0024, fase 3 de seguridad, sin PIN): un administrador da de alta una pantalla (nombre
@@ -236,6 +236,12 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
   (`Pantalla:operacion`, `Pantalla:salud`) y no cambia nada; `GET /api/health` le da solo el nombre y el color de cada componente, sin su mensaje.
   Revocarla la saca en su siguiente consulta y cierra su tiempo real (`StrUserIdProvider` agrupa sus conexiones como
   `device:id`). Tabla `devices`, nombre `UNIQUE`.
+- Clave del callback del Sizer (ADR 0025, fase 4 de seguridad, primera parte): el último tramo de `Sizer:CallbackUrl`
+  (`…/integrations/sizer/events/<clave>`). Con clave, el callback solo entra por esa ruta (`401` con otra clave, `404`
+  sin ella); sin clave, la ruta sin clave sigue como antes y la vista Técnico lo dice. La clave sale enmascarada en
+  Técnico, el diagnóstico y el log; el log de cada request de ASP.NET Core queda en advertencias (en código) y cada
+  callback deja «Callback del Sizer recibido desde <IP>». Todo `/integrations` tiene un tope de 64 KB (`413`). Falta
+  la clave del PLC (M15) y cerrar `/integrations` en el puerto HTTPS, que hoy usa el Simulador.
 - Antes de salir a producción hay que quitar el panel «Simulador de la línea». En planta lo que manda se liga con los
   packs, bins y pesos reales, así que no se usa en cuanto pase fruta. Los lotes ya no dependen de él: se registran en
   Operación (E1 y E17 pueden cambiar de dónde salen). Detalle en `docs/despliegue.md`, «Pendiente».

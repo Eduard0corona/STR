@@ -106,6 +106,8 @@ El resto de SizerService son lecturas de métricas por carril, etiquetas, muestr
 ## 5. Lo que la especificación no dice
 
 - El cuerpo exacto del POST que el Sizer hace a `callbackUri`. Ya se capturó (abajo).
+- Si el Sizer acepta un `callbackUri` con un tramo más al final, la clave del callback de STR (ADR 0025). Es una URL
+  común, pero falta probarlo con el simulador y con el Sizer real.
 - Ningún endpoint relaciona un bin físico con un pack. Ese dato solo puede venir del PLC.
 - No hay endpoint para enviar el Pack complete por Modbus.
 

@@ -37,7 +37,8 @@ public static class StatusConfig
             new("Sizer",
             [
                 new("Sizer:BaseUrl", "Dirección del Sizer", SafeUrl(sizer.BaseUrl)),
-                new("Sizer:CallbackUrl", "Dirección de STR vista desde el Sizer", SafeUrl(sizer.CallbackUrl)),
+                new("Sizer:CallbackUrl", "Dirección de STR vista desde el Sizer", SafeCallbackUrl(sizer.CallbackUrl)),
+                new("Sizer:CallbackUrl (clave)", "Clave del callback", CallbackKeyState(sizer.CallbackKey)),
                 new("Sizer:SubscribeOnStartup", "Suscribirse al arrancar", YesNo(sizer.SubscribeOnStartup)),
                 new("Sizer:Events", "Eventos", sizer.Events.Length == 0 ? "ninguno" : string.Join(", ", sizer.Events.Distinct())),
                 new("Sizer:ResubscribeMinutes", "Repetir la suscripción cada", $"{sizer.ResubscribeMinutes} min"),
@@ -82,6 +83,25 @@ public static class StatusConfig
     private static string YesNo(bool value) => value ? "sí" : "no";
 
     /// <summary>La URL sin usuario ni contraseña. Si no es una URL válida, no se muestra su texto.</summary>
+    /// <summary>
+    /// La URL del callback sin la clave: «…/integrations/sizer/events/****». La clave no sale en la vista Técnico, en el
+    /// diagnóstico ni en el log; quien la tiene puede meter eventos falsos al inbox.
+    /// </summary>
+    /// <summary>Si el callback lleva clave, sin decir cuál. Una corta se adivina; 24 caracteres son el mínimo razonable.</summary>
+    public static string CallbackKeyState(string? key) =>
+        key is null ? "sin clave: cualquiera en la red puede mandar eventos del Sizer"
+        : key.Length < MinCallbackKeyLength ? $"corta ({key.Length} caracteres; usa al menos {MinCallbackKeyLength})"
+        : "configurada";
+
+    public const int MinCallbackKeyLength = 24;
+
+    public static string SafeCallbackUrl(string url)
+    {
+        var safe = SafeUrl(url);
+        var at = safe.IndexOf(SizerOptions.CallbackPath + "/", StringComparison.Ordinal);
+        return at < 0 ? safe : safe[..(at + SizerOptions.CallbackPath.Length + 1)] + "****";
+    }
+
     public static string SafeUrl(string url)
     {
         if (string.IsNullOrWhiteSpace(url)) return "sin configurar";

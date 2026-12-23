@@ -180,7 +180,9 @@ Respuesta: `{ "accepted": true, "duplicate": false }`.
 
 ## Endpoints
 
-- `POST /integrations/plc/events`, `POST /integrations/sizer/events` — entradas de equipos; guardan en inbox.
+- `POST /integrations/plc/events`, `POST /integrations/sizer/events/{clave}` — entradas de equipos; guardan en inbox.
+  La clave del Sizer es el último tramo de `Sizer:CallbackUrl` (ADR 0025); sin clave configurada, la ruta es
+  `/integrations/sizer/events`. Todo `/integrations` rechaza cuerpos de más de 64 KB con `413`.
 - `GET /api/admin/devices`, `POST /api/admin/devices`, `POST /api/admin/devices/{id}/revoke`,
   `POST /api/admin/devices/{id}/register-this` — administrador: las pantallas de la planta (ADR 0024).
 - `GET /api/health` — el nombre y el color de cada componente, sin su mensaje ni configuración: supervisor, Soporte, Admin y pantallas de salud.
