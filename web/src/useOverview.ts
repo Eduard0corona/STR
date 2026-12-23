@@ -62,7 +62,13 @@ export function useOverview() {
       setStatus("conectado");
       refreshBackground();
     });
-    connection.onclose(() => setStatus("desconectado"));
+    // STR cierra la conexión cuando un administrador desactiva al usuario o le cambia los roles, y la reconexión
+    // automática se rinde con un 401. Se vuelve a pedir el overview: si la sesión ya no vale, el 401 lleva al inicio de
+    // sesión; si STR no contesta, queda el error y su reintento. Al desmontar (cancelled) no hace falta.
+    connection.onclose(() => {
+      setStatus("desconectado");
+      if (!cancelled) refreshBackground();
+    });
 
     let cancelled = false;
     connection

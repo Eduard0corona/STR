@@ -168,8 +168,8 @@ cambia los roles en la vista Usuarios; aplica en la siguiente acción, sin volve
 al recargar la página.
 
 **Alguien dejó la planta.** Desactívalo en la vista Usuarios: su sesión se cierra en su siguiente consulta y ya no
-puede entrar. Un aviso en tiempo real que ya estaba conectado puede seguir llegándole a esa pestaña hasta que la cierre;
-el dashboard lo saca al inicio de sesión con la siguiente consulta.
+puede entrar. Su conexión en tiempo real se cierra en cuanto se confirma el cambio, y su pantalla vuelve sola al inicio
+de sesión.
 No se borra: la bitácora conserva lo que hizo. No se puede desactivar al último administrador activo.
 
 **¿Quién liberó este bin?** Un bin se libera o se rechaza con el botón del panel de Rochin (ADR 0023), no desde STR:
