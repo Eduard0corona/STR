@@ -108,13 +108,19 @@ public sealed class DeviceTests(PostgresFixture pg) : IAsyncLifetime
     {
         var admin = await _host.SignedInAs("jefe", Roles.Admin);
         var id = await CreateDevice(admin, "Pasillo", "operacion");
+        await using var db = pg.CreateContext();
+        var device = await db.Devices.SingleAsync(d => d.Id == id);
         var hubs = _host.Services.GetRequiredService<HubSessions>();
-        var screen = new FakeConnection(StrUserIdProvider.DeviceKey(id));
+        // El identificador sale del principal de la pantalla, como lo arma SignalR con StrUserIdProvider: sin él, la
+        // conexión no quedaría registrada y revocarla no la cerraría.
+        var screenId = StrUserIdProvider.UserIdOf(DeviceClaims.Principal(device, DateTimeOffset.UtcNow));
+        Assert.Equal(StrUserIdProvider.DeviceKey(id), screenId);
+        var screen = new FakeConnection(screenId!);
         var person = new FakeConnection("1");
         hubs.Add(screen);
         hubs.Add(person);
 
-        await admin.PostAsync($"/api/admin/devices/{id}/revoke", null);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsync($"/api/admin/devices/{id}/revoke", null)).StatusCode);
 
         Assert.True(screen.Aborted);
         Assert.False(person.Aborted);

@@ -83,7 +83,9 @@ public sealed class StrUserIdProvider : IUserIdProvider
 {
     public static string DeviceKey(long id) => "device:" + id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    public string? GetUserId(HubConnectionContext connection) =>
-        connection.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
-        ?? (Str.Api.Security.DeviceClaims.IdOf(connection.User) is { } id ? DeviceKey(id) : null);
+    public string? GetUserId(HubConnectionContext connection) => UserIdOf(connection.User);
+
+    public static string? UserIdOf(System.Security.Claims.ClaimsPrincipal user) =>
+        user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+        ?? (Str.Api.Security.DeviceClaims.IdOf(user) is { } id ? DeviceKey(id) : null);
 }
