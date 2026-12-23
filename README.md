@@ -198,6 +198,7 @@ Respuesta: `{ "accepted": true, "duplicate": false }`.
 - `GET /api/status` — salud de cada componente, huecos en que STR no estuvo corriendo y configuración sin secretos.
   Lee la base de STR y lo que STR registró de sus llamadas; no llama al Sizer (ADR 0016).
 - `GET /api/sizer/staged-batches`, `GET /api/sizer/outlets` — diagnóstico del Sizer, uso manual.
+- `POST /api/sim/lots` — el paso 0 del Simulador: registra el lote esperado, como `POST /api/lots`, para Soporte o Admin.
 - `POST /api/sim/plc/v1/reception/reads`, `GET …/reception/reads/{requestId}`, `POST …/reception/weights`,
   `…/reception/decisions` y `…/outbound-bins` — el Simulador: Soporte o Admin, solo con `Simulator:Enabled`.
 - `POST /api/sim/pack-complete` — solo en desarrollo, y con `Simulator:Enabled`.

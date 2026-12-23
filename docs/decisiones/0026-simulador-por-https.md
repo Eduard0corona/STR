@@ -16,6 +16,9 @@ PLC, que no piden sesión. Eso tenía tres problemas:
 - El Simulador va por `/api/sim/plc/v1/…` (lectura, estado de la lectura, peso, decisión y bin de salida), con la
   sesión y la política `Simulator` (Soporte o Admin). Por dentro llama a `PlcReception`, como el PLC: entra al inbox con
   la clave `v1:estación:requestId`.
+- El paso 0, registrar el lote esperado, va por `/api/sim/lots`: el mismo registro y la misma entrada de bitácora
+  (`lot-registered`) que «Registrar lote» de Operación, pero con la política del Simulador. `/api/lots` sigue pidiendo
+  Supervisor.
 - La estación la pone el servidor: `simulador` para la recepción y `simulador-salida` para el bin de salida. El
   Simulador no puede hacerse pasar por una estación real.
 - Cada paso queda en la bitácora (`simulator-step`): quién, la estación con el `requestId`, el paso y el código HTTP.

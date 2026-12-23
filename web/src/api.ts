@@ -210,6 +210,8 @@ export type RegisteredLot = { ok: true; created: boolean; code: string; status: 
 export const registerLotDetailed = (code: string) =>
   request<RegisteredLot>("/api/lots", { body: { code } });
 export const registerLot = (code: string) => send("/api/lots", { code });
+/** El paso 0 del Simulador: el mismo registro, para Soporte y Admin con el interruptor encendido (ADR 0026). */
+export const simulateRegisterLot = (code: string) => send("/api/sim/lots", { code });
 
 // ---------- Contrato v1 del PLC (docs/integraciones/plc-contrato-v1.md), para el simulador ----------
 

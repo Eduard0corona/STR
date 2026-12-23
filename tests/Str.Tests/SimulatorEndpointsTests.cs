@@ -104,6 +104,38 @@ public sealed class SimulatorEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         Assert.StartsWith("v1:simulador-salida:7", Assert.Single(await db.Inbox.ToListAsync()).MessageKey);
     }
 
+    [Theory]
+    [InlineData(Roles.Soporte)]
+    [InlineData(Roles.Admin)]
+    public async Task Step_0_registers_the_lot_for_support_and_admin_with_its_audit_entry(string role)
+    {
+        var client = await As(role);
+
+        var response = await client.PostAsJsonAsync("/api/sim/lots", new { code = "L-SIM-0" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True((await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("created").GetBoolean());
+        await using var db = pg.CreateContext();
+        Assert.True(await db.Lots.AnyAsync(l => l.Code == "L-SIM-0"));
+        Assert.True(await db.AuditLog.AnyAsync(a => a.Action == "lot-registered" && a.Target == "L-SIM-0" && a.UserName == "sim1"));
+        // Operación sigue pidiendo Supervisor: el paso 0 no abre /api/lots.
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/lots", new { code = "L-SIM-1" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Step_0_follows_the_switch_and_the_roles()
+    {
+        var supervisor = await As(Roles.Supervisor);
+        Assert.Equal(HttpStatusCode.Forbidden, (await supervisor.PostAsJsonAsync("/api/sim/lots", new { code = "L-X" })).StatusCode);
+
+        await _host.DisposeAsync();
+        await Start(enabled: false);
+        var admin = await As(Roles.Admin);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync("/api/sim/lots", new { code = "L-X" })).StatusCode);
+        await using var db = pg.CreateContext();
+        Assert.Empty(await db.Lots.ToListAsync());
+    }
+
     [Fact]
     public async Task Each_step_is_audited_with_who_did_it()
     {

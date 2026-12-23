@@ -152,7 +152,7 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (561 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
+- `dotnet test Str.slnx` pasa completo (564 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
@@ -242,7 +242,7 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
   Técnico, el diagnóstico y el log; el log de cada request de ASP.NET Core queda en advertencias (en código) y cada
   callback deja «Callback del Sizer recibido desde <IP>». Todo `/integrations` tiene un tope de 64 KB (`413`). Falta
   la clave del PLC (M15) y cerrar `/integrations` en el puerto HTTPS, que depende de por dónde mande el PLC por HTTPS.
-- El panel «Simulador de la línea» (ADR 0026) va por `/api/sim/plc/v1/…` con la sesión (Soporte o Admin), entra al inbox
+- El panel «Simulador de la línea» (ADR 0026) va por `/api/sim/plc/v1/…` con la sesión (Soporte o Admin; el paso 0 registra el lote por `/api/sim/lots`), entra al inbox
   como las estaciones `simulador` y `simulador-salida` que pone el servidor, y cada paso queda en la bitácora. Viene
   apagado (`Simulator:Enabled`; en desarrollo lo enciende `launchSettings.json`): apagado, `/api/sim` da `404` y la
   vista no aparece; encendido, la salud muestra «Simulador» en rojo. En planta lo que manda se liga con los packs, bins

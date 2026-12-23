@@ -30,11 +30,16 @@ public static class SimulatorEndpoints
     public static void Map(WebApplication app)
     {
         // Apagado, ni un administrador lo ve: 404, como si no existiera.
-        var sim = app.MapGroup(Prefix + "/plc/v1").RequireAuthorization(Policies.Simulator)
+        var root = app.MapGroup(Prefix).RequireAuthorization(Policies.Simulator)
             .AddEndpointFilter(async (context, next) =>
                 context.HttpContext.RequestServices.GetRequiredService<IOptions<SimulatorOptions>>().Value.Enabled
                     ? await next(context)
                     : Results.NotFound());
+
+        // Paso 0: el lote esperado. Registrar lotes en Operación pide Supervisor; aquí lo hace quien usa el Simulador.
+        root.MapPost("/lots", Endpoints.RegisterLotAsync);
+
+        var sim = root.MapGroup("/plc/v1");
 
         sim.MapPost("/reception/reads", (HttpContext http, PlcReception reception, AuditLog audit, ILogger<PlcReception> log,
             CancellationToken ct) => StepAsync(http, audit, log, ReceptionStation, "lectura", body => reception.ReadAsync(body, ct), ct));

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import {
   getPlcReadStatus,
-  registerLot,
+  simulateRegisterLot,
   sendPlcDecision,
   sendPlcOutboundBin,
   sendPlcRead,
@@ -16,9 +16,8 @@ import {
 } from "./api";
 import { fullDate, kg } from "./format";
 
-// PENDIENTE: quitar este panel antes de salir a producción. En planta lo que manda se liga con los packs, bins y pesos
-// reales, así que no se usa en cuanto pase fruta. Hoy es además la única forma de registrar lotes desde el dashboard
-// (docs/despliegue.md, «Pendiente»).
+// En planta lo que manda se liga con los packs, bins y pesos reales, así que no se enciende en cuanto pase fruta: viene
+// apagado (Simulator:Enabled, ADR 0026), y encendido la salud lo muestra en rojo. Los lotes se registran en Operación.
 
 type Props = { onDone: () => void };
 
@@ -161,7 +160,7 @@ export default function Simulator({ onDone }: Props) {
         contrato v1 del PLC, con las estaciones <code>{STATION_IN}</code> y <code>{STATION_OUT}</code>.
       </p>
 
-      <form onSubmit={submit(() => void run(() => registerLot(lotCode)))}>
+      <form onSubmit={submit(() => void run(() => simulateRegisterLot(lotCode)))}>
         <span className="step">0</span>
         <label htmlFor="sim-lot">Lote esperado</label>
         <input id="sim-lot" value={lotCode} onChange={(e) => setLotCode(e.target.value)} />
