@@ -10,6 +10,12 @@ public sealed class SizerOptions
     public const string CallbackPath = "/integrations/sizer/events";
 
     /// <summary>
+    /// Una clave más corta se adivina, o es el marcador «CLAVE» de deploy/str.env.example que nadie cambió: STR rechaza el
+    /// callback con ella en lugar de aceptar una clave que está en el repositorio.
+    /// </summary>
+    public const int MinCallbackKeyLength = 24;
+
+    /// <summary>
     /// URL de STR vista desde la PC del Sizer, con la clave del callback como último tramo:
     /// http://192.168.1.60:5080/integrations/sizer/events/&lt;clave&gt;. La API del Sizer no autentica ni manda headers
     /// propios; la clave en la ruta es lo único que distingue al Sizer de cualquiera en la red (ADR 0025).

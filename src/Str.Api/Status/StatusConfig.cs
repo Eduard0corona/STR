@@ -93,10 +93,9 @@ public static class StatusConfig
     /// <summary>Si el callback lleva clave, sin decir cuál. Una corta se adivina; 24 caracteres son el mínimo razonable.</summary>
     public static string CallbackKeyState(string? key) =>
         key is null ? "sin clave: cualquiera en la red puede mandar eventos del Sizer"
-        : key.Length < MinCallbackKeyLength ? $"corta ({key.Length} caracteres; usa al menos {MinCallbackKeyLength})"
+        : key.Length < SizerOptions.MinCallbackKeyLength
+            ? $"corta ({key.Length} caracteres; usa al menos {SizerOptions.MinCallbackKeyLength}): STR rechaza el callback"
         : "configurada";
-
-    public const int MinCallbackKeyLength = 24;
 
     public static string SafeCallbackUrl(string url)
     {

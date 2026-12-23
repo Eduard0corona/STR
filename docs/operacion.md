@@ -192,6 +192,10 @@ viene en la línea del log.
 `/integrations/sizer/events/<clave>` (otra ruta, un prefijo, un error de captura): STR rechaza el callback hasta
 corregirla, y los eventos solo entran por la recuperación (ADR 0025).
 
+**«Clave del callback: corta», en Configuración.** La clave de `Sizer__CallbackUrl` tiene menos de 24 caracteres, o
+quedó el marcador `CLAVE` de la plantilla: STR rechaza el callback y los eventos solo entran por la recuperación.
+Cámbiala por una de `openssl rand -hex 24` y reinicia STR (ADR 0025).
+
 **«Clave del callback: sin clave», en Configuración de la vista Técnico.** `Sizer__CallbackUrl` termina en
 `/integrations/sizer/events`: cualquiera en la red puede mandar eventos del Sizer. Agrega una clave al final
 (`openssl rand -hex 24`) y reinicia STR (ADR 0025).

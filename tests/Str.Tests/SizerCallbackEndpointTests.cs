@@ -134,9 +134,9 @@ public sealed class SizerCallbackEndpointTests(PostgresFixture pg) : IAsyncLifet
     {
         await _host.DisposeAsync();
         _host = await IntegrationEndpointsHost.StartAsync(pg.ConnectionString, _time, sizer: _status,
-            sizerCallbackUrl: $"http://172.16.50.130:5080{Path}/Ab3/xYz+clave=base64");
+            sizerCallbackUrl: $"http://172.16.50.130:5080{Path}/Ab3/xYz+clave=base64-0123456789abcd");
 
-        var response = await _host.Client.PostAsync($"{Path}/Ab3/xYz+clave=base64", new StringContent(Event, Encoding.UTF8, "application/json"));
+        var response = await _host.Client.PostAsync($"{Path}/Ab3/xYz+clave=base64-0123456789abcd", new StringContent(Event, Encoding.UTF8, "application/json"));
 
         Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
     }
@@ -154,6 +154,25 @@ public sealed class SizerCallbackEndpointTests(PostgresFixture pg) : IAsyncLifet
         Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
         await using var db = pg.CreateContext();
         Assert.Single(await db.Inbox.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData("CLAVE")]
+    [InlineData("corta-de-23-caracteres!")]
+    public async Task A_short_key_or_the_template_placeholder_is_rejected(string key)
+    {
+        // «CLAVE» es el marcador de deploy/str.env.example: está en el repositorio, no es una clave.
+        await _host.DisposeAsync();
+        _host = await IntegrationEndpointsHost.StartAsync(pg.ConnectionString, _time, sizer: _status,
+            sizerCallbackUrl: $"http://172.16.50.130:5080{Path}/{key}");
+
+        var withKey = await _host.Client.PostAsync($"{Path}/{key}", new StringContent(Event, Encoding.UTF8, "application/json"));
+        var withoutKey = await _host.Client.PostAsync(Path, new StringContent(Event, Encoding.UTF8, "application/json"));
+
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, withKey.StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, withoutKey.StatusCode);
+        await using var db = pg.CreateContext();
+        Assert.Empty(await db.Inbox.ToListAsync());
     }
 
     [Fact]

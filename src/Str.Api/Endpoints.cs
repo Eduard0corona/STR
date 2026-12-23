@@ -88,6 +88,12 @@ public static class Endpoints
         {
             var expected = options.Value.CallbackKey;
             if (expected is null) return Results.NotFound();
+            if (expected.Length < SizerOptions.MinCallbackKeyLength)
+            {
+                log.LogWarning("La clave de Sizer:CallbackUrl tiene menos de {Min} caracteres: se rechaza el callback hasta cambiarla.",
+                    SizerOptions.MinCallbackKeyLength);
+                return Results.Unauthorized();
+            }
             // Como CallbackKey: una «/» al final de Sizer:CallbackUrl no es parte de la clave, y el Sizer manda con ella.
             key = key.TrimEnd('/');
             if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(expected)))
