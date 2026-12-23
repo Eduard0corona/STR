@@ -19,6 +19,12 @@ public sealed class PlcRejections(IRejectedRequestLog store, TimeProvider time, 
     public const int MaxReasonLength = 300;
 
     /// <summary>
+    /// La columna tiene 100; Clean agrega «…» al recortar. El endpoint ya no es siempre una constante del código: el del
+    /// tope de 64 KB es la ruta que mandó quien sea (IntegrationLimits).
+    /// </summary>
+    public const int MaxEndpointLength = 99;
+
+    /// <summary>
     /// Cuánto espera a la base antes de contestar. El PLC recibe su 400 o su 409 de todos modos: si la base no responde,
     /// el rechazo queda solo en el log, y el PLC no espera de más por un registro que no cambia la trazabilidad.
     /// </summary>
@@ -27,7 +33,7 @@ public sealed class PlcRejections(IRejectedRequestLog store, TimeProvider time, 
     public async Task<PlcRejection> RecordAsync(string endpoint, int statusCode, string? station, string? requestId, string reason)
     {
         var rejection = new PlcRejection(
-            time.GetUtcNow(), endpoint, statusCode, Clean(station, MaxIdLength), Clean(requestId, MaxIdLength),
+            time.GetUtcNow(), Clean(endpoint, MaxEndpointLength) ?? "", statusCode, Clean(station, MaxIdLength), Clean(requestId, MaxIdLength),
             Clean(reason, MaxReasonLength) ?? "");
         log?.LogWarning("Request del PLC rechazado con {StatusCode} en {Endpoint} (estación {Station}, id {RequestId}): {Reason}",
             rejection.StatusCode, rejection.Endpoint, rejection.Station, rejection.RequestId, rejection.Reason);

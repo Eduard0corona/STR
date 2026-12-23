@@ -278,6 +278,24 @@ public sealed class SizerCallbackEndpointTests(PostgresFixture pg) : IAsyncLifet
     }
 
     [Fact]
+    public async Task An_oversized_request_to_a_made_up_plc_path_is_recorded_clean_and_short()
+    {
+        // La ruta la decide quien manda: no puede partir una línea del diagnóstico ni pasar del largo de la columna.
+        await _host.DisposeAsync();
+        var rejections = InMemoryRejectedRequestLog.Plc(_time);
+        _host = await IntegrationEndpointsHost.StartAsync(pg.ConnectionString, _time, sizer: _status, rejections: rejections);
+        var path = "/integrations/plc/" + new string('a', 150) + "%0Arenglon-falso";
+
+        var response = await _host.Client.PostAsync(path,
+            new StringContent(new string('x', (int)IntegrationLimits.MaxBodyBytes + 1), Encoding.UTF8, "application/json"));
+
+        Assert.Equal(System.Net.HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        var rejection = Assert.Single(await rejections.RecentAsync(10, CancellationToken.None));
+        Assert.True(rejection.Endpoint.Length <= 100, rejection.Endpoint);
+        Assert.DoesNotContain('\n', rejection.Endpoint);
+    }
+
+    [Fact]
     public async Task An_integration_body_over_64_KB_is_413_and_not_stored()
     {
         var big = new string('x', (int)IntegrationLimits.MaxBodyBytes + 1);
