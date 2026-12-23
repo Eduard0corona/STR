@@ -28,14 +28,15 @@ public sealed class IntegrationEndpointsHost : IAsyncDisposable
     private WebApplication _app = null!;
 
     public HttpClient Client { get; private set; } = null!;
+    private ILoggerProvider? _logs;
     public IServiceProvider Services => _app.Services;
 
     /// <summary>Solo los endpoints, con la base en <paramref name="connectionString"/> y sin procesar el inbox.</summary>
     public static Task<IntegrationEndpointsHost> StartAsync(
         string connectionString, TimeProvider time, SizerConnectionStatus? sizer = null, PlcConnectionStatus? plc = null,
         PlcRejections? rejections = null, PlcOptions? plcOptions = null, string? sizerCallbackUrl = null,
-        bool kestrel = false) =>
-        new IntegrationEndpointsHost().StartAsync(kestrel, services =>
+        bool kestrel = false, ILoggerProvider? logs = null) =>
+        new IntegrationEndpointsHost { _logs = logs }.StartAsync(kestrel, services =>
         {
             services
                 .AddDbContext<StrDbContext>(o => o.UseNpgsql(connectionString))
@@ -100,6 +101,9 @@ public sealed class IntegrationEndpointsHost : IAsyncDisposable
         else builder.WebHost.UseTestServer();
         // Como appsettings.json, que esta raíz vacía no lee: cada SQL en la consola haría lentas las pruebas de carga.
         builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning);
+        // Los mismos filtros que Program.cs, para que una prueba que lee el log vea lo que se escribe en planta.
+        builder.Logging.AddStrLogFilters();
+        if (_logs is not null) builder.Logging.AddProvider(_logs);
         configure(builder.Services);
         _app = builder.Build();
         IntegrationLimits.Use(_app);

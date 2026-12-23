@@ -127,6 +127,28 @@ public sealed class SizerCallbackEndpointTests(PostgresFixture pg) : IAsyncLifet
     }
 
     [Fact]
+    public async Task The_key_never_reaches_the_log()
+    {
+        // Con los filtros de Program.cs (LoggingSetup): la clave buena, una equivocada y un cuerpo de más de 64 KB.
+        var logs = new CollectingLoggerProvider();
+        await _host.DisposeAsync();
+        _host = await IntegrationEndpointsHost.StartAsync(pg.ConnectionString, _time, sizer: _status,
+            sizerCallbackUrl: $"http://172.16.50.130:5080{Path}/{Key}", logs: logs);
+        var wrong = Key[..^1] + "x";
+
+        var ok = await _host.Client.PostAsync($"{Path}/{Key}", new StringContent(Event, Encoding.UTF8, "application/json"));
+        var bad = await _host.Client.PostAsync($"{Path}/{wrong}", new StringContent(Event, Encoding.UTF8, "application/json"));
+        var big = await _host.Client.PostAsync($"{Path}/{Key}",
+            new StringContent(new string('x', (int)IntegrationLimits.MaxBodyBytes + 1), Encoding.UTF8, "application/json"));
+
+        Assert.Equal((System.Net.HttpStatusCode.OK, System.Net.HttpStatusCode.Unauthorized, System.Net.HttpStatusCode.RequestEntityTooLarge),
+            (ok.StatusCode, bad.StatusCode, big.StatusCode));
+        Assert.Contains(logs.Lines, l => l.Contains("Callback del Sizer recibido"));
+        Assert.Contains(logs.Lines, l => l.Contains("clave equivocada"));
+        Assert.DoesNotContain(logs.Lines, l => l.Contains(Key[..^1]));
+    }
+
+    [Fact]
     public async Task With_a_key_the_route_without_key_is_404_and_nothing_is_stored()
     {
         var client = await HostWithKey();
@@ -317,5 +339,28 @@ public sealed class SizerCallbackKeyTests
         var safe = Str.Api.Status.StatusConfig.SafeCallbackUrl("http://172.16.50.130:5080/integrations/sizer/events/clave-secreta");
 
         Assert.Equal("http://172.16.50.130:5080/integrations/sizer/events/****", safe);
+    }
+}
+
+/// <summary>Junta en memoria todo lo que se escribe en el log, con su categoría, para buscar un secreto.</summary>
+public sealed class CollectingLoggerProvider : Microsoft.Extensions.Logging.ILoggerProvider
+{
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _lines = new();
+
+    public IReadOnlyCollection<string> Lines => _lines;
+
+    public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => new Logger(categoryName, _lines);
+
+    public void Dispose() { }
+
+    private sealed class Logger(string category, System.Collections.Concurrent.ConcurrentQueue<string> lines)
+        : Microsoft.Extensions.Logging.ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId,
+            TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            lines.Enqueue($"{logLevel} {category}: {formatter(state, exception)} {exception}");
     }
 }

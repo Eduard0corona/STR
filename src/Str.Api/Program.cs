@@ -87,9 +87,7 @@ builder.Services.AddSingleton(backupOptions);
 builder.Services.AddSingleton(new BackupMonitor(backupOptions));
 builder.Services.AddSingleton(new CertificateMonitor(builder.Configuration[CertificateMonitor.PathKey]));
 
-// El log de cada request lleva la ruta, y la del callback del Sizer lleva su clave (ADR 0025): este log solo con
-// advertencias. En código, después de la configuración, para que appsettings no lo vuelva a encender sin querer.
-builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+builder.Logging.AddStrLogFilters();
 
 var app = builder.Build();
 
