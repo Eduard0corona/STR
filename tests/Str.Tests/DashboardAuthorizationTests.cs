@@ -199,14 +199,11 @@ public sealed class DashboardAuthorizationTests(PostgresFixture pg) : IAsyncLife
         Assert.False(again.GetProperty("created").GetBoolean());
         Assert.False(old.GetProperty("created").GetBoolean());
         Assert.Equal("L-VIEJO", old.GetProperty("code").GetString());
-        Assert.Equal(LotStatus.Closed.ToString(), StatusOf(old));
-        Assert.Equal(LotStatus.Pending.ToString(), StatusOf(created));
+        // Como texto: el panel compara con "Closed" (RegisterLot.tsx). Con el estado como número, el aviso diría en verde
+        // que no cambió nada.
+        Assert.Equal("Closed", old.GetProperty("status").GetString());
+        Assert.Equal("Pending", created.GetProperty("status").GetString());
     }
-
-    // El host de prueba no registra el convertidor de enums como texto: acepta las dos formas.
-    private static string StatusOf(JsonElement lot) => lot.GetProperty("status") is { ValueKind: JsonValueKind.Number } n
-        ? ((LotStatus)n.GetInt32()).ToString()
-        : lot.GetProperty("status").GetString()!;
 
     [Theory]
     [InlineData("")]
