@@ -229,6 +229,19 @@ public sealed class SizerCallbackKeyTests
         Assert.Equal(accepts, options.AcceptsCallbackWithoutKey);
     }
 
+    [Theory]
+    [InlineData("http://172.16.50.130:5080/integrations/sizer/event/clave-secreta")]
+    [InlineData("http://172.16.50.130:5080/str/integrations/sizer/events/clave-secreta")]
+    [InlineData("http://usuario:pw@172.16.50.130:5080/Integrations/Sizer/Events/clave-secreta")]
+    public void An_unreadable_or_differently_cased_callback_url_does_not_show_its_key(string url)
+    {
+        var safe = Str.Api.Status.StatusConfig.SafeCallbackUrl(url);
+
+        Assert.DoesNotContain("clave-secreta", safe);
+        Assert.DoesNotContain("pw", safe);
+        Assert.EndsWith("/****", safe);
+    }
+
     [Fact]
     public void The_status_shows_the_callback_url_without_its_key()
     {

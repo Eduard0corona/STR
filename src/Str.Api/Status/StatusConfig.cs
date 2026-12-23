@@ -100,6 +100,10 @@ public static class StatusConfig
 
     public static string SafeCallbackUrl(string url)
     {
+        // Una URL que no se pudo leer (una ruta mal escrita) puede traer la clave igual: quien la corrige suele dejar la
+        // misma. Solo se muestra a dónde apunta.
+        if (new SizerOptions { CallbackUrl = url }.CallbackUrlUnreadable && Uri.TryCreate(url, UriKind.Absolute, out var unreadable))
+            return unreadable.GetComponents(UriComponents.SchemeAndServer, UriFormat.UriEscaped) + "/****";
         var safe = SafeUrl(url);
         var at = safe.IndexOf(SizerOptions.CallbackPath + "/", StringComparison.OrdinalIgnoreCase);
         return at < 0 ? safe : safe[..(at + SizerOptions.CallbackPath.Length + 1)] + "****";
