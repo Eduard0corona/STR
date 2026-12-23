@@ -130,6 +130,48 @@ public sealed class SizerCallbackEndpointTests(PostgresFixture pg) : IAsyncLifet
     }
 
     [Fact]
+    public async Task A_key_with_a_slash_works_on_its_route()
+    {
+        await _host.DisposeAsync();
+        _host = await IntegrationEndpointsHost.StartAsync(pg.ConnectionString, _time, sizer: _status,
+            sizerCallbackUrl: $"http://172.16.50.130:5080{Path}/Ab3/xYz+clave=base64");
+
+        var response = await _host.Client.PostAsync($"{Path}/Ab3/xYz+clave=base64", new StringContent(Event, Encoding.UTF8, "application/json"));
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_unreadable_callback_url_keeps_the_route_without_key_closed()
+    {
+        await _host.DisposeAsync();
+        _host = await IntegrationEndpointsHost.StartAsync(pg.ConnectionString, _time, sizer: _status,
+            sizerCallbackUrl: "http://172.16.50.130:5080/str/integrations/sizer/events/clave");
+
+        var response = await _host.Client.PostAsync(Path, new StringContent(Event, Encoding.UTF8, "application/json"));
+
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+        await using var db = pg.CreateContext();
+        Assert.Empty(await db.Inbox.ToListAsync());
+    }
+
+    [Fact]
+    public async Task A_chunked_plc_v1_body_over_64_KB_is_413_and_not_503()
+    {
+        // 503 le dice al PLC «reenvíalo», y lo reenviaría de su CSV para siempre.
+        await _host.DisposeAsync();
+        _host = await IntegrationEndpointsHost.StartAsync(pg.ConnectionString, _time, sizer: _status, kestrel: true);
+        var content = new StreamContent(new MemoryStream(new byte[(int)IntegrationLimits.MaxBodyBytes + 1]));
+        content.Headers.ContentLength = null;
+        var request = new HttpRequestMessage(HttpMethod.Post, "/integrations/plc/v1/reception/reads") { Content = content };
+        request.Headers.TransferEncodingChunked = true;
+
+        var response = await _host.Client.SendAsync(request);
+
+        Assert.Equal(System.Net.HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+    }
+
+    [Fact]
     public async Task An_integration_body_over_64_KB_is_413_and_not_stored()
     {
         var big = new string('x', (int)IntegrationLimits.MaxBodyBytes + 1);
@@ -151,11 +193,26 @@ public sealed class SizerCallbackKeyTests
     [InlineData("http://172.16.50.130:5080/integrations/sizer/events/abc123/", "abc123")]
     [InlineData("http://172.16.50.130:5080/integrations/sizer/events", null)]
     [InlineData("http://172.16.50.130:5080/integrations/sizer/events/", null)]
-    [InlineData("http://172.16.50.130:5080/integrations/sizer/events/a/b", null)]
+    [InlineData("http://172.16.50.130:5080/integrations/sizer/events/a/b", "a/b")]
+    [InlineData("http://172.16.50.130:5080/INTEGRATIONS/Sizer/events/abc123", "abc123")]
     [InlineData("http://172.16.50.130:5080/otra/ruta/abc123", null)]
     [InlineData("", null)]
-    public void The_key_is_the_segment_after_the_callback_path(string url, string? key) =>
+    public void The_key_is_what_follows_the_callback_path(string url, string? key) =>
         Assert.Equal(key, new SizerOptions { CallbackUrl = url }.CallbackKey);
+
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("http://172.16.50.130:5080/integrations/sizer/events", true)]
+    [InlineData("http://172.16.50.130:5080/integrations/sizer/events/", true)]
+    [InlineData("http://172.16.50.130:5080/integrations/sizer/events/abc123", false)]
+    // Ni sin clave ni con una legible: quien la escribió cree tener una clave, así que no se abre la ruta sin clave.
+    [InlineData("http://172.16.50.130:5080/str/integrations/sizer/events/abc123", false)]
+    [InlineData("no es una url", false)]
+    public void Only_no_url_or_the_bare_path_accept_the_callback_without_key(string url, bool accepts)
+    {
+        var options = new SizerOptions { CallbackUrl = url };
+        Assert.Equal(accepts, options.AcceptsCallbackWithoutKey);
+    }
 
     [Fact]
     public void The_status_shows_the_callback_url_without_its_key()

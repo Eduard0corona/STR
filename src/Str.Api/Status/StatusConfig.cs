@@ -38,7 +38,10 @@ public static class StatusConfig
             [
                 new("Sizer:BaseUrl", "Dirección del Sizer", SafeUrl(sizer.BaseUrl)),
                 new("Sizer:CallbackUrl", "Dirección de STR vista desde el Sizer", SafeCallbackUrl(sizer.CallbackUrl)),
-                new("Sizer:CallbackUrl (clave)", "Clave del callback", CallbackKeyState(sizer.CallbackKey)),
+                new("Sizer:CallbackUrl (clave)", "Clave del callback",
+                    sizer.CallbackUrlUnreadable
+                        ? "no se pudo leer de la URL: STR rechaza el callback hasta corregir Sizer:CallbackUrl"
+                        : CallbackKeyState(sizer.CallbackKey)),
                 new("Sizer:SubscribeOnStartup", "Suscribirse al arrancar", YesNo(sizer.SubscribeOnStartup)),
                 new("Sizer:Events", "Eventos", sizer.Events.Length == 0 ? "ninguno" : string.Join(", ", sizer.Events.Distinct())),
                 new("Sizer:ResubscribeMinutes", "Repetir la suscripción cada", $"{sizer.ResubscribeMinutes} min"),
@@ -98,7 +101,7 @@ public static class StatusConfig
     public static string SafeCallbackUrl(string url)
     {
         var safe = SafeUrl(url);
-        var at = safe.IndexOf(SizerOptions.CallbackPath + "/", StringComparison.Ordinal);
+        var at = safe.IndexOf(SizerOptions.CallbackPath + "/", StringComparison.OrdinalIgnoreCase);
         return at < 0 ? safe : safe[..(at + SizerOptions.CallbackPath.Length + 1)] + "****";
     }
 

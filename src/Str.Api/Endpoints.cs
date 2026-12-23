@@ -78,11 +78,12 @@ public static class Endpoints
         // sin clave contesta 404, como si no existiera. Sin clave configurada, la ruta sin clave sigue como antes.
         app.MapPost(SizerOptions.CallbackPath, async (HttpRequest request, SizerEventIngestor ingestor,
             SizerConnectionStatus status, IOptions<SizerOptions> options, ILogger<SizerEventIngestor> log, CancellationToken ct) =>
-            options.Value.CallbackKey is not null
+            !options.Value.AcceptsCallbackWithoutKey
                 ? Results.NotFound()
                 : await IngestSizerCallbackAsync(request, ingestor, status, log, ct)).AllowAnonymous();
 
-        app.MapPost(SizerOptions.CallbackPath + "/{key}", async (string key, HttpRequest request, SizerEventIngestor ingestor,
+        // {**key}: la clave puede traer «/» (una de base64), y el ruteo la entrega completa.
+        app.MapPost(SizerOptions.CallbackPath + "/{**key}", async (string key, HttpRequest request, SizerEventIngestor ingestor,
             SizerConnectionStatus status, IOptions<SizerOptions> options, ILogger<SizerEventIngestor> log, CancellationToken ct) =>
         {
             var expected = options.Value.CallbackKey;
@@ -153,6 +154,12 @@ public static class Endpoints
         {
             var reply = await call();
             return Results.Json(reply.Body, statusCode: reply.StatusCode);
+        }
+        catch (BadHttpRequestException ex)
+        {
+            // Un cuerpo de más de 64 KB que llegó por partes (IntegrationLimits): con 503 el PLC lo reenviaría de su CSV
+            // para siempre, y como reenvía en orden, detendría lo que viene detrás. No se arregla reenviando.
+            return Results.Json(new { error = ex.Message }, statusCode: ex.StatusCode);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {

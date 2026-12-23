@@ -186,6 +186,10 @@ la de `Sizer__CallbackUrl`: el Sizer con la clave de antes, si se cambió y no h
 `Sizer__ResubscribeMinutes`), o un equipo que no es el Sizer. No se guardó; lo que el Sizer haya mandado lo trae la
 recuperación (ADR 0017 y 0025).
 
+**«Clave del callback: no se pudo leer de la URL».** `Sizer__CallbackUrl` no termina en
+`/integrations/sizer/events/<clave>` (otra ruta, un prefijo, un error de captura): STR rechaza el callback hasta
+corregirla, y los eventos solo entran por la recuperación (ADR 0025).
+
 **«Clave del callback: sin clave», en Configuración de la vista Técnico.** `Sizer__CallbackUrl` termina en
 `/integrations/sizer/events`: cualquiera en la red puede mandar eventos del Sizer. Agrega una clave al final
 (`openssl rand -hex 24`) y reinicia STR (ADR 0025).

@@ -21,14 +21,17 @@ El usuario decidió empezar por lo que no depende de la planta (23 de diciembre 
   contesta `401` y queda en el log sin la clave; la ruta sin clave contesta `404`. **Sin clave**, la ruta sin clave
   sigue como antes, para desarrollo y para una planta que todavía no la configura, y la vista Técnico lo dice en
   «Configuración» («sin clave: cualquiera en la red puede mandar eventos del Sizer»). Una de menos de 24 caracteres
-  sale como «corta».
+  sale como «corta». La clave puede traer «/» (una de base64). **Si la URL no se puede leer** (otra ruta, un prefijo
+  antes de `/integrations`, algo que no es una URL), STR no la toma por «sin clave»: rechaza el callback en las dos
+  rutas y la vista Técnico lo dice, porque quien la escribió cree tener una clave.
 - **La clave no sale de STR**: la vista Técnico, el diagnóstico, la tarjeta del Sizer y el log muestran
   `…/integrations/sizer/events/****`. El log de cada request de ASP.NET Core
   (`Microsoft.AspNetCore.Hosting.Diagnostics`) queda solo con advertencias, fijado en código para que la configuración
   no lo vuelva a encender: llevaba la ruta, y con ella la clave. En su lugar, cada callback deja
   «Callback del Sizer recibido desde <IP>».
 - **Todo lo que entra por `/integrations` tiene un tope de 64 KB** (`413` si lo pasa, también un cuerpo por partes). Lo
-  que manda el PLC y un evento del Sizer pesan unos cuantos KB.
+  que manda el PLC y un evento del Sizer pesan unos cuantos KB. En el contrato v1 del PLC también es `413`, no el `503`
+  de «reenvíalo»: reenviarlo de su CSV no lo arregla y detendría lo que viene detrás.
 
 ## Consecuencias
 - Quien tenga acceso a la configuración de STR, o vea la red sin cifrar entre el Sizer y STR, puede ver la clave: el

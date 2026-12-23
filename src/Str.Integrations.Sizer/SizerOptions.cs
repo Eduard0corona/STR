@@ -17,19 +17,30 @@ public sealed class SizerOptions
     public string CallbackUrl { get; set; } = "";
 
     /// <summary>
-    /// La clave del callback, el tramo después de <see cref="CallbackPath"/> en <see cref="CallbackUrl"/>, o null si no
-    /// lleva. Con clave, STR solo acepta el callback en esa ruta; sin ella, acepta la ruta sin clave, como antes.
+    /// La clave del callback, lo que sigue a <see cref="CallbackPath"/> en <see cref="CallbackUrl"/> (puede llevar «/»,
+    /// como una de base64), o null si no lleva. Con clave, STR solo acepta el callback en esa ruta.
     /// </summary>
-    public string? CallbackKey
+    public string? CallbackKey => ReadCallback().Key;
+
+    /// <summary>
+    /// Solo sin <see cref="CallbackUrl"/>, o si termina justo en <see cref="CallbackPath"/>, STR acepta el callback sin
+    /// clave. Una URL que no se puede leer no abre esa ruta: quien la escribió cree tener una clave.
+    /// </summary>
+    public bool AcceptsCallbackWithoutKey => ReadCallback().WithoutKey;
+
+    /// <summary>La URL trae algo que no se puede leer como clave: STR rechaza el callback hasta corregirla.</summary>
+    public bool CallbackUrlUnreadable => !AcceptsCallbackWithoutKey && CallbackKey is null;
+
+    private (string? Key, bool WithoutKey) ReadCallback()
     {
-        get
-        {
-            if (!Uri.TryCreate(CallbackUrl, UriKind.Absolute, out var url)) return null;
-            var path = url.AbsolutePath.TrimEnd('/');
-            if (!path.StartsWith(CallbackPath + "/", StringComparison.Ordinal)) return null;
-            var key = Uri.UnescapeDataString(path[(CallbackPath.Length + 1)..]);
-            return key.Length == 0 || key.Contains('/') ? null : key;
-        }
+        if (string.IsNullOrWhiteSpace(CallbackUrl)) return (null, true);
+        if (!Uri.TryCreate(CallbackUrl, UriKind.Absolute, out var url)) return (null, false);
+        var path = url.AbsolutePath.TrimEnd('/');
+        // El ruteo de ASP.NET Core no distingue mayúsculas en la ruta; la clave sí, porque se compara tal cual.
+        if (path.Equals(CallbackPath, StringComparison.OrdinalIgnoreCase)) return (null, true);
+        if (!path.StartsWith(CallbackPath + "/", StringComparison.OrdinalIgnoreCase)) return (null, false);
+        var key = Uri.UnescapeDataString(path[(CallbackPath.Length + 1)..]);
+        return (key.Length == 0 ? null : key, false);
     }
 
     /// <summary>Apagado por defecto: suscribirse registra a STR en el Sizer.</summary>
