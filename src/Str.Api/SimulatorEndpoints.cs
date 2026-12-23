@@ -60,18 +60,36 @@ public static class SimulatorEndpoints
         using (var reader = new StreamReader(http.Request.Body, Encoding.UTF8))
             body = await reader.ReadToEndAsync(ct);
         string? requestId = null;
-        // Un cuerpo que no es un objeto JSON sigue tal cual: el contrato v1 lo rechaza con su propio 400.
-        if (TryParseObject(body) is { } json)
+        IResult result;
+        // Solo un objeto JSON que se pudo leer sigue: pasar el cuerpo tal cual dejaría pasar una estación que el servidor
+        // no pudo reemplazar.
+        if (TryParseObject(body) is not { } json)
+            result = Results.BadRequest(new { error = "El cuerpo tiene que ser un objeto JSON, sin propiedades repetidas." });
+        else
         {
+            // El contrato v1 lee el JSON sin distinguir mayúsculas y se queda con la última propiedad repetida: con solo
+            // reemplazar «station», un «Station» después ganaría, y el Simulador mandaría a nombre de una estación real.
+            foreach (var key in json.Select(p => p.Key).Where(k => k.Equals("station", StringComparison.OrdinalIgnoreCase)).ToList())
+                json.Remove(key);
             json["station"] = station;
-            requestId = json["requestId"]?.ToString();
-            body = json.ToJsonString();
+            requestId = json.LastOrDefault(p => p.Key.Equals("requestId", StringComparison.OrdinalIgnoreCase)).Value?.ToString();
+            var accepted = json.ToJsonString();
+            result = await Endpoints.PlcReplyAsync(() => call(accepted), log, ct);
         }
-        var result = await Endpoints.PlcReplyAsync(() => call(body), log, ct);
         var status = (result as IStatusCodeHttpResult)?.StatusCode ?? StatusCodes.Status200OK;
-        await audit.RecordNowAsync(new AuditEvent(AuditActions.SimulatorStep, status.ToString(),
-            UserName: http.User.Identity?.Name, Target: $"{station}:{requestId}",
-            Ip: http.Connection.RemoteIpAddress?.ToString(), Detail: step), ct);
+        try
+        {
+            await audit.RecordNowAsync(new AuditEvent(AuditActions.SimulatorStep, status.ToString(),
+                UserName: http.User.Identity?.Name, Target: $"{station}:{requestId}",
+                Ip: http.Connection.RemoteIpAddress?.ToString(), Detail: step), ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            // La respuesta del paso ya está decidida (un 503 con la base caída, o el paso guardado): la bitácora que no
+            // se pudo escribir no la cambia por un 500.
+            log.LogError(ex, "No se pudo anotar en la bitácora un paso del Simulador ({Step}, {Station}:{RequestId})",
+                step, station, requestId);
+        }
         return result;
     }
 
@@ -79,9 +97,12 @@ public static class SimulatorEndpoints
     {
         try
         {
-            return JsonNode.Parse(body) as JsonObject;
+            if (JsonNode.Parse(body) is not JsonObject json) return null;
+            // Recorrerlo lo materializa: una propiedad repetida tal cual lanza aquí, y no después.
+            _ = json.Count;
+            return json;
         }
-        catch (System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or ArgumentException)
         {
             return null;
         }

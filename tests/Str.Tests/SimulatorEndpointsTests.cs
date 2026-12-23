@@ -91,6 +91,34 @@ public sealed class SimulatorEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal("41", status.GetProperty("requestId").GetString());
     }
 
+    [Theory]
+    [InlineData("{\"requestId\":\"51\",\"station\":\"x\",\"Station\":\"rochin-1\",\"lotCode\":\"L\",\"occurredAt\":\"2026-12-23T10:00:00Z\"}", true)]
+    [InlineData("{\"RequestId\":\"51\",\"STATION\":\"rochin-1\",\"lotCode\":\"L\",\"occurredAt\":\"2026-12-23T10:00:00Z\"}", true)]
+    [InlineData("{\"requestId\":\"51\",\"station\":\"x\",\"station\":\"rochin-1\",\"lotCode\":\"L\",\"occurredAt\":\"2026-12-23T10:00:00Z\"}", false)]
+    [InlineData("[1,2]", false)]
+    public async Task No_spelling_of_station_in_the_body_reaches_a_real_station(string body, bool accepted)
+    {
+        var support = await As(Roles.Soporte);
+
+        var response = await support.PostAsync("/api/sim/plc/v1/reception/reads",
+            new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+
+        await using var db = pg.CreateContext();
+        var keys = await db.Inbox.Select(m => m.MessageKey).ToListAsync();
+        Assert.DoesNotContain(keys, k => k.Contains("rochin"));
+        if (accepted)
+        {
+            Assert.Equal("v1:simulador:51", Assert.Single(keys));
+            // El requestId se lee igual que lo lee el contrato v1, sin distinguir mayúsculas.
+            Assert.True(await db.AuditLog.AnyAsync(a => a.Action == "simulator-step" && a.Target == "simulador:51"));
+        }
+        else
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Empty(keys);
+        }
+    }
+
     [Fact]
     public async Task An_outbound_bin_goes_as_station_simulador_salida()
     {
