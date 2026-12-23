@@ -177,6 +177,30 @@ public sealed class DashboardAuthorizationTests(PostgresFixture pg) : IAsyncLife
     }
 
     [Fact]
+    public async Task A_lot_and_its_audit_entry_are_saved_together()
+    {
+        var ana = await _host.SignedInAs("ana", Roles.Supervisor);
+        var luis = await _host.SignedInAs("luis", Roles.Supervisor);
+
+        // Dos registros del mismo lote nuevo a la vez: los dos lo ven nuevo y anotan, y el UNIQUE de lots.code hace fallar
+        // al segundo. Su entrada de bitácora tiene que caer con él; si se guardara aparte, quedarían dos responsables.
+        for (var round = 0; round < 5; round++)
+        {
+            var code = $"L-CARRERA-{round}";
+            async Task Register(HttpClient client)
+            {
+                try { await client.PostAsJsonAsync("/api/lots", new { code }); }
+                catch (Exception) { /* El host de prueba relanza la falla del segundo en vez de contestar 500. */ }
+            }
+            await Task.WhenAll(Register(ana), Register(luis));
+
+            await using var db = pg.CreateContext();
+            Assert.Equal(1, await db.Lots.CountAsync(l => l.Code == code));
+            Assert.Equal(1, await db.AuditLog.CountAsync(a => a.Action == "lot-registered" && a.Target == code));
+        }
+    }
+
+    [Fact]
     public async Task The_hub_refuses_without_a_session()
     {
         var response = await _host.NewClient().PostAsync("/hubs/monitor/negotiate?negotiateVersion=1", null);
