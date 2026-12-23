@@ -41,7 +41,7 @@ public sealed class SizerSubscriptionWorker(
             log.LogWarning(
                 "Sizer:CallbackUrl ({CallbackUrl}) apunta a esta misma máquina y Sizer:BaseUrl ({BaseUrl}) no: si el Sizer " +
                 "está en otra máquina, se mandará los eventos a sí mismo. Pon la IP de STR que alcanza la PC del Sizer.",
-                StatusConfig.SafeUrl(_options.CallbackUrl), StatusConfig.SafeUrl(_options.BaseUrl));
+                StatusConfig.SafeCallbackUrl(_options.CallbackUrl), StatusConfig.SafeUrl(_options.BaseUrl));
 
         var wait = TimeSpan.FromMinutes(Math.Max(1, _options.ResubscribeMinutes));
         while (!ct.IsCancellationRequested)

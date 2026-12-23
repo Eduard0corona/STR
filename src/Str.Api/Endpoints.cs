@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Options;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -57,16 +59,51 @@ public static class Endpoints
         return await reader.ReadToEndAsync(ct);
     }
 
+    private static async Task<IResult> IngestSizerCallbackAsync(HttpRequest request, SizerEventIngestor ingestor,
+        SizerConnectionStatus status, ILogger log, CancellationToken ct)
+    {
+        // Para el estado del dashboard: el Sizer alcanzó la dirección del callback, venga lo que venga en el cuerpo.
+        status.CallbackReceived();
+        // La línea que dice en el log que el Sizer está mandando (despliegue.md, «Si no llegan eventos del Sizer»). El
+        // log de cada request ya no la da: lleva la ruta, y la ruta lleva la clave.
+        log.LogInformation("Callback del Sizer recibido desde {Ip}.", request.HttpContext.Connection.RemoteIpAddress);
+        await ingestor.IngestAsync(await ReadBodyAsync(request, ct), ct);
+        return Results.Ok();
+    }
+
     // Entradas de los equipos: guardar en inbox y responder de inmediato. Nunca procesar aquí.
     internal static void MapIntegrations(WebApplication app)
     {
-        app.MapPost("/integrations/sizer/events", async (HttpRequest request, SizerEventIngestor ingestor,
-            SizerConnectionStatus status, CancellationToken ct) =>
+        // El callback del Sizer. Con clave en Sizer:CallbackUrl (ADR 0025), solo entra por su ruta con esa clave; la ruta
+        // sin clave contesta 404, como si no existiera. Sin clave configurada, la ruta sin clave sigue como antes.
+        app.MapPost(SizerOptions.CallbackPath, async (HttpRequest request, SizerEventIngestor ingestor,
+            SizerConnectionStatus status, IOptions<SizerOptions> options, ILogger<SizerEventIngestor> log, CancellationToken ct) =>
+            !options.Value.AcceptsCallbackWithoutKey
+                ? Results.NotFound()
+                : await IngestSizerCallbackAsync(request, ingestor, status, log, ct)).AllowAnonymous();
+
+        // {**key}: la clave puede traer «/» (una de base64), y el ruteo la entrega completa.
+        app.MapPost(SizerOptions.CallbackPath + "/{**key}", async (string key, HttpRequest request, SizerEventIngestor ingestor,
+            SizerConnectionStatus status, IOptions<SizerOptions> options, ILogger<SizerEventIngestor> log, CancellationToken ct) =>
         {
-            // Para el estado del dashboard: el Sizer alcanzó la dirección del callback, venga lo que venga en el cuerpo.
-            status.CallbackReceived();
-            await ingestor.IngestAsync(await ReadBodyAsync(request, ct), ct);
-            return Results.Ok();
+            var expected = options.Value.CallbackKey;
+            if (expected is null) return Results.NotFound();
+            if (expected.Length < SizerOptions.MinCallbackKeyLength)
+            {
+                log.LogWarning("La clave de Sizer:CallbackUrl tiene menos de {Min} caracteres: se rechaza el callback hasta cambiarla.",
+                    SizerOptions.MinCallbackKeyLength);
+                return Results.Unauthorized();
+            }
+            // Como CallbackKey: una «/» al final de Sizer:CallbackUrl no es parte de la clave, y el Sizer manda con ella.
+            key = key.TrimEnd('/');
+            if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(expected)))
+            {
+                // Sin la clave en el log: ni la buena ni la que llegó, que puede ser la vieja tras cambiarla.
+                log.LogWarning("Callback del Sizer con una clave equivocada desde {Ip}: no se guardó.",
+                    request.HttpContext.Connection.RemoteIpAddress);
+                return Results.Unauthorized();
+            }
+            return await IngestSizerCallbackAsync(request, ingestor, status, log, ct);
         }).AllowAnonymous();
 
         app.MapPost("/integrations/plc/events", async (HttpRequest request, PlcEventIngestor ingestor,
@@ -119,12 +156,19 @@ public static class Endpoints
     // El contrato promete 503 cuando STR no pudo atender el request (la base caída, por ejemplo): el PLC lo guarda en su
     // CSV y lo reenvía con el mismo requestId, que el inbox reconoce si alcanzó a entrar. Un 500 sin cuerpo podría
     // tomarse por un request mal formado, que el PLC no reenvía, y el evento se perdería.
-    private static async Task<IResult> PlcReplyAsync(Func<Task<PlcReply>> call, ILogger log, CancellationToken ct)
+    internal static async Task<IResult> PlcReplyAsync(Func<Task<PlcReply>> call, ILogger log, CancellationToken ct)
     {
         try
         {
             var reply = await call();
             return Results.Json(reply.Body, statusCode: reply.StatusCode);
+        }
+        // Solo el tope: un 408 de Kestrel (el cuerpo llegó demasiado lento) es de la red, y sigue al 503 de «reenvíalo».
+        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            // Un cuerpo de más de 64 KB que llegó por partes (IntegrationLimits): con 503 el PLC lo reenviaría de su CSV
+            // para siempre, y como reenvía en orden, detendría lo que viene detrás. No se arregla reenviando.
+            return Results.Json(new { error = ex.Message }, statusCode: ex.StatusCode);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {

@@ -48,6 +48,8 @@ Respuestas:
 - `200 { "accepted": true, "duplicate": false }` — guardado.
 - `200 { "accepted": true, "duplicate": true }` — ya se había recibido; no se procesa de nuevo.
 - `400 { "accepted": false, "error": "..." }` — falta un campo, el tipo no existe o el JSON no es válido.
+- `413` — el cuerpo pasa de 64 KB (todo `/integrations`, ADR 0025). STR no guardó nada y lo anota en su log y en los
+  rechazos de la vista Técnico.
 
 ## Idempotencia
 

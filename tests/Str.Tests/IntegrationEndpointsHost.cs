@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -27,13 +28,15 @@ public sealed class IntegrationEndpointsHost : IAsyncDisposable
     private WebApplication _app = null!;
 
     public HttpClient Client { get; private set; } = null!;
+    private ILoggerProvider? _logs;
     public IServiceProvider Services => _app.Services;
 
     /// <summary>Solo los endpoints, con la base en <paramref name="connectionString"/> y sin procesar el inbox.</summary>
     public static Task<IntegrationEndpointsHost> StartAsync(
         string connectionString, TimeProvider time, SizerConnectionStatus? sizer = null, PlcConnectionStatus? plc = null,
-        PlcRejections? rejections = null, PlcOptions? plcOptions = null) =>
-        new IntegrationEndpointsHost().StartAsync(services =>
+        PlcRejections? rejections = null, PlcOptions? plcOptions = null, string? sizerCallbackUrl = null,
+        bool kestrel = false, ILoggerProvider? logs = null) =>
+        new IntegrationEndpointsHost { _logs = logs }.StartAsync(kestrel, services =>
         {
             services
                 .AddDbContext<StrDbContext>(o => o.UseNpgsql(connectionString))
@@ -41,6 +44,8 @@ public sealed class IntegrationEndpointsHost : IAsyncDisposable
                 .AddScoped<IStrDbContext>(sp => sp.GetRequiredService<StrDbContext>())
                 .AddSingleton<IInboxSignal, InboxSignal>();
             AddEndpointServices(services, time, sizer, plc, rejections, plcOptions);
+            // Como Program.cs (Configure<SizerOptions>): de aquí sale la clave del callback, si la lleva.
+            if (sizerCallbackUrl is not null) services.Configure<SizerOptions>(o => o.CallbackUrl = sizerCallbackUrl);
         });
 
     /// <summary>
@@ -50,7 +55,7 @@ public sealed class IntegrationEndpointsHost : IAsyncDisposable
     public static Task<IntegrationEndpointsHost> StartWithInboxAsync(
         PostgresFixture pg, NotificationProbe probe, PlcRejections rejections, PlcOptions plcOptions, bool processInbox,
         string? connectionString = null) =>
-        new IntegrationEndpointsHost().StartAsync(services =>
+        new IntegrationEndpointsHost().StartAsync(false, services =>
         {
             services.AddInfrastructure(connectionString ?? pg.ConnectionString);
             if (!processInbox) services.RemoveAll<IHostedService>();
@@ -83,22 +88,35 @@ public sealed class IntegrationEndpointsHost : IAsyncDisposable
         services.AddSingleton(time);
     }
 
-    private async Task<IntegrationEndpointsHost> StartAsync(Action<IServiceCollection> configure)
+    /// <param name="kestrel">Kestrel en un puerto local en lugar de TestServer: para lo que solo hace Kestrel, como cortar
+    /// un cuerpo por partes que pasa del tope.</param>
+    private async Task<IntegrationEndpointsHost> StartAsync(bool kestrel, Action<IServiceCollection> configure)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             EnvironmentName = "Production",
             ContentRootPath = _root,
         });
-        builder.WebHost.UseTestServer();
+        if (kestrel) builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");
+        else builder.WebHost.UseTestServer();
         // Como appsettings.json, que esta raíz vacía no lee: cada SQL en la consola haría lentas las pruebas de carga.
         builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning);
+        // Los mismos filtros que Program.cs, para que una prueba que lee el log vea lo que se escribe en planta.
+        builder.Logging.AddStrLogFilters();
+        if (_logs is not null) builder.Logging.AddProvider(_logs);
         configure(builder.Services);
         _app = builder.Build();
+        IntegrationLimits.Use(_app);
         Endpoints.MapIntegrations(_app);
         Endpoints.MapPlcStations(_app);
         await _app.StartAsync();
-        Client = _app.GetTestClient();
+        Client = kestrel
+            ? new HttpClient
+            {
+                BaseAddress = new Uri(_app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>()
+                    .Features.Get<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>()!.Addresses.First()),
+            }
+            : _app.GetTestClient();
         return this;
     }
 

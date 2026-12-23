@@ -39,7 +39,7 @@ En la laptop, con STR actualizado a `main`:
    ```powershell
    $env:ConnectionStrings__Str = "Host=localhost;Port=5432;Database=str_prueba;Username=str;Password=str_dev"
    $env:Sizer__BaseUrl = "http://172.16.50.177:8001/"
-   $env:Sizer__CallbackUrl = "http://$($ip):5080/integrations/sizer/events"
+   $env:Sizer__CallbackUrl = "http://$($ip):5080/integrations/sizer/events/prueba-$(Get-Random)-$(Get-Random)"
    $env:Sizer__SubscribeOnStartup = "true"
    $env:Sizer__ResubscribeMinutes = "2"
    ```
@@ -111,7 +111,7 @@ docker compose exec postgres psql -U str -d str_prueba -c "SELECT event_type, la
    Remove-NetFirewallRule -DisplayName "STR prueba bloqueo"
    ```
 
-2. En el log empiezan a salir `POST /integrations/sizer/events`. Anota el `Id` del primer `PackComplete` que llega por
+2. En el log empiezan a salir líneas `Callback del Sizer recibido desde <IP>` (ADR 0025). Anota el `Id` del primer `PackComplete` que llega por
    ahí (en «Eventos del Sizer» se ve el id del Sizer).
 3. Espera la siguiente sincronización.
 

@@ -134,7 +134,8 @@ public sealed class HealthRulesTests
         bool callbackConfigured = true,
         int retrying = 0,
         int abandoned = 0,
-        bool callbackLocal = false) => new(
+        bool callbackLocal = false,
+        string? keyRejected = null) => new(
             subscribe,
             callbackConfigured,
             Callback,
@@ -145,7 +146,34 @@ public sealed class HealthRulesTests
                 lateRecovery),
             new SourceActivity("sizer", lastEvent, retrying + abandoned, retrying, abandoned),
             Start,
-            callbackLocal);
+            callbackLocal,
+            keyRejected);
+
+    [Fact]
+    public void A_callback_key_str_rejects_puts_the_sizer_in_red_with_the_key_as_the_reason()
+    {
+        // Aunque el callback no haya llegado nunca, la causa es la clave, no la red.
+        var h = HealthRules.Sizer(Sizer(keyRejected: "la clave tiene 5 caracteres y pide al menos 24"));
+
+        Assert.Equal(HealthState.Bad, h.State);
+        Assert.Contains("rechaza cada callback", h.Message);
+        Assert.Contains("5 caracteres", h.Message);
+        Assert.DoesNotContain("firewall", h.Message);
+    }
+
+    [Theory]
+    [InlineData("http://172.16.50.130:5080/integrations/sizer/events/CLAVE", "5 caracteres")]
+    [InlineData("http://172.16.50.130:5080/integrations/sizer/event/0123456789abcdef0123456789", "no se pudo leer")]
+    [InlineData("http://172.16.50.130:5080/integrations/sizer/events/0123456789abcdef01234567", null)]
+    [InlineData("http://172.16.50.130:5080/integrations/sizer/events", null)]
+    [InlineData("", null)]
+    public void The_status_says_when_the_configured_key_is_rejected(string url, string? expected)
+    {
+        var why = SystemStatus.CallbackKeyRejected(new SizerOptions { CallbackUrl = url });
+
+        if (expected is null) Assert.Null(why);
+        else Assert.Contains(expected, why);
+    }
 
     [Fact]
     public void With_the_subscription_off_the_sizer_shows_as_off()
@@ -456,14 +484,27 @@ public sealed class StatusConfigTests
     }
 
     [Fact]
+    public void The_callback_key_is_never_shown_only_whether_there_is_one()
+    {
+        var sizer = new SizerOptions { CallbackUrl = "http://172.16.50.130:5080/integrations/sizer/events/k-0123456789abcdef0123456789" };
+
+        var json = Json(Config(), sizer);
+
+        Assert.DoesNotContain("k-0123456789abcdef0123456789", json);
+        Assert.Contains("/integrations/sizer/events/****", json);
+        Assert.Contains("configurada", json);
+    }
+
+    [Fact]
     public void Urls_lose_any_user_or_password_and_invalid_ones_are_not_echoed()
     {
-        var sizer = new SizerOptions { BaseUrl = "http://admin:clave@192.168.1.50:8001/", CallbackUrl = "no-es-url clave2" };
+        // Contraseñas que no se confundan con texto de la pantalla («Clave del callback: sin clave»).
+        var sizer = new SizerOptions { BaseUrl = "http://admin:pw-secreta-1@192.168.1.50:8001/", CallbackUrl = "no-es-url pw-secreta-2" };
 
         var json = Json(Config(), sizer);
 
         Assert.Contains("http://192.168.1.50:8001/", json);
-        Assert.DoesNotContain("clave", json);
+        Assert.DoesNotContain("pw-secreta", json);
         Assert.DoesNotContain("admin", json);
     }
 

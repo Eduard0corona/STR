@@ -87,6 +87,8 @@ builder.Services.AddSingleton(backupOptions);
 builder.Services.AddSingleton(new BackupMonitor(backupOptions));
 builder.Services.AddSingleton(new CertificateMonitor(builder.Configuration[CertificateMonitor.PathKey]));
 
+builder.Logging.AddStrLogFilters();
+
 var app = builder.Build();
 
 // En desarrollo aplica las migraciones; en planta solo comprueba que estén aplicadas (ver DatabaseStartup).
@@ -101,6 +103,7 @@ await using (var scope = app.Services.CreateAsyncScope())
 
 SecurityHeaders.Use(app);
 HttpsForPeople.Use(app);
+IntegrationLimits.Use(app);
 DashboardFiles.Use(app);
 app.UseStrAuth();
 AuthEndpoints.Map(app);
