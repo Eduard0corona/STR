@@ -100,8 +100,12 @@ public sealed class StatusWithoutDatabaseTests(PostgresFixture pg) : IAsyncLifet
     {
         var admin = await _host.SignedInAs("jefe", Roles.Admin);
         var created = await admin.PostAsJsonAsync("/api/admin/devices", new { name = "Mantenimiento", views = new[] { "salud" } });
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt64();
-        await admin.PostAsync($"/api/admin/devices/{id}/register-this", null);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/admin/devices/{id}/register-this", null)).StatusCode);
+        // Ya es la pantalla y no el administrador, que también ve la salud y tiene su propio camino sin base.
+        var me = await admin.GetFromJsonAsync<JsonElement>("/auth/me");
+        Assert.Equal(id, me.GetProperty("device").GetProperty("id").GetInt64());
 
         _database.Down = true;
         var response = await admin.GetAsync("/api/health");

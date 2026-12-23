@@ -174,7 +174,8 @@ dice y sus bins siguen en revisión: liberar uno reabre el lote, y qué hacer co
 
 **Una pantalla de la línea muestra el inicio de sesión.** Pasaron 30 días desde que se registró, o la revocaron. Un
 administrador entra en esa PC con su usuario y, en Usuarios, «Pantallas de la planta», usa «Registrar este navegador»;
-si estaba revocada, da de alta otra. Que alguien entre con su propio usuario en esa PC deja abierta su sesión, con sus
+si estaba revocada, da de alta otra con otro nombre (por ejemplo «Recepción 1 (2)»): el nombre de una revocada no se
+reutiliza, para que la bitácora no confunda las dos. Que alguien entre con su propio usuario en esa PC deja abierta su sesión, con sus
 permisos, a quien pase: para eso están las pantallas (ADR 0024).
 
 **Una pantalla que ya no se usa, o una PC que se perdió.** En Usuarios, «Pantallas de la planta», «Revocar»: sale en

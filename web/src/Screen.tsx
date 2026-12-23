@@ -68,13 +68,19 @@ export default function Screen({ me, session }: { me: Me; session: Session }) {
 
 /** Operación tal cual, sin enlaces a Trazabilidad ni Registrar lote: una pantalla no tiene esos permisos. */
 function ScreenOperation() {
-  const { status, data, error } = useOverview();
+  const { status, data, error, warning, clearWarning } = useOverview();
   return (
     <>
       <p className="screen-status">
         <span className={`pill conn-${status}`}>Tiempo real: {status}</span>
       </p>
       {error && <p className="msg bad">{error}. STR no contesta; se vuelve a intentar solo.</p>}
+      {/* Lo que STR avisa a la línea, como un bin liberado sin lote registrado que hay que sacar: aquí es donde se ve. */}
+      {warning && (
+        <p className="msg bad" role="alert">
+          {warning} <button className="link" onClick={clearWarning}>Cerrar</button>
+        </p>
+      )}
       {data ? <Operation data={data} /> : !error && <p className="hint">Cargando…</p>}
     </>
   );
