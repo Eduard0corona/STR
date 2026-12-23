@@ -52,7 +52,7 @@ public sealed class StatusWithoutDatabaseTests(PostgresFixture pg) : IAsyncLifet
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var components = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("components");
         var database = components.EnumerateArray().Single(c => c.GetProperty("key").GetString() == "database");
-        // Este host serializa los enums como número; Program.cs, como texto.
+        // Como Program.cs (AddStrJson): el estado va como texto, que es lo que lee el dashboard.
         Assert.Equal(nameof(HealthState.Bad), database.GetProperty("state").GetString());
     }
 
