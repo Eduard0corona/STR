@@ -107,6 +107,22 @@ public sealed class UserAdminTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Removing_admin_takes_effect_in_authorization_on_the_next_request()
+    {
+        var jefe = await _host.SignedInAs("jefe", Roles.Admin);
+        var luis = await _host.SignedInAs("luis", Roles.Admin);
+        Assert.Equal(HttpStatusCode.OK, (await luis.GetAsync("/api/admin/users")).StatusCode);
+        var id = (await UserRow(jefe, "luis")).GetProperty("id").GetInt64();
+
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await jefe.PutAsJsonAsync($"/api/admin/users/{id}/roles", new { roles = new[] { Roles.Soporte } })).StatusCode);
+
+        // /auth/me lee los roles de la base; la autorización, de la cookie. La cookie tiene que rehacerse con el cambio,
+        // o luis seguiría administrando hasta que venza su sesión.
+        Assert.Equal(HttpStatusCode.Forbidden, (await luis.GetAsync("/api/admin/users")).StatusCode);
+    }
+
+    [Fact]
     public async Task The_last_admin_cannot_be_removed()
     {
         var admin = await _host.SignedInAs("jefe", Roles.Admin);
