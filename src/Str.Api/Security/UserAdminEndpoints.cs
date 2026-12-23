@@ -157,13 +157,20 @@ public static class UserAdminEndpoints
         }
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await users.RemovePasswordAsync(user);
-        var added = await users.AddPasswordAsync(user, request.TemporaryPassword);
-        if (!added.Succeeded) return Errors(added);
-        await users.SetLockoutEndDateAsync(user, null);
-        await users.ResetAccessFailedCountAsync(user);
-        user.MustChangePassword = true;
-        await users.UpdateAsync(user);
+        // Cada paso puede fallar (otro administrador cambió al usuario al mismo tiempo): se contesta con su error, sin
+        // guardar nada, en lugar de un 500 al guardar.
+        foreach (var step in new Func<Task<IdentityResult>>[]
+        {
+            () => users.RemovePasswordAsync(user),
+            () => users.AddPasswordAsync(user, request.TemporaryPassword),
+            () => users.SetLockoutEndDateAsync(user, null),
+            () => users.ResetAccessFailedCountAsync(user),
+            () => { user.MustChangePassword = true; return users.UpdateAsync(user); },
+        })
+        {
+            var result = await step();
+            if (!result.Succeeded) return Errors(result);
+        }
         audit.Add(new AuditEvent(AuditActions.UserPasswordReset, "ok", UserName: Actor(http), Target: user.UserName, Ip: Ip(http)));
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -178,13 +185,19 @@ public static class UserAdminEndpoints
         if (user.IsActive == active) return Results.NoContent();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await LockAdminsAsync(db, ct);
+        // Se lee otra vez ya con el bloqueo: con un doble clic, o dos administradores a la vez, el otro request pudo
+        // cambiarlo. Con los datos de antes, guardar fallaba por concurrencia y el administrador veía un 500.
+        await db.Entry(user).ReloadAsync(ct);
+        if (user.IsActive == active) return Results.NoContent();
         if (!active && await users.IsInRoleAsync(user, Roles.Admin) && !await AnotherActiveAdminAsync(db, user, ct))
             return LastAdmin();
 
         user.IsActive = active;
-        await users.UpdateAsync(user);
+        var updated = await users.UpdateAsync(user);
+        if (!updated.Succeeded) return Errors(updated);
         // Desactivar corta las sesiones abiertas: la validación de la cookie revisa IsActive en cada request.
-        await users.UpdateSecurityStampAsync(user);
+        var stamped = await users.UpdateSecurityStampAsync(user);
+        if (!stamped.Succeeded) return Errors(stamped);
         audit.Add(new AuditEvent(active ? AuditActions.UserActivated : AuditActions.UserDeactivated, "ok", UserName: Actor(http),
             Target: user.UserName, Ip: Ip(http)));
         await db.SaveChangesAsync(ct);

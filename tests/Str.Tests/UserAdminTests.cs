@@ -152,6 +152,24 @@ public sealed class UserAdminTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Deactivating_the_same_user_twice_at_once_is_not_an_error()
+    {
+        var admin = await _host.SignedInAs("jefe", Roles.Admin);
+        await _host.CreateUserAsync("ana", Roles.Operador);
+        var id = (await UserRow(admin, "ana")).GetProperty("id").GetInt64();
+
+        // Un doble clic en «Desactivar»: antes el segundo terminaba en 500 por concurrencia.
+        var answers = await Task.WhenAll(
+            admin.PostAsync($"/api/admin/users/{id}/deactivate", null),
+            admin.PostAsync($"/api/admin/users/{id}/deactivate", null));
+
+        Assert.All(answers, a => Assert.Equal(HttpStatusCode.NoContent, a.StatusCode));
+        Assert.False((await UserRow(admin, "ana")).GetProperty("isActive").GetBoolean());
+        await using var db = pg.CreateContext();
+        Assert.Equal(1, await db.AuditLog.CountAsync(a => a.Action == "user-deactivated"));
+    }
+
+    [Fact]
     public async Task Deactivating_ends_the_session_on_the_next_request()
     {
         var admin = await _host.SignedInAs("jefe", Roles.Admin);

@@ -31,8 +31,8 @@ hizo qué. La planta no tiene dominio de Windows. Esta es su fase 2; necesita la
   cambiar la contraseña con la actual equivocada. Además, 10 intentos de inicio de sesión por minuto por IP. Mientras
   no hay bloqueo, el mensaje y el tiempo de respuesta son los mismos para usuario y contraseña. El bloqueo sí se nota:
   contesta `423` («Demasiados intentos fallidos») y sin calcular el hash, y solo le pasa a un usuario que existe. Así
-  quien intente 5 veces un nombre sabe si existe. Se aceptó para que el operador bloqueado sepa qué pasa, en una red
-  local con pocos usuarios; **pendiente de decidir** si se cambia por el mismo `401`. De un usuario desconocido, la
+  quien intente 5 veces un nombre sabe si existe. El usuario decidió mantenerlo (22 de diciembre de 2026): el operador
+  bloqueado sabe qué pasa, y es una red local con pocos usuarios. De un usuario desconocido, la
   bitácora no guarda lo escrito: a veces es la contraseña en el campo equivocado.
 - **Roles y qué ve cada uno** (`Str.Api.Security.Policies`; el dashboard oculta lo demás, pero quien decide es la API):
 

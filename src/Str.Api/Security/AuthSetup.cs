@@ -111,6 +111,10 @@ public static class AuthSetup
         new(SessionRules.LastActivityClaim, now.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)),
     ];
 
+    /// <summary>Los endpoints que responden aunque la base no: el estado del sistema y el diagnóstico.</summary>
+    private static bool ServesWithoutDatabase(PathString path) =>
+        path.StartsWithSegments("/api/status") || path.StartsWithSegments("/api/diagnostics");
+
     private static async Task ValidateSessionAsync(CookieValidatePrincipalContext context)
     {
         var principal = context.Principal;
@@ -142,7 +146,20 @@ public static class AuthSetup
         {
             var services = context.HttpContext.RequestServices;
             var users = services.GetRequiredService<UserManager<StrUser>>();
-            var user = await users.FindByIdAsync(userId);
+            StrUser? user;
+            try
+            {
+                user = await users.FindByIdAsync(userId);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException && ServesWithoutDatabase(request.Path))
+            {
+                // El estado y el diagnóstico tienen que contestar justo cuando la base cae: es como Soporte ve la base en
+                // rojo. Sin base no se puede revisar si el usuario sigue activo; vale lo que dice la cookie, que sigue
+                // firmada y con sus tiempos. Todo lo demás necesita la base y falla igual.
+                services.GetRequiredService<ILoggerFactory>().CreateLogger("Str.Api.Security.Session")
+                    .LogWarning(ex, "Sin base para revisar la sesión de {UserId}: se usa la cookie para {Path}.", userId, request.Path);
+                return;
+            }
             if (user is null || !user.IsActive
                 || (!device && identity.FindFirst(PasswordClaim)?.Value != PasswordFingerprint(user.PasswordHash)))
             {

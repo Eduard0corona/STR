@@ -1,0 +1,90 @@
+using System.Data.Common;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
+using Str.Api;
+using Str.Api.Security;
+using Str.Api.Status;
+using Str.Infrastructure.Persistence;
+
+namespace Str.Tests;
+
+/// <summary>
+/// Con la base caída, el estado y el diagnóstico siguen contestando a quien ya tenía sesión: es como Soporte ve la base
+/// en rojo. La revisión de la sesión consulta al usuario en la base, y antes eso daba 500 justo en esta falla.
+/// </summary>
+[Collection(PostgresCollection.Name)]
+public sealed class StatusWithoutDatabaseTests(PostgresFixture pg) : IAsyncLifetime
+{
+    private readonly DatabaseSwitch _database = new();
+    private DashboardEndpointsHost _host = null!;
+
+    public async Task InitializeAsync()
+    {
+        await pg.ResetAsync();
+        _host = await DashboardEndpointsHost.StartAsync(pg, configure: s =>
+        {
+            DashboardAuthorizationTests.AddDashboardServices(s, pg);
+            // Toda conexión nueva a PostgreSQL falla mientras el interruptor esté abajo, como con la base detenida.
+            s.ConfigureDbContext<StrDbContext>(o => o.AddInterceptors(_database));
+        }, map: Endpoints.MapStrEndpoints);
+    }
+
+    public async Task DisposeAsync() => await _host.DisposeAsync();
+
+    [Fact]
+    public async Task With_the_database_down_status_answers_with_the_database_in_red()
+    {
+        var soporte = await _host.SignedInAs("sofia", Roles.Soporte);
+
+        _database.Down = true;
+        var response = await soporte.GetAsync("/api/status");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var components = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("components");
+        var database = components.EnumerateArray().Single(c => c.GetProperty("key").GetString() == "database");
+        // Este host serializa los enums como número; Program.cs, como texto.
+        Assert.Equal((int)HealthState.Bad, database.GetProperty("state").GetInt32());
+    }
+
+    [Fact]
+    public async Task With_the_database_down_the_diagnostics_still_arrive()
+    {
+        var soporte = await _host.SignedInAs("sofia", Roles.Soporte);
+
+        _database.Down = true;
+
+        Assert.Equal(HttpStatusCode.OK, (await soporte.GetAsync("/api/diagnostics")).StatusCode);
+    }
+
+    [Fact]
+    public async Task With_the_database_down_other_endpoints_still_fail()
+    {
+        var soporte = await _host.SignedInAs("sofia", Roles.Soporte);
+
+        _database.Down = true;
+
+        // Solo el estado y el diagnóstico pasan con la cookie; lo demás sigue necesitando revisar al usuario, y falla. El
+        // host de prueba no tiene manejador de errores: la falla llega como excepción en vez de 500.
+        var failed = false;
+        try { failed = !(await soporte.GetAsync("/api/overview")).IsSuccessStatusCode; }
+        catch (InvalidOperationException) { failed = true; }
+        Assert.True(failed);
+    }
+
+    private sealed class DatabaseSwitch : DbConnectionInterceptor
+    {
+        public volatile bool Down;
+
+        public override ValueTask<InterceptionResult> ConnectionOpeningAsync(
+            DbConnection connection, ConnectionEventData eventData, InterceptionResult result, CancellationToken ct = default) =>
+            Down ? throw new InvalidOperationException("La base no responde (prueba).") : ValueTask.FromResult(result);
+
+        public override InterceptionResult ConnectionOpening(
+            DbConnection connection, ConnectionEventData eventData, InterceptionResult result) =>
+            Down ? throw new InvalidOperationException("La base no responde (prueba).") : result;
+    }
+}

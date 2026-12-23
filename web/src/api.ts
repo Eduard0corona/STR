@@ -536,5 +536,7 @@ export type AuditFilter = { user?: string; action?: string; from?: string; to?: 
 export function queryAudit(filter: AuditFilter) {
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(filter)) if (v !== undefined && v !== "") q.set(k, String(v));
-  return request<AuditRow[]>(`/api/audit${q.size > 0 ? `?${q}` : ""}`);
+  // toString y no q.size: size no existe en navegadores de antes de 2023, y ahí el filtro se perdía sin aviso.
+  const query = q.toString();
+  return request<AuditRow[]>(`/api/audit${query ? `?${query}` : ""}`);
 }

@@ -100,12 +100,31 @@ public sealed class DashboardAuthorizationTests(PostgresFixture pg) : IAsyncLife
     [Theory]
     [InlineData("/integrations/plc/v1/reception/decisions")]
     [InlineData("/integrations/plc/v1/outbound-bins")]
-    public async Task The_plc_requests_added_with_the_panel_button_do_not_ask_for_a_session(string url)
+    [InlineData("/integrations/plc/v1/reception/reads")]
+    [InlineData("/integrations/plc/v1/reception/weights")]
+    public async Task The_plc_gets_to_its_endpoints_without_session_or_dashboard_headers(string url)
     {
-        var response = await _host.NewClient().PostAsync(url, JsonContent.Create(new { }));
+        // Como el PLC: sin cookie y sin X-STR-Request, que el cliente del dashboard sí agrega.
+        using var plc = new HttpClient(_host.Server.CreateHandler()) { BaseAddress = new Uri("https://localhost/") };
 
-        // Sin sesión llega al endpoint, que rechaza el cuerpo vacío: 400, no 401.
+        var response = await plc.PostAsync(url, JsonContent.Create(new { }));
+        var body = await response.Content.ReadAsStringAsync();
+
+        // Llega al endpoint, que rechaza el cuerpo vacío con su propio mensaje: no es el 401 de la sesión ni el 400 del
+        // filtro contra CSRF.
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.DoesNotContain(AuthSetup.RequestHeader, body);
+    }
+
+    [Fact]
+    public async Task A_valid_plc_reading_is_accepted_without_session_or_dashboard_headers()
+    {
+        using var plc = new HttpClient(_host.Server.CreateHandler()) { BaseAddress = new Uri("https://localhost/") };
+
+        var response = await plc.PostAsJsonAsync("/integrations/plc/v1/reception/reads",
+            new { requestId = 1, station = "recepcion-1", lotCode = "L-1", occurredAt = "2026-12-22T08:00:00-07:00" });
+
+        Assert.Contains(response.StatusCode, new[] { HttpStatusCode.OK, HttpStatusCode.Accepted });
     }
 
     [Fact]
