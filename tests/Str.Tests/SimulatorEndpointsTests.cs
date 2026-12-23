@@ -120,6 +120,27 @@ public sealed class SimulatorEndpointsTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_weight_and_a_decision_go_as_station_simulador_whatever_the_body_says()
+    {
+        var support = await As(Roles.Soporte);
+
+        var weight = await support.PostAsJsonAsync("/api/sim/plc/v1/reception/weights",
+            new { requestId = "61", station = "rochin-1", readRequestId = "60", netWeightKg = 400.5m, occurredAt = DateTimeOffset.UtcNow });
+        var decision = await support.PostAsJsonAsync("/api/sim/plc/v1/reception/decisions",
+            new { requestId = "62", station = "rochin-1", readRequestId = "60", decision = "released", occurredAt = DateTimeOffset.UtcNow });
+
+        Assert.Equal(HttpStatusCode.OK, weight.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, decision.StatusCode);
+        await using var db = pg.CreateContext();
+        var keys = await db.Inbox.Select(m => m.MessageKey).OrderBy(k => k).ToListAsync();
+        Assert.Equal(2, keys.Count);
+        // La recepción: el peso busca su lectura en la misma estación que la lectura del Simulador.
+        Assert.All(keys, k => Assert.StartsWith("v1:simulador:", k));
+        Assert.Contains(keys, k => k.StartsWith("v1:simulador:61"));
+        Assert.Contains(keys, k => k.StartsWith("v1:simulador:62"));
+    }
+
+    [Fact]
     public async Task An_outbound_bin_goes_as_station_simulador_salida()
     {
         var admin = await As(Roles.Admin);
