@@ -102,6 +102,12 @@ public sealed class DashboardEndpointsHost : IAsyncDisposable
     }
 
     /// <summary>Guarda y manda las cookies, como un navegador; agrega el header contra CSRF que manda el dashboard.</summary>
+    /// <summary>
+    /// Para probar la defensa contra CSRF: el request lleva la cookie de la sesión pero no X-STR-Request, como un
+    /// formulario de otro sitio, que no puede mandar headers propios.
+    /// </summary>
+    public static readonly HttpRequestOptionsKey<bool> WithoutRequestHeader = new("str-without-request-header");
+
     private sealed class CookieHandler(HttpMessageHandler inner) : DelegatingHandler(inner)
     {
         private readonly CookieContainer _cookies = new();
@@ -110,7 +116,8 @@ public sealed class DashboardEndpointsHost : IAsyncDisposable
         {
             var header = _cookies.GetCookieHeader(request.RequestUri!);
             if (!string.IsNullOrEmpty(header)) request.Headers.Add("Cookie", header);
-            if (request.Method != HttpMethod.Get && !request.Headers.Contains(AuthSetup.RequestHeader))
+            var omit = request.Options.TryGetValue(WithoutRequestHeader, out var without) && without;
+            if (request.Method != HttpMethod.Get && !omit && !request.Headers.Contains(AuthSetup.RequestHeader))
                 request.Headers.Add(AuthSetup.RequestHeader, "1");
             var response = await base.SendAsync(request, ct);
             if (response.Headers.TryGetValues("Set-Cookie", out var values))

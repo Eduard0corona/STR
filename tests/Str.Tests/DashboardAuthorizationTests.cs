@@ -220,9 +220,18 @@ public sealed class DashboardAuthorizationTests(PostgresFixture pg) : IAsyncLife
     public async Task A_post_without_the_request_header_is_400()
     {
         var client = await _host.SignedInAs("ana", Roles.Supervisor);
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/lots") { Content = JsonContent.Create(new { code = "L-1" }) };
-        request.Headers.Add(AuthSetup.RequestHeader, "0");
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(request)).StatusCode);
+        // Como un formulario de otro sitio: lleva la cookie de la sesión y ningún header propio.
+        var absent = new HttpRequestMessage(HttpMethod.Post, "/api/lots") { Content = JsonContent.Create(new { code = "L-1" }) };
+        absent.Options.Set(DashboardEndpointsHost.WithoutRequestHeader, true);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(absent)).StatusCode);
+
+        // Con otro valor que no sea "1", tampoco.
+        var wrong = new HttpRequestMessage(HttpMethod.Post, "/api/lots") { Content = JsonContent.Create(new { code = "L-1" }) };
+        wrong.Headers.Add(AuthSetup.RequestHeader, "0");
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(wrong)).StatusCode);
+
+        await using var db = pg.CreateContext();
+        Assert.False(await db.Lots.AnyAsync(l => l.Code == "L-1"));
     }
 }
