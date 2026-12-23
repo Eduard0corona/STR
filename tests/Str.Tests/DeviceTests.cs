@@ -102,6 +102,10 @@ public sealed class DeviceTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsync($"/api/admin/devices/{id}/revoke", null)).StatusCode);
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await screen.GetAsync("/api/overview")).StatusCode);
+        // Quién la dio de alta y quién la revocó, en la bitácora.
+        await using var db = pg.CreateContext();
+        Assert.True(await db.AuditLog.AnyAsync(a => a.Action == "device-created" && a.Device == "Empaque" && a.UserName == "jefe1"));
+        Assert.True(await db.AuditLog.AnyAsync(a => a.Action == "device-revoked" && a.Device == "Empaque" && a.UserName == "otro-jefe"));
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/admin/devices/{id}/register-this", null)).StatusCode);
     }
 
