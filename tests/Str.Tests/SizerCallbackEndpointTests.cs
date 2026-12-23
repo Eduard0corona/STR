@@ -156,6 +156,21 @@ public sealed class SizerCallbackEndpointTests(PostgresFixture pg) : IAsyncLifet
         Assert.Single(await db.Inbox.ToListAsync());
     }
 
+    [Fact]
+    public async Task A_key_of_exactly_the_minimum_length_is_accepted()
+    {
+        var key = new string('k', SizerOptions.MinCallbackKeyLength);
+        await _host.DisposeAsync();
+        _host = await IntegrationEndpointsHost.StartAsync(pg.ConnectionString, _time, sizer: _status,
+            sizerCallbackUrl: $"http://172.16.50.130:5080{Path}/{key}");
+
+        var response = await _host.Client.PostAsync($"{Path}/{key}", new StringContent(Event, Encoding.UTF8, "application/json"));
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        await using var db = pg.CreateContext();
+        Assert.Single(await db.Inbox.ToListAsync());
+    }
+
     [Theory]
     [InlineData("CLAVE")]
     [InlineData("corta-de-23-caracteres!")]
