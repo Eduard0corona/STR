@@ -119,6 +119,8 @@ public sealed class DeviceTests(PostgresFixture pg) : IAsyncLifetime
         var hubs = _host.Services.GetRequiredService<HubSessions>();
         // El identificador sale del principal de la pantalla, como lo arma SignalR con StrUserIdProvider: sin él, la
         // conexión no quedaría registrada y revocarla no la cerraría.
+        // SignalR usa el IUserIdProvider registrado; con el de omisión, una pantalla no tendría identificador.
+        Assert.IsType<StrUserIdProvider>(_host.Services.GetRequiredService<IUserIdProvider>());
         var screenId = StrUserIdProvider.UserIdOf(DeviceClaims.Principal(device, DateTimeOffset.UtcNow));
         Assert.Equal(StrUserIdProvider.DeviceKey(id), screenId);
         var screen = new FakeConnection(screenId!);
