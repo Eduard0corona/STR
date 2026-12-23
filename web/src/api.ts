@@ -547,7 +547,8 @@ export const registerThisBrowser = (id: number) =>
   request<Me>(`/api/admin/devices/${id}/register-this`, { method: "POST" });
 
 /** Solo el color de cada componente: lo que ve una pantalla de salud. */
-export type HealthOnly = { checkedAt: string; components: ComponentHealth[] };
+export type HealthColor = { key: string; name: string; state: HealthState };
+export type HealthOnly = { checkedAt: string; components: HealthColor[] };
 export const getHealth = (background = false) => request<HealthOnly>("/api/health", { background });
 
 // ---------- Bitácora ----------

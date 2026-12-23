@@ -233,7 +233,7 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
 - Pantallas de la planta (ADR 0024, fase 3 de seguridad, sin PIN): un administrador da de alta una pantalla (nombre
   único; Operación, Salud o las dos) en Usuarios y la registra desde el navegador de esa PC, que cambia su sesión por
   la de la pantalla: persistente, sin cierre por falta de uso, 30 días. Entra con un rol por vista
-  (`Pantalla:operacion`, `Pantalla:salud`) y no cambia nada; `GET /api/health` le da solo el color de cada componente.
+  (`Pantalla:operacion`, `Pantalla:salud`) y no cambia nada; `GET /api/health` le da solo el nombre y el color de cada componente, sin su mensaje.
   Revocarla la saca en su siguiente consulta y cierra su tiempo real (`StrUserIdProvider` agrupa sus conexiones como
   `device:id`). Tabla `devices`, nombre `UNIQUE`.
 - Antes de salir a producción hay que quitar el panel «Simulador de la línea». En planta lo que manda se liga con los

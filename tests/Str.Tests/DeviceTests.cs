@@ -87,6 +87,9 @@ public sealed class DeviceTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var health = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.True(health.GetProperty("components").GetArrayLength() > 0);
+        // Cada componente trae solo su nombre y su color: el mensaje lleva configuración y errores internos.
+        foreach (var component in health.GetProperty("components").EnumerateArray())
+            Assert.Equal(["key", "name", "state"], component.EnumerateObject().Select(p => p.Name).Order().ToArray());
         Assert.False(health.TryGetProperty("config", out _));
         Assert.False(health.TryGetProperty("downtime", out _));
         Assert.False(health.TryGetProperty("plcRejections", out _));

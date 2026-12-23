@@ -28,8 +28,10 @@ inicie sesión con su contraseña y sin que la sesión se cierre a los 30 minuto
   bitácora sigue diciendo cuál fue.
 - **La pantalla entra con un rol por vista** (`Pantalla:operacion`, `Pantalla:salud`), que las políticas aceptan como a
   un rol de persona: `ViewOperation` (el overview y el tiempo real) y `Health`.
-- **`GET /api/health` da solo el color de cada componente**, sin configuración, huecos ni rechazos del PLC. Lo usan las
-  pantallas de salud, y también puede usarlo un supervisor. `/api/status` sigue siendo de Soporte y Admin.
+- **`GET /api/health` da solo el nombre y el color de cada componente**, sin su mensaje, configuración, huecos ni
+  rechazos del PLC (decisión del usuario, 23 de diciembre): el mensaje de Técnico lleva la URL del callback, la carpeta
+  de respaldos, la ruta del certificado y errores internos, y se vería en el monitor de la línea. Lo usan las pantallas
+  de salud, y también puede usarlo un supervisor. El detalle sigue en `/api/status`, de Soporte y Admin.
 - **La bitácora anota** el alta, el registro en un navegador y la revocación, con el administrador y la pantalla.
 
 ## Consecuencias

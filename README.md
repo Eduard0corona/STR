@@ -183,7 +183,7 @@ Respuesta: `{ "accepted": true, "duplicate": false }`.
 - `POST /integrations/plc/events`, `POST /integrations/sizer/events` — entradas de equipos; guardan en inbox.
 - `GET /api/admin/devices`, `POST /api/admin/devices`, `POST /api/admin/devices/{id}/revoke`,
   `POST /api/admin/devices/{id}/register-this` — administrador: las pantallas de la planta (ADR 0024).
-- `GET /api/health` — el color de cada componente, sin configuración: supervisor, Soporte, Admin y pantallas de salud.
+- `GET /api/health` — el nombre y el color de cada componente, sin su mensaje ni configuración: supervisor, Soporte, Admin y pantallas de salud.
 - `POST /api/lots` — supervisor: registra un lote y contesta `created` (si es nuevo), `code` y `status` (un lote cerrado no cambia: sus bins siguen en revisión). Dos registros simultáneos del mismo lote nuevo contestan los dos `200`, uno con `created: true`. Los bins en revisión se deciden en el panel de Rochin (ADR 0023).
 - `GET /api/overview` — estado para el dashboard: lo reciente, los lotes activos, los bins en revisión (del más viejo
   al más nuevo, hasta 100, con el total) y el estado del envío al ERP de cada bin de salida.

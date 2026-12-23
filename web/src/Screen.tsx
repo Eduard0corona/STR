@@ -130,7 +130,6 @@ function ScreenHealth() {
                     <b>{c.name}</b>
                     <span className={`pill ${s.cls}`}>{s.label}</span>
                   </div>
-                  <p className="wrap">{c.message}</p>
                 </li>
               );
             })}
