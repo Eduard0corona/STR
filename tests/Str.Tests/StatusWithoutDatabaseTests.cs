@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,7 +31,12 @@ public sealed class StatusWithoutDatabaseTests(PostgresFixture pg) : IAsyncLifet
             DashboardAuthorizationTests.AddDashboardServices(s, pg);
             // Toda conexión nueva a PostgreSQL falla mientras el interruptor esté abajo, como con la base detenida.
             s.ConfigureDbContext<StrDbContext>(o => o.AddInterceptors(_database));
-        }, map: Endpoints.MapStrEndpoints);
+        }, map: app =>
+        {
+            Endpoints.MapStrEndpoints(app);
+            // No toca la base: si falla con la base abajo, es porque la revisión de la sesión la necesita.
+            app.MapGet("/api/probe-sin-base", () => "ok").RequireAuthorization(Policies.ViewOperation);
+        });
     }
 
     public async Task DisposeAsync() => await _host.DisposeAsync();
@@ -67,10 +73,11 @@ public sealed class StatusWithoutDatabaseTests(PostgresFixture pg) : IAsyncLifet
 
         _database.Down = true;
 
-        // Solo el estado y el diagnóstico pasan con la cookie; lo demás sigue necesitando revisar al usuario, y falla. El
-        // host de prueba no tiene manejador de errores: la falla llega como excepción en vez de 500.
+        // Solo el estado y el diagnóstico pasan con la cookie; lo demás sigue necesitando revisar al usuario, y falla,
+        // aunque el endpoint mismo no use la base (como el hub). Si cualquier cookie valiera sin base, también la de un
+        // usuario desactivado entraría. El host de prueba no tiene manejador de errores: la falla llega como excepción.
         var failed = false;
-        try { failed = !(await soporte.GetAsync("/api/overview")).IsSuccessStatusCode; }
+        try { failed = !(await soporte.GetAsync("/api/probe-sin-base")).IsSuccessStatusCode; }
         catch (InvalidOperationException) { failed = true; }
         Assert.True(failed);
     }
