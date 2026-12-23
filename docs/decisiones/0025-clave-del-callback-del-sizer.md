@@ -36,8 +36,11 @@ El usuario decidió empezar por lo que no depende de la planta (23 de diciembre 
 ## Consecuencias
 - Quien tenga acceso a la configuración de STR, o vea la red sin cifrar entre el Sizer y STR, puede ver la clave: el
   callback va por HTTP. Protege contra un equipo cualquiera de la red, no contra quien escucha el tráfico.
-- Cambiar la clave basta con cambiar `Sizer__CallbackUrl` y reiniciar STR: la suscripción siguiente le da la nueva al
-  Sizer, y hasta entonces lo que mande a la vieja contesta `401` (la recuperación con `GetEvents` lo trae igual).
+- Cambiar la clave: se cambia `Sizer__CallbackUrl` y se reinicia STR. Al apagarse, STR da de baja la URL vieja
+  (`UnSubscribe`), y al arrancar se suscribe con la nueva. **Sin verificar:** si ese `UnSubscribe` no se completa (un
+  corte, el Sizer ocupado), no sabemos si el Sizer reemplaza la URL de cada evento o guarda las dos; T3 solo probó
+  volver a suscribirse con la misma URL. Si guarda las dos, seguiría mandando cada evento también a la vieja, con un
+  `401` cada vez, y STR no puede quitarla solo (la resuscripción usa siempre la nueva).
 - Pendiente de la fase 4: la clave del PLC (M15), y que el puerto HTTPS deje de atender `/integrations`. Hoy no se
   puede cerrar: el Simulador del dashboard manda sus pasos a `/integrations` por HTTPS. Se cierra al quitar el
   Simulador antes de producción o al pasarlo a sus propios endpoints con sesión.

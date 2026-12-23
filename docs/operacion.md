@@ -182,9 +182,11 @@ permisos, a quien pase: para eso están las pantallas (ADR 0024).
 su siguiente consulta y deja de recibir el tiempo real. No se borra; la bitácora sigue diciendo cuál fue.
 
 **«Callback del Sizer con una clave equivocada» en el log.** Algo mandó a la ruta del callback con una clave que no es
-la de `Sizer__CallbackUrl`: el Sizer con la clave de antes, si se cambió y no ha vuelto a suscribirse (pasa sola cada
-`Sizer__ResubscribeMinutes`), o un equipo que no es el Sizer. No se guardó; lo que el Sizer haya mandado lo trae la
-recuperación (ADR 0017 y 0025).
+la de `Sizer__CallbackUrl`. No se guardó; lo que el Sizer haya mandado lo trae la recuperación (ADR 0017 y 0025). Si
+empezó después de cambiar la clave y sigue tras reiniciar STR, lo más probable es una suscripción vieja que el Sizer
+conservó porque el `UnSubscribe` del apagado no se completó: STR no la puede quitar solo, y esperar no la corrige
+(sin verificar cómo se comporta el Sizer; ADR 0025). Si no se cambió la clave, es un equipo que no es el Sizer: la IP
+viene en la línea del log.
 
 **«Clave del callback: no se pudo leer de la URL».** `Sizer__CallbackUrl` no termina en
 `/integrations/sizer/events/<clave>` (otra ruta, un prefijo, un error de captura): STR rechaza el callback hasta
