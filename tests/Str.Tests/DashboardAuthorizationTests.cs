@@ -240,17 +240,21 @@ public sealed class DashboardAuthorizationTests(PostgresFixture pg) : IAsyncLife
         var luis = await _host.SignedInAs("luis", Roles.Supervisor);
 
         // Dos registros del mismo lote nuevo a la vez: los dos lo ven nuevo y anotan, y el UNIQUE de lots.code hace fallar
-        // al segundo. Su entrada de bitácora tiene que caer con él; si se guardara aparte, quedarían dos responsables.
-        for (var round = 0; round < 5; round++)
+        // al segundo. Su entrada de bitácora tiene que caer con él; si se guardara aparte, quedarían dos responsables. Y el
+        // segundo no es un error: contesta como un registro repetido, no 500.
+        for (var round = 0; round < 8; round++)
         {
             var code = $"L-CARRERA-{round}";
-            async Task Register(HttpClient client)
+            async Task<JsonElement> Register(HttpClient client)
             {
-                try { await client.PostAsJsonAsync("/api/lots", new { code }); }
-                catch (Exception) { /* El host de prueba relanza la falla del segundo en vez de contestar 500. */ }
+                var response = await client.PostAsJsonAsync("/api/lots", new { code });
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                return await response.Content.ReadFromJsonAsync<JsonElement>();
             }
-            await Task.WhenAll(Register(ana), Register(luis));
+            var replies = await Task.WhenAll(Register(ana), Register(luis));
 
+            Assert.Equal(1, replies.Count(r => r.GetProperty("created").GetBoolean()));
+            Assert.All(replies, r => Assert.Equal("Pending", r.GetProperty("status").GetString()));
             await using var db = pg.CreateContext();
             Assert.Equal(1, await db.Lots.CountAsync(l => l.Code == code));
             Assert.Equal(1, await db.AuditLog.CountAsync(a => a.Action == "lot-registered" && a.Target == code));
