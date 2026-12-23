@@ -134,7 +134,11 @@ public sealed class DeviceTests(PostgresFixture pg) : IAsyncLifetime
         _time.Advance(TimeSpan.FromHours(13));
         Assert.Equal(HttpStatusCode.OK, (await screen.GetAsync("/api/overview")).StatusCode);
 
-        _time.Advance(TimeSpan.FromDays(30));
+        // Los dos lados del límite, contados desde el registro: un minuto antes de los 30 días sigue, a los 30 sale.
+        _time.Advance(TimeSpan.FromDays(30) - TimeSpan.FromHours(13) - TimeSpan.FromMinutes(1));
+        Assert.Equal(HttpStatusCode.OK, (await screen.GetAsync("/api/overview")).StatusCode);
+
+        _time.Advance(TimeSpan.FromMinutes(1));
         Assert.Equal(HttpStatusCode.Unauthorized, (await screen.GetAsync("/api/overview")).StatusCode);
     }
 
