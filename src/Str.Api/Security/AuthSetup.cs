@@ -6,6 +6,7 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Str.Infrastructure.Identity;
 using Str.Infrastructure.Persistence;
 
@@ -55,6 +56,8 @@ public static class AuthSetup
     {
         services.AddStrIdentity();
         services.AddLoginLimit();
+        // Para cerrar el tiempo real de una pantalla revocada, como el de un usuario desactivado.
+        services.AddSingleton<Microsoft.AspNetCore.SignalR.IUserIdProvider, Hubs.StrUserIdProvider>();
         // Las llaves que cifran la cookie. En memoria, cada reinicio de STR (actualizar, renovar el certificado, un
         // Restart=on-failure) dejaría a todos fuera. systemd da /var/lib/str con StateDirectory= y lo dice en
         // STATE_DIRECTORY; DataProtection:KeysDirectory lo cambia.
@@ -113,7 +116,8 @@ public static class AuthSetup
 
     /// <summary>Los endpoints que responden aunque la base no: el estado del sistema y el diagnóstico.</summary>
     private static bool ServesWithoutDatabase(PathString path) =>
-        path.StartsWithSegments("/api/status") || path.StartsWithSegments("/api/diagnostics");
+        path.StartsWithSegments("/api/status") || path.StartsWithSegments("/api/diagnostics")
+        || path.StartsWithSegments("/api/health");
 
     private static async Task ValidateSessionAsync(CookieValidatePrincipalContext context)
     {
@@ -136,6 +140,14 @@ public static class AuthSetup
         if (decision == SessionDecision.Expire)
         {
             await RejectAsync(context);
+            return;
+        }
+
+        if (device)
+        {
+            // Una pantalla no tiene usuario: lo que se revisa es que no la hayan revocado. Una consulta por request, como
+            // con las personas, así que revocarla la saca en su siguiente consulta.
+            if (!await DeviceStillValidAsync(context, identity)) await RejectAsync(context);
             return;
         }
 
@@ -199,6 +211,27 @@ public static class AuthSetup
         }
     }
 
+    private static async Task<bool> DeviceStillValidAsync(CookieValidatePrincipalContext context, ClaimsIdentity identity)
+    {
+        if (!long.TryParse(identity.FindFirst(DeviceClaims.DeviceId)?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture,
+                out var id))
+            return false;
+        var services = context.HttpContext.RequestServices;
+        try
+        {
+            var db = services.GetRequiredService<StrDbContext>();
+            return await db.Devices.AsNoTracking().AnyAsync(d => d.Id == id && d.RevokedAt == null,
+                context.HttpContext.RequestAborted);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && ServesWithoutDatabase(context.HttpContext.Request.Path))
+        {
+            // Una pantalla de salud tiene que poder mostrar la base en rojo justo cuando cae.
+            services.GetRequiredService<ILoggerFactory>().CreateLogger("Str.Api.Security.Session")
+                .LogWarning(ex, "Sin base para revisar la pantalla {DeviceId}: se usa la cookie.", id);
+            return true;
+        }
+    }
+
     private static async Task RejectAsync(CookieValidatePrincipalContext context)
     {
         context.RejectPrincipal();
@@ -242,10 +275,28 @@ public static class AuthSetup
 /// <summary>La inactividad de una persona que aplica esta corrida (SessionRules.IdleFrom).</summary>
 public sealed record SessionLimits(TimeSpan PersonIdle);
 
-/// <summary>Las claims de una sesión de dispositivo (estación de línea o pantalla fija). Se usan desde la fase 3.</summary>
+/// <summary>
+/// La sesión de una pantalla registrada (ADR 0024). No tiene usuario: su nombre, su id y un rol por vista, que las
+/// políticas aceptan como a un rol de persona (Policies.RolesOf).
+/// </summary>
 public static class DeviceClaims
 {
     public const string DeviceId = "str:device";
+    public const string RolePrefix = "Pantalla:";
+    public static string RoleFor(string view) => RolePrefix + view;
+
+    public static ClaimsPrincipal Principal(Device device, DateTimeOffset now)
+    {
+        var identity = new ClaimsIdentity(IdentityConstants.ApplicationScheme, ClaimTypes.Name, ClaimTypes.Role);
+        identity.AddClaim(new Claim(ClaimTypes.Name, device.Name));
+        identity.AddClaim(new Claim(DeviceId, device.Id.ToString(CultureInfo.InvariantCulture)));
+        identity.AddClaims(device.Views.Select(v => new Claim(ClaimTypes.Role, RoleFor(v))));
+        identity.AddClaims(AuthSetup.SessionClaims(now));
+        return new ClaimsPrincipal(identity);
+    }
+
+    public static long? IdOf(ClaimsPrincipal user) =>
+        long.TryParse(user.FindFirst(DeviceId)?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : null;
 }
 
 /// <summary>Los mensajes de Identity que ve la gente, en español.</summary>

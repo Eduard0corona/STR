@@ -25,6 +25,7 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
     public DbSet<InboxRecoveryCursor> InboxRecoveryCursors => Set<InboxRecoveryCursor>();
     public DbSet<RejectedRequestRecord> RejectedRequests => Set<RejectedRequestRecord>();
     public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
+    public DbSet<Device> Devices => Set<Device>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -41,6 +42,17 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
         b.Entity<IdentityUserLogin<long>>().ToTable("user_logins");
         b.Entity<IdentityUserToken<long>>().ToTable("user_tokens");
         b.Entity<IdentityRoleClaim<long>>().ToTable("role_claims");
+
+        b.Entity<Device>(e =>
+        {
+            e.ToTable("devices");
+            e.Property(x => x.Name).HasMaxLength(Device.MaxName);
+            e.Property(x => x.CreatedBy).HasMaxLength(256);
+            e.Property(x => x.RevokedBy).HasMaxLength(256);
+            // El nombre es como el administrador la reconoce («Recepción 1»): dos pantallas con el mismo nombre no se
+            // distinguirían en la lista ni en la bitácora.
+            e.HasIndex(x => x.Name).IsUnique();
+        });
 
         b.Entity<AuditEntry>(e =>
         {

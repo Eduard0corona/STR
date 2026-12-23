@@ -30,6 +30,7 @@ public static class Endpoints
         MapPlcStations(app).RequireAuthorization(Policies.Technical);
         MapQueries(app);
         UserAdminEndpoints.Map(app);
+        DeviceEndpoints.Map(app);
         AuditEndpoints.Map(app);
         if (app.Environment.IsDevelopment()) MapSimulation(app);
         // Sin sesión no hay tiempo real: los avisos dicen qué bins y lotes cambian.
@@ -306,6 +307,14 @@ public static class Endpoints
         // Salud de cada componente, huecos en que STR no corrió y configuración sin secretos. No llama al Sizer ni al
         // PLC: lee la base de STR y lo que STR registró de sus propias llamadas, así que el dashboard puede refrescarlo.
         app.MapGet("/api/status", async (SystemStatus status, CancellationToken ct) => Results.Ok(await status.BuildAsync(ct))).RequireAuthorization(Policies.Technical);
+
+        // Solo el color de cada componente, para una pantalla de salud en la planta o un supervisor: sin configuración,
+        // sin huecos y sin los rechazos del PLC, que son para Soporte.
+        app.MapGet("/api/health", async (SystemStatus status, CancellationToken ct) =>
+        {
+            var full = await status.BuildAsync(ct);
+            return Results.Ok(new { full.CheckedAt, full.Components });
+        }).RequireAuthorization(Policies.Health);
 
         // Lo mismo en texto, con lo que registró del Sizer y los eventos sin procesar, para copiarlo y mandarlo a
         // soporte. Tampoco llama al Sizer ni lleva secretos.
