@@ -5,6 +5,9 @@ import { getOverview, type Overview } from "./api";
 export type ConnectionStatus = "conectando" | "conectado" | "reconectando" | "desconectado";
 
 /** Estado completo desde la API; SignalR solo avisa cuándo volver a pedirlo. */
+/** Los primeros reintentos de la conexión en tiempo real; después, cada 30 s sin rendirse. */
+const RECONNECT_DELAYS = [0, 2_000, 10_000];
+
 export function useOverview() {
   const [status, setStatus] = useState<ConnectionStatus>("conectando");
   const [data, setData] = useState<Overview | null>(null);
@@ -49,14 +52,21 @@ export function useOverview() {
 
     const connection = new HubConnectionBuilder()
       .withUrl("/hubs/monitor", { headers: { "X-STR-Background": "1" } })
-      .withAutomaticReconnect()
+      // Nunca se rinde: una pantalla de la planta no tiene a nadie que la recargue, y tras una caída de más de unos 40 s
+      // (actualizar STR, reiniciar el servidor) los reintentos por omisión se acababan y se quedaba congelada.
+      .withAutomaticReconnect({ nextRetryDelayInMilliseconds: (ctx) => RECONNECT_DELAYS[ctx.previousRetryCount] ?? 30_000 })
       .configureLogging(LogLevel.Warning)
       .build();
 
     connection.on("changed", refreshBackground);
     connection.on("sizerEvent", refreshBackground);
     connection.on("warning", (w: { message: string }) => setWarning(w.message));
-    connection.onreconnecting(() => setStatus("reconectando"));
+    // También se pide el overview: si la sesión ya no vale (usuario desactivado, pantalla revocada), el 401 lleva al
+    // inicio de sesión, porque la reconexión ya no se rinde para avisarlo.
+    connection.onreconnecting(() => {
+      setStatus("reconectando");
+      if (!cancelled) refreshBackground();
+    });
     // Al reconectar se vuelve a pedir todo: pudo haber cambios mientras no había conexión.
     connection.onreconnected(() => {
       setStatus("conectado");
@@ -71,17 +81,26 @@ export function useOverview() {
     });
 
     let cancelled = false;
-    connection
-      .start()
-      .then(() => {
-        if (!cancelled) setStatus("conectado");
-      })
-      .catch(() => {
-        if (!cancelled) setStatus("desconectado");
-      });
+    let retry: number | undefined;
+    // La reconexión automática solo cubre una conexión que ya estuvo arriba. Si STR no contesta al abrir la pantalla, se
+    // vuelve a intentar cada 30 s hasta que conteste.
+    const start = () =>
+      connection
+        .start()
+        .then(() => {
+          if (!cancelled) setStatus("conectado");
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setStatus("desconectado");
+          refreshBackground();
+          retry = window.setTimeout(() => void start(), 30_000);
+        });
+    void start();
 
     return () => {
       cancelled = true;
+      window.clearTimeout(retry);
       if (connection.state !== HubConnectionState.Disconnected) void connection.stop();
     };
   }, [refresh, refreshBackground]);

@@ -45,9 +45,14 @@ public sealed class HubSessions
     }
 
     /// <summary>Cierra las conexiones abiertas del usuario. Devuelve cuántas cerró.</summary>
-    public int Close(long userId)
+    public int Close(long userId) => Close(userId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    /// <summary>Cierra las de una pantalla registrada: revocarla la saca también del tiempo real.</summary>
+    public int CloseDevice(long deviceId) => Close(StrUserIdProvider.DeviceKey(deviceId));
+
+    private int Close(string key)
     {
-        if (!_byUser.TryRemove(userId.ToString(System.Globalization.CultureInfo.InvariantCulture), out var connections))
+        if (!_byUser.TryRemove(key, out var connections))
             return 0;
         foreach (var context in connections.Values) context.Abort();
         return connections.Count;
@@ -68,4 +73,19 @@ public sealed class SignalRNotifier(IHubContext<MonitorHub> hub) : IRealtimeNoti
         foreach (var (name, payload) in batch)
             await hub.Clients.All.SendAsync(name, payload, ct);
     }
+}
+
+/// <summary>
+/// Con quién se agrupa cada conexión del hub: una persona por su id, una pantalla por «device:id». Sin esto, una pantalla
+/// no tendría identificador y revocarla no cerraría su tiempo real.
+/// </summary>
+public sealed class StrUserIdProvider : IUserIdProvider
+{
+    public static string DeviceKey(long id) => "device:" + id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    public string? GetUserId(HubConnectionContext connection) => UserIdOf(connection.User);
+
+    public static string? UserIdOf(System.Security.Claims.ClaimsPrincipal user) =>
+        user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+        ?? (Str.Api.Security.DeviceClaims.IdOf(user) is { } id ? DeviceKey(id) : null);
 }

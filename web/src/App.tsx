@@ -4,6 +4,7 @@ import AuditLog from "./AuditLog";
 import ChangePassword from "./ChangePassword";
 import Login from "./Login";
 import Operation from "./Operation";
+import Screen from "./Screen";
 import Simulator from "./Simulator";
 import Technical from "./Technical";
 import Trace, { type TraceKind, type TraceRequest } from "./Trace";
@@ -12,6 +13,7 @@ import { useStatus } from "./useStatus";
 import { useSession, type Session } from "./session";
 import UserMenu from "./UserMenu";
 import Users from "./Users";
+import Devices from "./Devices";
 import { VIEWS, canSee, useView, type View } from "./useView";
 
 /** Sin sesión, el inicio de sesión; con la contraseña temporal, cambiarla; si no, el dashboard. */
@@ -19,6 +21,8 @@ export default function App() {
   const session = useSession();
   if (session.loading) return <p className="hint auth">Cargando…</p>;
   if (!session.me) return <Login session={session} />;
+  // Una pantalla registrada de la planta: sus vistas y nada más (ADR 0024).
+  if (session.me.device) return <Screen key={session.me.device.id} me={session.me} session={session} />;
   if (session.me.mustChangePassword)
     return (
       <main className="auth">
@@ -143,6 +147,7 @@ function Dashboard({ me, session }: { me: Me; session: Session }) {
         {allowed.includes("usuarios") && (
           <div className="view" hidden={view !== "usuarios"}>
             <Users me={me.userName} />
+            <Devices onRegistered={() => void session.refresh()} />
           </div>
         )}
         {allowed.includes("bitacora") && (

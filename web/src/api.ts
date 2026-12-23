@@ -479,7 +479,7 @@ export const getDiagnostics = () => request<string>("/api/diagnostics", { text: 
 
 // ---------- Sesión (/auth) ----------
 
-export type DeviceInfo = { id: number; name: string; kind: string; views: string[] };
+export type DeviceInfo = { id: number; name: string; views: ScreenView[] };
 export type Me = {
   userName: string;
   displayName: string;
@@ -520,6 +520,36 @@ export const resetUserPassword = (id: number, temporaryPassword: string) =>
   request<null>(`/api/admin/users/${id}/password`, { body: { temporaryPassword } });
 export const setUserActive = (id: number, active: boolean) =>
   request<null>(`/api/admin/users/${id}/${active ? "activate" : "deactivate"}`, { method: "POST" });
+
+// ---------- Pantallas registradas (Admin, ADR 0024) ----------
+
+export type ScreenView = "operacion" | "salud";
+export const SCREEN_VIEWS: { id: ScreenView; label: string }[] = [
+  { id: "operacion", label: "Operación" },
+  { id: "salud", label: "Salud" },
+];
+
+export type DeviceRow = {
+  id: number;
+  name: string;
+  views: ScreenView[];
+  createdBy: string;
+  createdAt: string;
+  revokedAt: string | null;
+  revokedBy: string | null;
+};
+
+export const listDevices = () => request<DeviceRow[]>("/api/admin/devices");
+export const createDevice = (name: string, views: ScreenView[]) =>
+  request<DeviceRow>("/api/admin/devices", { body: { name, views } });
+export const revokeDevice = (id: number) => request<null>(`/api/admin/devices/${id}/revoke`, { method: "POST" });
+export const registerThisBrowser = (id: number) =>
+  request<Me>(`/api/admin/devices/${id}/register-this`, { method: "POST" });
+
+/** Solo el color de cada componente: lo que ve una pantalla de salud. */
+export type HealthColor = { key: string; name: string; state: HealthState };
+export type HealthOnly = { checkedAt: string; components: HealthColor[] };
+export const getHealth = (background = false) => request<HealthOnly>("/api/health", { background });
 
 // ---------- Bitácora ----------
 

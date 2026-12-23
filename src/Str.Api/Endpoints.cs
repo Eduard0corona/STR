@@ -30,6 +30,7 @@ public static class Endpoints
         MapPlcStations(app).RequireAuthorization(Policies.Technical);
         MapQueries(app);
         UserAdminEndpoints.Map(app);
+        DeviceEndpoints.Map(app);
         AuditEndpoints.Map(app);
         if (app.Environment.IsDevelopment()) MapSimulation(app);
         // Sin sesión no hay tiempo real: los avisos dicen qué bins y lotes cambian.
@@ -307,6 +308,19 @@ public static class Endpoints
         // PLC: lee la base de STR y lo que STR registró de sus propias llamadas, así que el dashboard puede refrescarlo.
         app.MapGet("/api/status", async (SystemStatus status, CancellationToken ct) => Results.Ok(await status.BuildAsync(ct))).RequireAuthorization(Policies.Technical);
 
+        // Solo el nombre y el color de cada componente, para una pantalla de salud en la planta o un supervisor. Sin el
+        // mensaje: lleva la URL del callback, la carpeta de respaldos, la ruta del certificado y errores internos, que
+        // cualquiera vería en el monitor de la línea (decisión del usuario, 23 de diciembre). El detalle está en Técnico.
+        app.MapGet("/api/health", async (SystemStatus status, CancellationToken ct) =>
+        {
+            var full = await status.BuildAsync(ct);
+            return Results.Ok(new
+            {
+                full.CheckedAt,
+                Components = full.Components.Select(c => new HealthColor(c.Key, c.Name, c.State)).ToList(),
+            });
+        }).RequireAuthorization(Policies.Health);
+
         // Lo mismo en texto, con lo que registró del Sizer y los eventos sin procesar, para copiarlo y mandarlo a
         // soporte. Tampoco llama al Sizer ni lleva secretos.
         app.MapGet("/api/diagnostics", async (bool? download, DiagnosticReport report, HttpContext http, TimeProvider time,
@@ -378,3 +392,6 @@ public static class Endpoints
         }).RequireAuthorization(Policies.Simulator);
     }
 }
+
+/// <summary>Lo que ve una pantalla de salud de cada componente: nombre y color, sin el mensaje de Técnico.</summary>
+public sealed record HealthColor(string Key, string Name, Str.Api.Status.HealthState State);

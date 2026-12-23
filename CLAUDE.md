@@ -152,7 +152,7 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (491 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
+- `dotnet test Str.slnx` pasa completo (506 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
@@ -217,7 +217,8 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
 - HTTPS (ADR 0021): en planta STR escucha HTTPS en el 443 para las personas y HTTP en el 5080, que solo
   atiende `/integrations/*` y `/health` (lo demás se redirige a HTTPS), con un certificado de una autoridad propia (`deploy/certificados.sh`). La vista Técnico avisa antes
   de que venza («Certificado»). Es la fase 1 del diseño de seguridad
-  (`docs/superpowers/specs/2026-12-17-seguridad-design.md`); PIN y claves de equipos van en las siguientes.
+  (`docs/superpowers/specs/2026-12-17-seguridad-design.md`); las pantallas de la línea son la fase 3 (sin PIN) y las
+  claves de equipos, la 4.
   Probado con systemd real en un contenedor, no en el servidor de planta.
 - Usuarios y roles (ADR 0022, fase 2 de seguridad): ASP.NET Core Identity con cookie de mismo origen `__Host-str`; todo
   menos `/health` y `/integrations/*` pide sesión, y lo que cambia algo pide `X-STR-Request: 1`. Roles `Operador`,
@@ -226,10 +227,15 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
   cierra a los 30 min sin uso (los refrescos mandan `X-STR-Background: 1` y no cuentan) o a las 12 h, y en cada request
   se revisa que el usuario siga activo. Contraseña de 12 o más, sin las comunes; bloqueo de 5 intentos por 15 min.
   La bitácora (`audit_log`) solo admite inserciones (trigger). El primer administrador se crea con `deploy/admin.sh`;
-  `update.sh` comprueba con `/health/ready`. Por HTTP solo quedan `/integrations/*` y `/health`; lo demás va a HTTPS. Las integraciones todavía no piden clave (fase 4), y el operador entra con
-  usuario y contraseña hasta el PIN de la estación (fase 3). Registrar lotes pide Supervisor: el panel «Registrar
+  `update.sh` comprueba con `/health/ready`. Por HTTP solo quedan `/integrations/*` y `/health`; lo demás va a HTTPS. Las integraciones todavía no piden clave (fase 4). Registrar lotes pide Supervisor: el panel «Registrar
   lote» de Operación (solo con ese rol) acepta hasta 100 caracteres, sin caracteres de control, y lista los
   registrados que todavía no corren.
+- Pantallas de la planta (ADR 0024, fase 3 de seguridad, sin PIN): un administrador da de alta una pantalla (nombre
+  único; Operación, Salud o las dos) en Usuarios y la registra desde el navegador de esa PC, que cambia su sesión por
+  la de la pantalla: persistente, sin cierre por falta de uso, 30 días. Entra con un rol por vista
+  (`Pantalla:operacion`, `Pantalla:salud`) y no cambia nada; `GET /api/health` le da solo el nombre y el color de cada componente, sin su mensaje.
+  Revocarla la saca en su siguiente consulta y cierra su tiempo real (`StrUserIdProvider` agrupa sus conexiones como
+  `device:id`). Tabla `devices`, nombre `UNIQUE`.
 - Antes de salir a producción hay que quitar el panel «Simulador de la línea». En planta lo que manda se liga con los
   packs, bins y pesos reales, así que no se usa en cuanto pase fruta. Los lotes ya no dependen de él: se registran en
   Operación (E1 y E17 pueden cambiar de dónde salen). Detalle en `docs/despliegue.md`, «Pendiente».

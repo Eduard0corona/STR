@@ -70,7 +70,7 @@ hizo qué. La planta no tiene dominio de Windows. Esta es su fase 2; necesita la
   `Secure`.
 - Las integraciones (`/integrations/*`) siguen sin credencial: el PLC y el Sizer no cambian. Las claves de equipos son
   la fase 4. Mientras tanto, los pasos del Simulador entran por ahí.
-- El operador en la línea todavía entra con usuario y contraseña; el PIN en la estación es la fase 3.
+- En la línea, una pantalla registrada muestra Operación sin que nadie inicie sesión (ADR 0024, sin PIN).
 - Registrar lotes pide el rol Supervisor, y se hace en el panel «Registrar lote» de Operación, que solo ve ese rol
   (23 de diciembre de 2026). El paso 0 del Simulador sigue ahí mientras exista el Simulador, con el mismo permiso.
 - SignalR revisa la sesión al conectar, y un WebSocket abierto ya no vuelve a pasar por ahí. Por eso STR anota cada
@@ -79,7 +79,7 @@ hizo qué. La planta no tiene dominio de Windows. Esta es su fase 2; necesita la
   dashboard vuelve a conectarse solo, y la sesión se revisa otra vez al entrar. Lo que no cierra: que la sesión venza
   por inactividad o a las 12 h; esa conexión sigue hasta que el dashboard hace su siguiente consulta, que da 401.
 - Desde la red, cualquiera que conozca un nombre de usuario puede bloquearlo 15 minutos con 5 intentos, por ejemplo a
-  un supervisor al empezar el turno. Se acepta hasta la fase 3 (decisión del 18 de diciembre de 2026): con el PIN en
-  la estación, operadores y supervisores ya no dependen de la contraseña en la línea. Si después hace falta, las
-  opciones son bloquear por dispositivo y usuario o una espera creciente.
+  un supervisor al empezar el turno. Se aceptó hasta la fase 3 (decisión del 18 de diciembre de 2026); con las
+  pantallas registradas (ADR 0024) la línea ya no depende de una contraseña, pero quien entra con su usuario sigue
+  expuesto. Si después hace falta, las opciones son bloquear por dispositivo y usuario o una espera creciente.
 - La bitácora crece sin límite. A unos cientos de filas por día, no pesa frente a los eventos del Sizer.

@@ -14,6 +14,9 @@ const ACTION_LABEL: Record<string, string> = {
   "user-password-reset": "Dio contraseña temporal",
   "user-deactivated": "Desactivó un usuario",
   "user-activated": "Activó un usuario",
+  "device-created": "Dio de alta una pantalla",
+  "device-registered": "Registró una pantalla en un navegador",
+  "device-revoked": "Revocó una pantalla",
 };
 
 /** Las fechas del filtro son del día local completo: «hasta el 17» incluye todo el 17. */

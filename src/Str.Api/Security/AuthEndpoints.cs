@@ -4,13 +4,15 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using Str.Infrastructure.Audit;
+using Microsoft.EntityFrameworkCore;
 using Str.Infrastructure.Identity;
+using Str.Infrastructure.Persistence;
 
 namespace Str.Api.Security;
 
 public sealed record LoginRequest(string? UserName, string? Password);
 public sealed record ChangePasswordRequest(string? Current, string? New);
-public sealed record DeviceInfo(long Id, string Name, string Kind, string[] Views);
+public sealed record DeviceInfo(long Id, string Name, string[] Views);
 public sealed record Me(string UserName, string DisplayName, string[] Roles, bool MustChangePassword, DeviceInfo? Device, bool SimulatorEnabled);
 
 /// <summary>Iniciar y cerrar sesión, quién soy y cambiar la contraseña. Todo queda en la bitácora.</summary>
@@ -109,14 +111,24 @@ public static class AuthEndpoints
 
     private static async Task<IResult> LogoutAsync(HttpContext http, AuditLog audit, CancellationToken ct)
     {
-        var userName = http.User.Identity?.Name;
+        var name = http.User.Identity?.Name;
+        var device = DeviceClaims.IdOf(http.User) is not null;
         await http.SignOutAsync(IdentityConstants.ApplicationScheme);
-        await audit.RecordNowAsync(new AuditEvent(AuditActions.Logout, "ok", UserName: userName, Ip: Ip(http)), ct);
+        await audit.RecordNowAsync(new AuditEvent(AuditActions.Logout, "ok", UserName: device ? null : name,
+            Device: device ? name : null, Ip: Ip(http)), ct);
         return Results.NoContent();
     }
 
-    private static async Task<IResult> MeAsync(HttpContext http, UserManager<StrUser> users)
+    private static async Task<IResult> MeAsync(HttpContext http, UserManager<StrUser> users, StrDbContext db, CancellationToken ct)
     {
+        // Una pantalla registrada no tiene usuario: el dashboard se pone en modo pantalla con sus vistas.
+        if (DeviceClaims.IdOf(http.User) is { } deviceId)
+        {
+            var device = await db.Devices.AsNoTracking().SingleOrDefaultAsync(d => d.Id == deviceId && d.RevokedAt == null, ct);
+            return device is null
+                ? Results.Unauthorized()
+                : Results.Ok(new Me(device.Name, device.Name, [], false, new DeviceInfo(device.Id, device.Name, device.Views), false));
+        }
         var user = await users.GetUserAsync(http.User);
         return user is null ? Results.Unauthorized() : Results.Ok(await MeOf(users, user));
     }
