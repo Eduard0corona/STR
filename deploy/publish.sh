@@ -27,7 +27,7 @@ cp -r web/dist "$out/web"
 dotnet tool restore
 dotnet ef migrations script --idempotent --project src/Str.Infrastructure -o "$out/migraciones.sql"
 mkdir -p "$out/deploy"
-cp deploy/backup.sh deploy/update.sh deploy/certificados.sh deploy/str.env.example "$out/deploy/"
+cp deploy/backup.sh deploy/update.sh deploy/certificados.sh deploy/admin.sh deploy/str.env.example "$out/deploy/"
 cp -r deploy/systemd "$out/deploy/"
 git rev-parse HEAD > "$out/VERSION"
 

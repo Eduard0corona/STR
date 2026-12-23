@@ -7,11 +7,17 @@
 # Uso, con PowerShell 7, desde la carpeta del repositorio, con STR y PostgreSQL (docker compose) arrancados:
 #   ./docs/pruebas/volumen/medir-volumen.ps1
 #   ./docs/pruebas/volumen/medir-volumen.ps1 -ConRespaldo     # mide también cuánto tarda y pesa un pg_dump
+#   ./docs/pruebas/volumen/medir-volumen.ps1 -StrUsuario soporte -Str https://<ip-de-STR>
+#       con una versión de STR que pide sesión: entra con ese usuario (Soporte o Admin) antes de medir y pregunta la
+#       contraseña sin mostrarla. -Usuario sigue siendo el rol de PostgreSQL. Con HTTPS configurado, el dashboard ya no
+#       responde por el 5080 (redirige a HTTPS): usa la dirección HTTPS, con la autoridad de la planta instalada.
 # Deja todo en volumen-AAAAMMDD-HHMM.txt, en la carpeta donde lo corras.
 param(
     [string]$Str = "http://localhost:5080",
     [string]$Base = "str",
     [string]$Usuario = "str",
+    [string]$StrUsuario,
+    [string]$StrContrasena,
     [switch]$ConRespaldo
 )
 
@@ -29,6 +35,21 @@ function Psql {
     $Entrada | docker compose exec -T postgres psql -U $Usuario -d $Base -X @Opciones
 }
 
+# Con -StrUsuario, la cookie de la sesión va en cada consulta. Sin él, se mide como antes de los usuarios.
+$web = @{ UseBasicParsing = $true }
+if ($StrUsuario) {
+    if (-not $StrContrasena) {
+        $segura = Read-Host "Contraseña de $StrUsuario en STR" -AsSecureString
+        $StrContrasena = [System.Net.NetworkCredential]::new("", $segura).Password
+    }
+    $cuerpo = @{ userName = $StrUsuario; password = $StrContrasena } | ConvertTo-Json
+    Invoke-RestMethod -Uri "$Str/auth/login" -Method Post -ContentType "application/json" -Body $cuerpo `
+        -SessionVariable sesion | Out-Null
+    $web.WebSession = $sesion
+    # Para medir, no para usar: que no quede en el historial ni en la memoria más de lo necesario.
+    $StrContrasena = $null
+}
+
 function Medir {
     param([string]$Nombre, [string]$Ruta, [int]$Veces = 5)
     $tiempos = @()
@@ -36,7 +57,7 @@ function Medir {
     try {
         foreach ($i in 1..$Veces) {
             $reloj = [Diagnostics.Stopwatch]::StartNew()
-            $respuesta = Invoke-WebRequest -Uri "$Str$Ruta" -UseBasicParsing
+            $respuesta = Invoke-WebRequest -Uri "$Str$Ruta" @web
             $reloj.Stop()
             $tiempos += $reloj.Elapsed.TotalMilliseconds
             $bytes = $respuesta.RawContentLength
@@ -45,7 +66,8 @@ function Medir {
         "{0,-26} mediana {1,8:N0} ms   máximo {2,8:N0} ms   {3,10:N0} bytes" -f $Nombre, $orden[[int](($Veces - 1) / 2)], $orden[-1], $bytes
     }
     catch {
-        "{0,-26} falló: {1}" -f $Nombre, $_.Exception.Message
+        $pista = if ($_.Exception.Response.StatusCode -eq 401) { " Esta versión pide sesión: usa -StrUsuario." } else { "" }
+        "{0,-26} falló: {1}{2}" -f $Nombre, $_.Exception.Message, $pista
     }
 }
 
@@ -81,9 +103,14 @@ function Medir {
 
     ""
     "== Diagnóstico de STR (el mismo texto que «Copiar diagnóstico»)"
-    try { (Invoke-WebRequest -Uri "$Str/api/diagnostics" -UseBasicParsing).Content }
+    try { (Invoke-WebRequest -Uri "$Str/api/diagnostics" @web).Content }
     catch { "No se pudo pedir: $($_.Exception.Message)" }
 } *>&1 | Tee-Object -FilePath $salida
+
+if ($web.WebSession) {
+    try { Invoke-RestMethod -Uri "$Str/auth/logout" -Method Post -Headers @{ "X-STR-Request" = "1" } -WebSession $web.WebSession | Out-Null }
+    catch { }
+}
 
 ""
 "Listo: $salida. Revísalo antes de compartirlo; trae códigos de lote y la configuración sin contraseñas."

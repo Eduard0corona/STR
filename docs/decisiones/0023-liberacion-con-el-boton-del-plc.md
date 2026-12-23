@@ -49,8 +49,8 @@ el botón del PLC y avisarle a STR, o permitir las dos.
 
 ## Consecuencias
 - E2 queda respondida: la pantalla de liberación es el panel de Rochin.
-- Los endpoints `/api/inbound-bins/{id}/release` y `/reject` ya no los usa el dashboard. Se quitan después de fusionar
-  los usuarios (PR #33), que los toca.
+- Los endpoints `/api/inbound-bins/{id}/release` y `/reject`, y el permiso de liberar o rechazar en STR, se quitaron
+  al integrar los usuarios (PR #33).
 - Quién liberó un bin deja de ser un usuario de STR. Si el request trae quién lo decidió (`operator`), se guarda en el
   bin; si no, queda como «panel del PLC».
 - Un bin sin código de lote («No read») que el operador libera con el botón queda rechazado en STR, como uno de un lote

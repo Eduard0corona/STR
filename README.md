@@ -145,7 +145,7 @@ Están marcados como PROVISIONAL o PENDIENTE en el código. Cambian cuando respo
 | Bin de entrada | Una lectura = un bin; el peso va a la lectura más antigua sin peso | `InboundBin` |
 | Bin de salida | El PLC manda la salida; se liga con el pack más antiguo sin bin de esa salida | `TraceabilityService` |
 | Cierre de lote | Al llegar `BatchChange` de un lote, se cierran los demás activos | `OnBatchChangedAsync` |
-| Operador | Sin usuarios ni roles; el nombre llega en la petición | `Endpoints.MapOperator` |
+| Operador | Usuarios y roles propios de STR (ADR 0022): quien registra un lote sale de la sesión. Un bin en revisión se decide en el panel de Rochin, y quien decidió es el `operator` del PLC o «panel del PLC» (ADR 0023) | `Endpoints.MapOperator`, `ReceptionDecision` |
 
 ## Contrato provisional del PLC
 
@@ -181,7 +181,7 @@ Respuesta: `{ "accepted": true, "duplicate": false }`.
 ## Endpoints
 
 - `POST /integrations/plc/events`, `POST /integrations/sizer/events` — entradas de equipos; guardan en inbox.
-- `POST /api/lots`, `POST /api/inbound-bins/{id}/release`, `POST /api/inbound-bins/{id}/reject` — operador.
+- `POST /api/lots` — supervisor: registra un lote. Los bins en revisión se deciden en el panel de Rochin (ADR 0023).
 - `GET /api/overview` — estado para el dashboard: lo reciente, los lotes activos, los bins en revisión (del más viejo
   al más nuevo, hasta 100, con el total) y el estado del envío al ERP de cada bin de salida.
 - `GET /api/trace/outbound-bin?code=`, `GET /api/trace/lot?code=` — trazabilidad de un bin de salida o de un lote.

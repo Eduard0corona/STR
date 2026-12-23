@@ -8,6 +8,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/api": "http://localhost:5080",
+      "/auth": "http://localhost:5080",
       "/health": "http://localhost:5080",
       "/integrations": "http://localhost:5080",
       "/hubs": { target: "http://localhost:5080", ws: true },

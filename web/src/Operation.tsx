@@ -7,12 +7,14 @@ type PendingBin = PendingReview["bins"][number];
 
 type Props = {
   data: Overview;
-  openTrace: (kind: TraceKind, code: string) => void;
+  /** Sin él, los códigos se muestran sin enlace: el rol no ve Trazabilidad. */
+  openTrace?: (kind: TraceKind, code: string) => void;
 };
 
 /** Un código que lleva a su trazabilidad. Vacío, no hay nada que buscar. */
 function TraceLink({ kind, code, openTrace }: { kind: TraceKind; code: string; openTrace: Props["openTrace"] }) {
   if (!code) return <>(vacío)</>;
+  if (!openTrace) return <>{code}</>;
   return (
     <button className="link" title={kind === "lot" ? "Ver la trazabilidad del lote" : "Ver la trazabilidad del bin"} onClick={() => openTrace(kind, code)}>
       {code}

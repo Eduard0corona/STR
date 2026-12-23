@@ -27,7 +27,6 @@ cerradas; lo que sigue es lo que falta de las demás y lo que salió de la junta
 | # | Pregunta | Por qué importa |
 |---|---|---|
 | E1 | ¿El lote se valida contra el lote asignado al Sizer o contra el ERP? ¿Quién lo decide y para cuándo? | Hoy se valida contra lotes registrados en STR. |
-| E3 | ¿Los operadores inician sesión con usuario propio? | Auditoría de liberaciones y pesos manuales. |
 | E4 | ¿Los bins de entrada traen código único por bin, o solo el código de lote? | Hoy una lectura equivale a un bin. Con código por bin, el peso se podría ligar a su propia lectura. |
 | E5 | ¿Se permite repesar un bin? ¿El segundo peso reemplaza al primero? | Distinguir repesaje de duplicado. |
 | E6 | ¿Los bins se reutilizan con el mismo código? | Si sí, el código solo no puede ser único. |
@@ -58,6 +57,14 @@ cerradas; lo que sigue es lo que falta de las demás y lo que salió de la junta
 T1, T3 y T4 se respondieron con el simulador (abajo, «3 de diciembre de 2026»).
 
 ## Respondidas
+
+### 17 de diciembre de 2026 — Equipo de desarrollo (diseño de seguridad)
+
+**E3. ¿Los operadores inician sesión con usuario propio?**
+Sí. Cada persona tiene su usuario en STR (no hay dominio de Windows). Los roles: operadores, supervisores, calidad,
+dueños, soporte y administradores. Los operadores no tienen gafete, así que en la estación de línea se identifican
+con un PIN; eso llega en la fase de la estación. Diseño en `superpowers/specs/2026-12-17-seguridad-design.md`;
+decisión en [ADR 0022](decisiones/0022-usuarios-y-roles.md).
 
 ### 23 de noviembre de 2026 — Encargado
 
