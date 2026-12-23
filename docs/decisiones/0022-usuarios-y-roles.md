@@ -71,8 +71,8 @@ hizo qué. La planta no tiene dominio de Windows. Esta es su fase 2; necesita la
 - Las integraciones (`/integrations/*`) siguen sin credencial: el PLC y el Sizer no cambian. Las claves de equipos son
   la fase 4. Mientras tanto, los pasos del Simulador entran por ahí.
 - El operador en la línea todavía entra con usuario y contraseña; el PIN en la estación es la fase 3.
-- Registrar lotes pide el rol Supervisor. Hoy solo se registran desde el Simulador, que ven Soporte y Admin: para usarlo
-  hace falta además el rol Supervisor, hasta que la fase 3 lleve el registro de lotes a Operación.
+- Registrar lotes pide el rol Supervisor, y se hace en el panel «Registrar lote» de Operación, que solo ve ese rol
+  (23 de diciembre de 2026). El paso 0 del Simulador sigue ahí mientras exista el Simulador, con el mismo permiso.
 - SignalR revisa la sesión al conectar, y un WebSocket abierto ya no vuelve a pasar por ahí. Por eso STR anota cada
   conexión del hub con su usuario (`HubSessions`) y, al desactivarlo, cambiarle los roles o darle una contraseña
   temporal, cierra las suyas en cuanto se confirma el cambio (decisión del usuario del 23 de diciembre de 2026). El

@@ -22,6 +22,12 @@ public sealed class TraceabilityService(
     {
         code = code.Trim();
         if (code.Length == 0) throw new ArgumentException("El código de lote está vacío.", nameof(code));
+        // Ahora lo escribe una persona en Operación, no solo el simulador: un código demasiado largo o con un salto de
+        // línea pegado es un error de captura, y la base lo rechazaría con un 500 sin decir por qué.
+        if (code.Length > Lot.MaxCodeLength)
+            throw new ArgumentException($"El código de lote lleva a lo más {Lot.MaxCodeLength} caracteres.", nameof(code));
+        if (code.Any(char.IsControl))
+            throw new ArgumentException("El código de lote no puede llevar saltos de línea ni caracteres de control.", nameof(code));
 
         var lot = await db.Lots.FirstOrDefaultAsync(l => l.Code == code, ct);
         if (lot is null)

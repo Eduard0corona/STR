@@ -167,6 +167,10 @@ le dio una temporal. Es lo esperado: vuelve a entrar. Reiniciar o actualizar STR
 cambia los roles en la vista Usuarios; aplica en la siguiente acción, sin volver a entrar. Una pestaña nueva aparece
 al recargar la página.
 
+**Un bin de un lote nuevo se queda en revisión.** El lote no está registrado. Un supervisor lo registra en Operación,
+en «Registrar lote», con el código tal como viene en la etiqueta; STR valida los bins que lleguen después (si el lote ya se cerró, siguen en revisión, E2). El
+que ya está detenido se libera con el botón del panel de Rochin (ADR 0023).
+
 **Alguien dejó la planta.** Desactívalo en la vista Usuarios: su sesión se cierra en su siguiente consulta y ya no
 puede entrar. Su conexión en tiempo real se cierra en cuanto se confirma el cambio, y su pantalla vuelve sola al inicio
 de sesión.

@@ -152,7 +152,7 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (484 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
+- `dotnet test Str.slnx` pasa completo (489 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
@@ -227,10 +227,12 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
   se revisa que el usuario siga activo. Contraseña de 12 o más, sin las comunes; bloqueo de 5 intentos por 15 min.
   La bitácora (`audit_log`) solo admite inserciones (trigger). El primer administrador se crea con `deploy/admin.sh`;
   `update.sh` comprueba con `/health/ready`. Por HTTP solo quedan `/integrations/*` y `/health`; lo demás va a HTTPS. Las integraciones todavía no piden clave (fase 4), y el operador entra con
-  usuario y contraseña hasta el PIN de la estación (fase 3). Registrar lotes pide Supervisor.
+  usuario y contraseña hasta el PIN de la estación (fase 3). Registrar lotes pide Supervisor: el panel «Registrar
+  lote» de Operación (solo con ese rol) acepta hasta 100 caracteres, sin caracteres de control, y lista los
+  registrados que todavía no corren.
 - Antes de salir a producción hay que quitar el panel «Simulador de la línea». En planta lo que manda se liga con los
-  packs, bins y pesos reales, así que no se usa en cuanto pase fruta. Antes de quitarlo hace falta otra forma de
-  registrar lotes (E1, E8). Detalle en `docs/despliegue.md`, «Pendiente».
+  packs, bins y pesos reales, así que no se usa en cuanto pase fruta. Los lotes ya no dependen de él: se registran en
+  Operación (E1 y E17 pueden cambiar de dónde salen). Detalle en `docs/despliegue.md`, «Pendiente».
 - Defecto conocido, sin corregir en el contrato provisional (el v1 lo corrige si el PLC manda el id de la lectura con
   el peso): el peso de entrada no se liga a su propia lectura. Va a la lectura validada o
   liberada más antigua sin peso de la estación, y se salta las que están en revisión. Con el bin A en revisión:

@@ -176,6 +176,34 @@ public sealed class DashboardAuthorizationTests(PostgresFixture pg) : IAsyncLife
         Assert.Equal(("ana", "L-77"), (entry.UserName, entry.Target));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("L-1\nL-2")]
+    [InlineData("L-1\tX")]
+    public async Task A_lot_code_that_is_empty_or_has_control_characters_is_400(string code)
+    {
+        var ana = await _host.SignedInAs("ana", Roles.Supervisor);
+
+        var response = await ana.PostAsJsonAsync("/api/lots", new { code });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await using var db = pg.CreateContext();
+        Assert.False(await db.Lots.AnyAsync());
+        Assert.False(await db.AuditLog.AnyAsync(a => a.Action == "lot-registered"));
+    }
+
+    [Fact]
+    public async Task A_lot_code_longer_than_the_column_is_400_and_not_500()
+    {
+        var ana = await _host.SignedInAs("ana", Roles.Supervisor);
+
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await ana.PostAsJsonAsync("/api/lots", new { code = new string('L', Lot.MaxCodeLength + 1) })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,
+            (await ana.PostAsJsonAsync("/api/lots", new { code = new string('L', Lot.MaxCodeLength) })).StatusCode);
+    }
+
     [Fact]
     public async Task A_lot_and_its_audit_entry_are_saved_together()
     {

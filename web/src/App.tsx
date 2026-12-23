@@ -38,6 +38,8 @@ function Dashboard({ me, session }: { me: Me; session: Session }) {
   const { view, go } = useView(allowed);
   const technical = allowed.includes("tecnico");
   const traceable = allowed.includes("trazabilidad");
+  // El mismo rol que pide POST /api/lots (Policies.RegisterLots).
+  const registersLots = me.roles.includes("Supervisor");
   // Se vuelve a pedir con cada cambio del overview y, por su cuenta, cada 15 s (ver useStatus). Solo quien ve Técnico.
   const { status: systemStatus, error: statusError, refresh: refreshStatus } = useStatus(data, technical);
   const [traceRequest, setTraceRequest] = useState<TraceRequest | null>(null);
@@ -108,7 +110,11 @@ function Dashboard({ me, session }: { me: Me; session: Session }) {
         {/* Las vistas se quedan montadas: al cambiar de pestaña no se pierde una búsqueda ni lo escrito en el simulador. */}
         <div className="view" hidden={view !== "operacion"}>
           {data ? (
-            <Operation data={data} openTrace={traceable ? openTrace : undefined} />
+            <Operation
+              data={data}
+              openTrace={traceable ? openTrace : undefined}
+              onLotRegistered={registersLots ? refreshBackground : undefined}
+            />
           ) : (
             !error && <p className="hint">Cargando…</p>
           )}
