@@ -10,6 +10,9 @@ public sealed class Lot
 {
     private Lot() { }
 
+    /// <summary>El mismo tope que el PLC (`lotCode`) y que la columna: un código más largo no es un código de lote.</summary>
+    public const int MaxCodeLength = 100;
+
     public Lot(string code, DateTimeOffset now)
     {
         Code = code.Trim();

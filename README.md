@@ -181,7 +181,7 @@ Respuesta: `{ "accepted": true, "duplicate": false }`.
 ## Endpoints
 
 - `POST /integrations/plc/events`, `POST /integrations/sizer/events` — entradas de equipos; guardan en inbox.
-- `POST /api/lots` — supervisor: registra un lote. Los bins en revisión se deciden en el panel de Rochin (ADR 0023).
+- `POST /api/lots` — supervisor: registra un lote y contesta `created` (si es nuevo), `code` y `status` (un lote cerrado no cambia: sus bins siguen en revisión). Los bins en revisión se deciden en el panel de Rochin (ADR 0023).
 - `GET /api/overview` — estado para el dashboard: lo reciente, los lotes activos, los bins en revisión (del más viejo
   al más nuevo, hasta 100, con el total) y el estado del envío al ERP de cada bin de salida.
 - `GET /api/trace/outbound-bin?code=`, `GET /api/trace/lot?code=` — trazabilidad de un bin de salida o de un lote.
@@ -219,5 +219,5 @@ Está en [`docs/`](docs/README.md): arquitectura, flujo, glosario, decisiones y 
    activar en el Sizer con `ChangeBatch`, que cambia de lote en toda la máquina: el lote que corría queda cerrado y su
    fruta se atribuye al viejo. Hay que decidir qué debe pasar antes de encender la bandera (preguntas E2, E8 y E15).
 7. Quitar el panel «Simulador de la línea» antes de salir a producción. En planta lo que manda se liga con los packs,
-   bins y pesos reales, así que no se usa en cuanto pase fruta. Antes de quitarlo hace falta otra forma de registrar
-   lotes (E1 y E8). Detalle en `docs/despliegue.md`, «Pendiente».
+   bins y pesos reales, así que no se usa en cuanto pase fruta. Los lotes ya se registran en Operación, con el rol
+   Supervisor; si el ERP da los lotes (E17), eso puede cambiar. Detalle en `docs/despliegue.md`, «Pendiente».

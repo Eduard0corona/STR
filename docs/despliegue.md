@@ -393,5 +393,5 @@ sudo systemctl start str-api
     - Sus bins y sus pesos cuentan en la entrada del lote.
   - El paso 3 no funciona fuera de desarrollo, porque `/api/sim/pack-complete` solo existe en `Development`.
 
-  Antes de quitarlo hace falta otra forma de registrar lotes: hoy es la única desde el dashboard, y cuál depende de
-  E1 y E8. Está en `web/src/Simulator.tsx`, se usa en `App.tsx` y lo describe el README («Simular el flujo»).
+  Los lotes ya se registran en Operación, con el rol Supervisor, así que quitarlo no deja a la planta sin forma de
+  registrarlos. Si el ERP llega a dar los lotes (E1, E17), ese registro manual puede cambiar. Está en `web/src/Simulator.tsx`, se usa en `App.tsx` y lo describe el README («Simular el flujo»).

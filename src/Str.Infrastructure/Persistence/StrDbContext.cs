@@ -94,7 +94,7 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
         b.Entity<Lot>(e =>
         {
             e.ToTable("lots");
-            e.Property(x => x.Code).HasMaxLength(100);
+            e.Property(x => x.Code).HasMaxLength(Lot.MaxCodeLength);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.HasIndex(x => x.Code).IsUnique();
             e.HasIndex(x => x.SizerBatchId);

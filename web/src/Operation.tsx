@@ -1,5 +1,6 @@
 import { type Overview, type PendingReview } from "./api";
 import { BIN_LABEL, ERP_LABEL, LOT_LABEL, count, kg, when } from "./format";
+import RegisterLot from "./RegisterLot";
 import StationId from "./StationId";
 import type { TraceKind } from "./Trace";
 
@@ -9,6 +10,8 @@ type Props = {
   data: Overview;
   /** Sin él, los códigos se muestran sin enlace: el rol no ve Trazabilidad. */
   openTrace?: (kind: TraceKind, code: string) => void;
+  /** Solo con el rol Supervisor (`POST /api/lots`): sin él no se muestra el registro de lotes. */
+  onLotRegistered?: () => void;
 };
 
 /** Un código que lleva a su trazabilidad. Vacío, no hay nada que buscar. */
@@ -44,7 +47,7 @@ function ReviewCard({ bin }: { bin: PendingBin }) {
 }
 
 /** Lo que el operador necesita ver y atender en la línea. */
-export default function Operation({ data, openTrace }: Props) {
+export default function Operation({ data, openTrace, onLotRegistered }: Props) {
   const active = data.activeLots;
   const pending = data.pendingReview;
 
@@ -103,6 +106,8 @@ export default function Operation({ data, openTrace }: Props) {
           </>
         )}
       </section>
+
+      {onLotRegistered && <RegisterLot data={data} onRegistered={onLotRegistered} />}
 
       <h2 className="section-title">Actividad reciente</h2>
       <div className="grid">

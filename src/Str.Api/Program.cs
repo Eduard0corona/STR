@@ -36,8 +36,7 @@ var traceabilityOptions = builder.Configuration.GetSection(TraceabilityOptions.S
     ?? new TraceabilityOptions();
 builder.Services.AddSingleton(traceabilityOptions);
 
-builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
-builder.Services.AddSignalR().AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddStrJson();
 
 builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddScoped<IRealtimeNotifier, SignalRNotifier>();

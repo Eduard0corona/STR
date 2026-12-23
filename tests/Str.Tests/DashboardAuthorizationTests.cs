@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -174,6 +175,62 @@ public sealed class DashboardAuthorizationTests(PostgresFixture pg) : IAsyncLife
         await using var db = pg.CreateContext();
         var entry = await db.AuditLog.SingleAsync(a => a.Action == "lot-registered");
         Assert.Equal(("ana", "L-77"), (entry.UserName, entry.Target));
+    }
+
+    [Fact]
+    public async Task Registering_a_lot_says_whether_it_was_created_and_its_state()
+    {
+        var ana = await _host.SignedInAs("ana", Roles.Supervisor);
+        await using (var db = pg.CreateContext())
+        {
+            var closed = new Lot("L-VIEJO", DateTimeOffset.UtcNow.AddDays(-9));
+            closed.Activate(null, DateTimeOffset.UtcNow.AddDays(-9));
+            closed.Close(DateTimeOffset.UtcNow.AddDays(-8));
+            db.Lots.Add(closed);
+            await db.SaveChangesAsync();
+        }
+
+        var created = await (await ana.PostAsJsonAsync("/api/lots", new { code = "L-NUEVO" })).Content.ReadFromJsonAsync<JsonElement>();
+        var again = await (await ana.PostAsJsonAsync("/api/lots", new { code = "L-NUEVO" })).Content.ReadFromJsonAsync<JsonElement>();
+        // Un lote cerrado hace días, fuera de los 20 del overview: el panel tiene que saber que no cambió y que está cerrado.
+        var old = await (await ana.PostAsJsonAsync("/api/lots", new { code = "L-VIEJO" })).Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.True(created.GetProperty("created").GetBoolean());
+        Assert.False(again.GetProperty("created").GetBoolean());
+        Assert.False(old.GetProperty("created").GetBoolean());
+        Assert.Equal("L-VIEJO", old.GetProperty("code").GetString());
+        // Como texto: el panel compara con "Closed" (RegisterLot.tsx). Con el estado como número, el aviso diría en verde
+        // que no cambió nada.
+        Assert.Equal("Closed", old.GetProperty("status").GetString());
+        Assert.Equal("Pending", created.GetProperty("status").GetString());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("L-1\nL-2")]
+    [InlineData("L-1\tX")]
+    public async Task A_lot_code_that_is_empty_or_has_control_characters_is_400(string code)
+    {
+        var ana = await _host.SignedInAs("ana", Roles.Supervisor);
+
+        var response = await ana.PostAsJsonAsync("/api/lots", new { code });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await using var db = pg.CreateContext();
+        Assert.False(await db.Lots.AnyAsync());
+        Assert.False(await db.AuditLog.AnyAsync(a => a.Action == "lot-registered"));
+    }
+
+    [Fact]
+    public async Task A_lot_code_longer_than_the_column_is_400_and_not_500()
+    {
+        var ana = await _host.SignedInAs("ana", Roles.Supervisor);
+
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await ana.PostAsJsonAsync("/api/lots", new { code = new string('L', Lot.MaxCodeLength + 1) })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,
+            (await ana.PostAsJsonAsync("/api/lots", new { code = new string('L', Lot.MaxCodeLength) })).StatusCode);
     }
 
     [Fact]
