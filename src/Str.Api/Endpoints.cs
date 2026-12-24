@@ -34,6 +34,7 @@ public static class Endpoints
         UserAdminEndpoints.Map(app);
         DeviceEndpoints.Map(app);
         AuditEndpoints.Map(app);
+        SimulatorEndpoints.Map(app);
         if (app.Environment.IsDevelopment()) MapSimulation(app);
         // Sin sesión no hay tiempo real: los avisos dicen qué bins y lotes cambian.
         app.MapHub<MonitorHub>("/hubs/monitor").RequireAuthorization(Policies.ViewOperation);
@@ -182,8 +183,15 @@ public static class Endpoints
     // y su entrada de bitácora se guarda en la misma transacción que el cambio.
     private static void MapOperator(WebApplication app)
     {
-        app.MapPost("/api/lots", (RegisterLotRequest request, HttpContext http, TraceabilityService service,
-            StrDbContext db, AuditLog audit, IRealtimeNotifier notifier, CancellationToken ct) =>
+        app.MapPost("/api/lots", RegisterLotAsync).RequireAuthorization(Policies.RegisterLots);
+    }
+
+    /// <summary>
+    /// Registrar un lote esperado. Lo usan el panel «Registrar lote» de Operación (Supervisor) y el paso 0 del Simulador
+    /// (Soporte o Admin, con el interruptor encendido): el mismo registro, con la misma bitácora.
+    /// </summary>
+    internal static Task<IResult> RegisterLotAsync(RegisterLotRequest request, HttpContext http, TraceabilityService service,
+        StrDbContext db, AuditLog audit, IRealtimeNotifier notifier, CancellationToken ct) =>
             RegisterLotOnceAsync(db, request.Code, ct, () => RunAsync(db, notifier, ct, async () =>
             {
                 var code = request.Code ?? "";
@@ -196,8 +204,7 @@ public static class Endpoints
                 // El panel arma su aviso con esto y no con el overview, que solo trae los 20 lotes más recientes: un lote
                 // cerrado hace días no cambia al registrarlo otra vez, y sus bins siguen en revisión.
                 return new { ok = true, created, code = lot.Code, status = lot.Status };
-            }))).RequireAuthorization(Policies.RegisterLots);
-    }
+            }));
 
     /// <summary>
     /// Dos supervisores que registran el mismo lote nuevo a la vez lo ven nuevo los dos, y el UNIQUE de lots.code hace
@@ -433,7 +440,11 @@ public static class Endpoints
 
             var added = await ingestor.IngestAsync(body, ct);
             return Results.Ok(new { ok = true, added });
-        }).RequireAuthorization(Policies.Simulator);
+        }).RequireAuthorization(Policies.Simulator)
+            .AddEndpointFilter(async (context, next) =>
+                context.HttpContext.RequestServices.GetRequiredService<IOptions<SimulatorOptions>>().Value.Enabled
+                    ? await next(context)
+                    : Results.NotFound());
     }
 }
 

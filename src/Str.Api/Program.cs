@@ -73,6 +73,7 @@ if (plcOptions.HeartbeatTimeoutSeconds < 1)
 if (plcOptions.DecisionWaitMilliseconds is < 0 or >= 5000)
     throw new InvalidOperationException("Plc:DecisionWaitMilliseconds tiene que estar entre 0 y 4999");
 builder.Services.Configure<PlcOptions>(plcSection);
+builder.Services.Configure<SimulatorOptions>(builder.Configuration.GetSection(SimulatorOptions.Section));
 builder.Services.AddSingleton(plcOptions);
 builder.Services.AddSingleton(sp => new PlcConnectionStatus(sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddSingleton(sp => new PlcRejections(

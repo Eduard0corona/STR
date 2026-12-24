@@ -195,6 +195,14 @@ public static class HealthRules
     /// <summary>Cuánto puede adelantarse la fecha del último respaldo a la hora de STR sin que cuente como reloj mal.</summary>
     public static readonly TimeSpan BackupClockSkew = TimeSpan.FromMinutes(5);
 
+    /// <summary>
+    /// Solo aparece con el Simulador encendido, y siempre en rojo: lo que manda se liga con los packs, bins y pesos reales,
+    /// así que en planta no puede quedarse encendido sin que se vea, también en las pantallas de salud.
+    /// </summary>
+    public static ComponentHealth SimulatorOn() => new("simulator", "Simulador", HealthState.Bad,
+        "El Simulador de la línea está encendido (Simulator:Enabled): lo que mande se liga con los packs, bins y pesos " +
+        "reales. Apágalo en cuanto pase fruta.", null);
+
     public static ComponentHealth Backup(BackupSnapshot? b, DateTimeOffset now, TimeSpan maxAge)
     {
         const string key = "backup", name = "Respaldo";

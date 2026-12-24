@@ -118,17 +118,6 @@ export type Overview = {
   inboxFailed: InboxFailure[];
 };
 
-export type PlcEventBody = {
-  eventId: string;
-  type: "LotCodeRead" | "InboundBinWeighed" | "OutboundBinWeighed";
-  station: string;
-  lotCode?: string;
-  binCode?: string;
-  outletId?: number;
-  weightKg?: number;
-  occurredAt: string;
-};
-
 /** Un error de STR con su código HTTP y, si STR lo dio, la lista de motivos (contraseña rechazada, rol desconocido). */
 export class ApiError extends Error {
   constructor(
@@ -221,7 +210,8 @@ export type RegisteredLot = { ok: true; created: boolean; code: string; status: 
 export const registerLotDetailed = (code: string) =>
   request<RegisteredLot>("/api/lots", { body: { code } });
 export const registerLot = (code: string) => send("/api/lots", { code });
-export const sendPlcEvent = (body: PlcEventBody) => send("/integrations/plc/events", body);
+/** El paso 0 del Simulador: el mismo registro, para Soporte y Admin con el interruptor encendido (ADR 0026). */
+export const simulateRegisterLot = (code: string) => send("/api/sim/lots", { code });
 
 // ---------- Contrato v1 del PLC (docs/integraciones/plc-contrato-v1.md), para el simulador ----------
 
@@ -247,27 +237,13 @@ export type PlcReadState = "valid" | "review" | "released" | "rejected" | "pendi
 export type PlcReadStatus = { requestId: string; status: PlcReadState; decidedAt: string | null };
 export type PlcWeightReply = { requestId: string; accepted: boolean; duplicate: boolean };
 
-/** Manda un request del contrato v1. Devuelve el cuerpo de un 200 o un 202; un 400, 409 o 503 lanza con su motivo. */
-async function sendPlc<T>(url: string, body: unknown): Promise<T> {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  let data: unknown = null;
-  try {
-    data = await response.json();
-  } catch {
-    /* respuesta sin cuerpo */
-  }
-  if (!response.ok) {
-    const error = (data as { error?: unknown } | null)?.error;
-    throw new Error(typeof error === "string" ? `${response.status}: ${error}` : `Error ${response.status}`);
-  }
-  return data as T;
-}
+/**
+ * Manda un paso del Simulador: el contrato v1 por /api/sim, con la sesión, a nombre de quien la inició. La estación la
+ * pone el servidor («simulador» o «simulador-salida»). Devuelve el cuerpo de un 200 o un 202; lo demás lanza con su motivo.
+ */
+const sendPlc = <T,>(url: string, body: unknown) => request<T>(url, { body });
 
-export const sendPlcRead = (body: PlcReadBody) => sendPlc<PlcReadReply>("/integrations/plc/v1/reception/reads", body);
+export const sendPlcRead = (body: PlcReadBody) => sendPlc<PlcReadReply>("/api/sim/plc/v1/reception/reads", body);
 
 /** La decisión del operador con el botón del panel (ADR 0023). */
 export type PlcDecisionBody = {
@@ -292,15 +268,13 @@ export type PlcOutboundBinBody = {
 };
 
 export const sendPlcDecision = (body: PlcDecisionBody) =>
-  sendPlc<PlcWeightReply>("/integrations/plc/v1/reception/decisions", body);
+  sendPlc<PlcWeightReply>("/api/sim/plc/v1/reception/decisions", body);
 export const sendPlcOutboundBin = (body: PlcOutboundBinBody) =>
-  sendPlc<PlcWeightReply>("/integrations/plc/v1/outbound-bins", body);
+  sendPlc<PlcWeightReply>("/api/sim/plc/v1/outbound-bins", body);
 export const sendPlcWeight = (body: PlcWeightBody) =>
-  sendPlc<PlcWeightReply>("/integrations/plc/v1/reception/weights", body);
-export const getPlcReadStatus = (station: string, requestId: string) =>
-  getJson<PlcReadStatus>(
-    `/integrations/plc/v1/reception/reads/${encodeURIComponent(station)}/${encodeURIComponent(requestId)}`,
-  );
+  sendPlc<PlcWeightReply>("/api/sim/plc/v1/reception/weights", body);
+export const getPlcReadStatus = (requestId: string) =>
+  request<PlcReadStatus>(`/api/sim/plc/v1/reception/reads/${encodeURIComponent(requestId)}`);
 
 export const simulatePack = (outletId: number, fruitCount: number, weightKg: number) =>
   send("/api/sim/pack-complete", { outletId, fruitCount, weightKg });

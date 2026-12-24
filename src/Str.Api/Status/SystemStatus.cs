@@ -43,7 +43,8 @@ public sealed class SystemStatus(
     IConfiguration config,
     IHostEnvironment env,
     TimeProvider time,
-    ILogger<SystemStatus> log)
+    ILogger<SystemStatus> log,
+    IOptions<SimulatorOptions>? simulator = null)
 {
     /// <summary>Cuánto hacia atrás se muestran los huecos en que STR no estuvo corriendo.</summary>
     public static readonly TimeSpan DowntimeWindow = TimeSpan.FromDays(30);
@@ -107,6 +108,7 @@ public sealed class SystemStatus(
         components.Add(HealthRules.Backup(backup.Check(), now, TimeSpan.FromHours(backupOptions.MaxAgeHours)));
         // También fuera: un certificado vencido deja sin dashboard aunque la base esté bien, y al revés.
         components.Add(HealthRules.Certificate(certificate.Check(), now));
+        if (simulator?.Value.Enabled == true) components.Add(HealthRules.SimulatorOn());
 
         return new StatusResponse(
             now,

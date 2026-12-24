@@ -15,7 +15,8 @@ public static class IntegrationLimits
 
     public static void Use(WebApplication app) => app.Use(async (context, next) =>
     {
-        if (!context.Request.Path.StartsWithSegments("/integrations"))
+        // También el Simulador: manda lo mismo que el PLC, con el mismo tope.
+        if (!context.Request.Path.StartsWithSegments("/integrations") && !context.Request.Path.StartsWithSegments(SimulatorEndpoints.Prefix))
         {
             await next();
             return;

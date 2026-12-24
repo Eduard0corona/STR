@@ -392,8 +392,9 @@ sudo systemctl start str-api
   lo cambia).
 - **Quitar el panel «Simulador de la línea» antes de salir a producción.** Se deja mientras se configura la planta
   (decisión del 4 de diciembre de 2026), pero **no se usa en cuanto pase fruta real por la línea**. Lo que manda
-  entra a la base real y se liga con los datos reales. Ya solo lo ven Soporte y Admin, pero sus pasos van por las
-  integraciones, y el PLC todavía no pide clave (M15):
+  entra a la base real y se liga con los datos reales. Viene apagado (`Simulator__Enabled`, ADR 0026): encendido, solo
+  lo ven Soporte y Admin, sus pasos van por `/api/sim` con la sesión y quedan en la bitácora, y la salud muestra
+  «Simulador» en rojo, también en las pantallas. Mientras esté encendido:
   - El paso 4 se lleva el pack real más antiguo sin bin de esa salida. Desde ahí, cada bin real de la salida queda
     con el pack del anterior, también en lo que va al ERP.
   - Los pasos 1 y 2 van por el contrato v1 con la estación `simulador`: no se cruzan con las lecturas ni con los
