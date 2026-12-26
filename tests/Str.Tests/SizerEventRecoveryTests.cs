@@ -37,11 +37,11 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         foreach (var id in ids) await ingestor.IngestAsync(Json(id, time), Ct);
     }
 
-    private async Task<int> Recover()
+    private async Task<int> Recover(int batchSize = SizerEventRecovery.DefaultBatchSize)
     {
         await using var db = pg.CreateContext();
         var inbox = new EfInbox(db);
-        return await new SizerEventRecovery(_sizer, inbox, new SizerEventIngestor(inbox)).RecoverAsync(Event, Ct);
+        return await new SizerEventRecovery(_sizer, inbox, new SizerEventIngestor(inbox), batchSize).RecoverAsync(Event, Ct);
     }
 
     /// <summary>Lo que hace el worker antes de suscribirse.</summary>
@@ -330,9 +330,77 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         await Received(AfterReset, 4899, 4900);
         _sizer.Has(AfterReset, 4899, 4900, 4950, 4999, 5000, 5001, 6000);
 
-        Assert.Equal(5, await Recover());
+        Assert.Equal(5, await Recover(batchSize: 500));
 
-        Assert.Equal(new[] { (4900L, 6000L) }, _sizer.Requests);
+        // Por tramos de 500: cada uno empieza en el último id del anterior, que ya se tiene.
+        Assert.Equal(new[] { (4900L, 5400L), (5399L, 5899L), (5898L, 6000L) }, _sizer.Requests);
+        Assert.Equal(6000, await Cursor());
+    }
+
+    [Fact]
+    public async Task A_long_gap_is_asked_in_batches_and_every_event_is_kept()
+    {
+        // Una caída larga: 1000 eventos pendientes. Ninguna llamada pide más de 100 ids.
+        await Received(BeforeReset, 10);
+        _sizer.Has(BeforeReset, Enumerable.Range(10, 1001).Select(i => (long)i).ToArray());
+
+        Assert.Equal(1000, await Recover(batchSize: 100));
+
+        Assert.All(_sizer.Requests, r => Assert.True(r.To - r.From <= 100, $"{r.From}-{r.To}"));
+        Assert.Equal(10, _sizer.Requests.Count);
+        Assert.Equal(Enumerable.Range(10, 1001).Select(i => (long)i), await StoredIds());
+        Assert.Equal(1010, await Cursor());
+    }
+
+    [Fact]
+    public async Task A_batch_that_fails_keeps_what_the_earlier_batches_recovered()
+    {
+        // Si el Sizer no responde a mitad del hueco, lo recuperado hasta ahí queda guardado con su cursor, y la siguiente
+        // sincronización sigue desde ese punto sin volver a pedirlo.
+        await Received(BeforeReset, 10);
+        _sizer.Has(BeforeReset, Enumerable.Range(10, 301).Select(i => (long)i).ToArray());
+        _sizer.FailOnRequest = 2;
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => Recover(batchSize: 100));
+        Assert.Equal(110, await Cursor());
+        Assert.Equal(101, await Stored());
+
+        _sizer.FailOnRequest = null;
+        _sizer.Requests.Clear();
+        Assert.Equal(200, await Recover(batchSize: 100));
+        Assert.Equal((110L, 210L), _sizer.Requests[0]);
+        Assert.Equal(301, await Stored());
+    }
+
+    [Fact]
+    public async Task With_ends_left_out_every_batch_still_reaches_the_events_at_its_edges()
+    {
+        // Si GetEvents dejara fuera sus extremos (T2), el siguiente tramo empieza un id antes del extremo del anterior.
+        await Received(BeforeReset, 10);
+        _sizer.Has(BeforeReset, Enumerable.Range(10, 101).Select(i => (long)i).ToArray());
+        _sizer.ExcludesEnds = true;
+
+        await Recover(batchSize: 10);
+
+        // Todos menos el último, que espera al siguiente evento, como con una sola llamada.
+        Assert.Equal(Enumerable.Range(10, 100).Select(i => (long)i), await StoredIds());
+    }
+
+    [Fact]
+    public async Task After_a_reset_a_long_new_numbering_is_asked_in_batches_from_zero()
+    {
+        await Received(BeforeReset, 5000);
+        _sizer.Has(AfterReset, Enumerable.Range(1, 250).Select(i => (long)i).ToArray());
+
+        Assert.Equal(250, await Recover(batchSize: 100));
+
+        Assert.Equal((0L, 100L), _sizer.Requests[0]);
+        Assert.Equal(250, await Cursor());
+        // La siguiente sincronización sigue la numeración nueva: no vuelve a pedir desde 0.
+        _sizer.Requests.Clear();
+        _sizer.Has(AfterReset, 251);
+        Assert.Equal(1, await Recover(batchSize: 100));
+        Assert.Equal(new[] { (250L, 251L) }, _sizer.Requests);
     }
 
     [Fact]
@@ -366,6 +434,9 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         /// <summary>Dejar fuera los extremos del rango: no está confirmado que GetEvents los incluya (T2).</summary>
         public bool ExcludesEnds { get; set; }
 
+        /// <summary>La petición de GetEvents número n (desde 1) falla como un Sizer que no responde.</summary>
+        public int? FailOnRequest { get; set; }
+
         /// <summary>Lo que pasa mientras STR espera la respuesta de GetEvents, por ejemplo un callback que llega.</summary>
         public Func<Task>? DuringGetEvents { get; set; }
 
@@ -385,6 +456,7 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         public async Task<string> GetEventsJsonAsync(string eventName, long from, long to, CancellationToken ct)
         {
             Requests.Add((from, to));
+            if (Requests.Count == FailOnRequest) throw new HttpRequestException("El Sizer no respondió.");
             // El Sizer responde con lo que tenía al recibir la petición.
             var snapshot = _events.ToList();
             if (DuringGetEvents is not null) await DuringGetEvents();

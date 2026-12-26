@@ -14,8 +14,14 @@ public sealed record ErpStatus(ErpState State, int Attempts, DateTimeOffset? Sen
 public sealed record InboundBinRow(
     long Id, string Station, string? RequestId, InboundBinStatus Status, decimal? NetWeightKg, DateTimeOffset ReadAt);
 
+/// <summary>
+/// Las lecturas de entrada con el código de un lote. Count y Bins son todas, también las que están en revisión o
+/// rechazadas; EnteredCount y NetWeightKg, solo las que entraron a la línea (<see cref="InboundBin.EnteredTheLine"/>):
+/// con el contrato v1 un bin rechazado o en revisión también guarda su peso, y no es fruta del lote.
+/// </summary>
 public sealed record InboundSummary(
-    int Count, decimal NetWeightKg, DateTimeOffset? FirstReadAt, DateTimeOffset? LastReadAt, IReadOnlyList<InboundBinRow> Bins);
+    int Count, int EnteredCount, decimal NetWeightKg, DateTimeOffset? FirstReadAt, DateTimeOffset? LastReadAt,
+    IReadOnlyList<InboundBinRow> Bins);
 
 public sealed record PackInfo(
     long Id, long SizerPackId, int OutletId, string OutletName, string ProductName, int FruitCount, decimal SizerWeightKg,
@@ -224,9 +230,11 @@ public sealed class TraceabilityQueries(StrDbContext db)
             .OrderBy(b => b.Id)
             .Select(b => new InboundBinRow(b.Id, b.Station, b.RequestId, b.Status, b.NetWeightKg, b.ReadAt))
             .ToListAsync(ct);
+        var entered = rows.Where(b => InboundBin.EnteredTheLine(b.Status)).ToList();
         return new InboundSummary(
             rows.Count,
-            rows.Sum(b => b.NetWeightKg ?? 0m),
+            entered.Count,
+            entered.Sum(b => b.NetWeightKg ?? 0m),
             rows.Count == 0 ? null : rows.Min(b => b.ReadAt),
             rows.Count == 0 ? null : rows.Max(b => b.ReadAt),
             rows);

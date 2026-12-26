@@ -91,8 +91,14 @@ public sealed class InboundBin
         ReviewedAt = now;
     }
 
-    public bool CanBeWeighed =>
-        Status is InboundBinStatus.Validated or InboundBinStatus.Released or InboundBinStatus.ReleasedFromCsv;
+    public bool CanBeWeighed => EnteredTheLine(Status);
+
+    /// <summary>
+    /// Su fruta entró a la línea: STR lo validó, el operador lo liberó o llegó liberado del CSV del PLC. Uno en revisión
+    /// sigue detenido y uno rechazado se sacó: su peso no cuenta en lo que entró de un lote.
+    /// </summary>
+    public static bool EnteredTheLine(InboundBinStatus status) =>
+        status is InboundBinStatus.Validated or InboundBinStatus.Released or InboundBinStatus.ReleasedFromCsv;
 
     public void Release(Lot lot, string user, DateTimeOffset now)
     {

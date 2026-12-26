@@ -8,9 +8,32 @@ namespace Str.Integrations.Sizer;
 /// evento recibido, porque un solo callback lo adelanta por encima de los que faltan. El inbox descarta lo repetido,
 /// así que pedir de más no duplica nada.
 /// </summary>
-public sealed class SizerEventRecovery(ISizerEventGateway gateway, IInbox inbox, SizerEventIngestor ingestor)
+public sealed class SizerEventRecovery
 {
     private const string Source = SizerEventIngestor.Source;
+
+    /// <summary>Cuántos ids se piden por llamada a GetEvents si la configuración no dice otra cosa (Sizer:RecoveryBatchSize).</summary>
+    public const int DefaultBatchSize = 200;
+
+    /// <summary>Con menos, cada tramo avanza muy poco; con 1 no avanzaría (cada tramo empieza en el último id del anterior).</summary>
+    public const int MinBatchSize = 10;
+
+    private readonly ISizerEventGateway gateway;
+    private readonly IInbox inbox;
+    private readonly SizerEventIngestor ingestor;
+    private readonly int batchSize;
+
+    public SizerEventRecovery(
+        ISizerEventGateway gateway, IInbox inbox, SizerEventIngestor ingestor, int batchSize = DefaultBatchSize)
+    {
+        if (batchSize < MinBatchSize)
+            throw new ArgumentOutOfRangeException(nameof(batchSize), batchSize,
+                $"Sizer:RecoveryBatchSize tiene que ser de al menos {MinBatchSize}.");
+        this.gateway = gateway;
+        this.inbox = inbox;
+        this.ingestor = ingestor;
+        this.batchSize = batchSize;
+    }
 
     /// <summary>Cuántos eventos entregados por el callback se revisan, como máximo, para avanzar el cursor sin pedirlos.</summary>
     public const int DeliveredScanLimit = 5000;
@@ -58,22 +81,42 @@ public sealed class SizerEventRecovery(ISizerEventGateway gateway, IInbox inbox,
         // Si el Sizer va por detrás del cursor, reinició su numeración: se pide desde el inicio.
         var reset = last < cursor;
         var from = reset ? 0 : cursor;
-        var json = await gateway.GetEventsJsonAsync(eventName, from, last, ct);
+        var added = 0;
 
-        // Hasta el cursor todo está en el inbox o pasó antes de la suscripción: ligar esos eventos crearía packs que ya
-        // no esperan ningún bin. Se descartan por id porque no se sabe si GetEvents incluye sus extremos (T2). Tras un
-        // reinicio de la numeración todo lo que llega es nuevo.
-        var added = await ingestor.IngestAsync(json, reset ? null : cursor, ct);
-
-        // El cursor queda en el mayor id que devolvió el Sizer y no en el último que dijo tener: si GetEvents no
-        // incluyera su extremo, el cursor no lo saltaría. La marca solo se mueve tras un reinicio, para que la
-        // numeración vieja deje de contar como entregada; si se moviera siempre, lo que el callback entrega mientras
-        // se espera GetEvents quedaría debajo y la siguiente vez se pediría otra vez.
-        if (SizerEventParser.TryParse(json, out var events) && events.Count > 0)
+        // Por tramos de batchSize ids, guardando el cursor tras cada uno: una sola llamada con todo el hueco de una caída
+        // larga puede pasar del timeout del cliente (15 s) y bloquea la pantalla del operador mientras el Sizer responde.
+        // Si un tramo falla, lo anterior ya quedó guardado y la siguiente sincronización sigue desde ahí.
+        while (true)
         {
-            var highest = events.Max(e => e.Id);
-            await inbox.SaveRecoveryCursorAsync(
-                Source, eventName, reset ? highest : Math.Max(cursor, highest), moveWatermark: reset, ct);
+            var to = Math.Min(last, from + batchSize);
+            var json = await gateway.GetEventsJsonAsync(eventName, from, to, ct);
+
+            // Hasta el cursor todo está en el inbox o pasó antes de la suscripción: ligar esos eventos crearía packs que
+            // ya no esperan ningún bin. Se descartan por id porque no se sabe si GetEvents incluye sus extremos (T2). Tras
+            // un reinicio de la numeración todo lo que llega es nuevo.
+            added += await ingestor.IngestAsync(json, reset ? null : cursor, ct);
+
+            // Una respuesta que no se pudo leer se guarda para revisarla, pero no mueve el cursor.
+            if (!SizerEventParser.TryParse(json, out var events)) break;
+            long? highest = events.Count > 0 ? events.Max(e => e.Id) : null;
+
+            // En un tramo intermedio, todo id por debajo de su extremo ya llegó en la respuesta o no existe, aunque
+            // GetEvents dejara fuera sus extremos: el cursor puede quedar en to - 1. En el último, queda en el mayor id
+            // que devolvió el Sizer y no en el que dijo tener: si GetEvents no incluyera su extremo, el cursor no lo
+            // saltaría. La marca solo se mueve tras un reinicio, para que la numeración vieja deje de contar como
+            // entregada; si se moviera siempre, lo que el callback entrega mientras se espera GetEvents quedaría debajo y
+            // la siguiente vez se pediría otra vez.
+            long next;
+            if (to < last) next = Math.Max(highest ?? long.MinValue, to - 1);
+            else if (highest is { } h) next = h;
+            else break;
+            if (!reset) next = Math.Max(cursor, next);
+
+            await inbox.SaveRecoveryCursorAsync(Source, eventName, next, moveWatermark: reset, ct);
+            cursor = next;
+            reset = false;
+            if (to >= last) break;
+            from = cursor;
         }
         return added;
     }

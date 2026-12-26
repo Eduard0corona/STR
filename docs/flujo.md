@@ -42,6 +42,9 @@ sequenceDiagram
   base de STR, al llegar `BatchChange`.
 - `BatchChange` solo cierra lotes cuando STR conoce el id del lote en el Sizer, es decir, cuando lo activó con esa
   bandera encendida. Con la bandera apagada, como en la simulación, los lotes no se cierran solos.
+- Cierra solo los lotes activos que se activaron antes que el suyo. El `BatchChange` llega unos 2 minutos después de
+  `ChangeBatch`, cuando la fruta pasa al pesaje, y en ese tiempo ya pudo leerse el primer bin del lote siguiente:
+  cerrarlo mandaría sus bins a revisión con «Lote ya cerrado».
 - **Probado a mano con el simulador, no desde STR.** El 3 de diciembre de 2026 se llamó a `ChangeBatch` directo
   ([pruebas/2026-12-03-simulador-sizer](pruebas/2026-12-03-simulador-sizer/README.md)): acepta solo el nombre (T4),
   responde el id del lote nuevo y el `BatchChange` siguiente trae ese mismo id. `GetCurrentBatches` responde una

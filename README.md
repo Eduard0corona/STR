@@ -147,7 +147,7 @@ Están marcados como PROVISIONAL o PENDIENTE en el código. Cambian cuando respo
 | Código de lote en el Sizer | Campo `Name` del lote | `SizerHttpGateway.ChangeBatchAsync` |
 | Bin de entrada | Una lectura = un bin; el peso va a la lectura más antigua sin peso | `InboundBin` |
 | Bin de salida | El PLC manda la salida; se liga con el pack más antiguo sin bin de esa salida | `TraceabilityService` |
-| Cierre de lote | Al llegar `BatchChange` de un lote, se cierran los demás activos | `OnBatchChangedAsync` |
+| Cierre de lote | Al llegar `BatchChange` de un lote, se cierran los activos que se activaron antes que él | `OnBatchChangedAsync` |
 | Operador | Usuarios y roles propios de STR (ADR 0022): quien registra un lote sale de la sesión. Un bin en revisión se decide en el panel de Rochin, y quien decidió es el `operator` del PLC o «panel del PLC» (ADR 0023) | `Endpoints.MapOperator`, `ReceptionDecision` |
 
 ## Contrato provisional del PLC

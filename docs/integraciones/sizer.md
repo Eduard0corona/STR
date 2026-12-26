@@ -160,7 +160,11 @@ Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salv
   ([ADR 0017](../decisiones/0017-recuperacion-sin-callback.md)):
   - Empieza antes de la primera suscripción, en el último id del Sizer, así que no trae el historial. Con el callback
     bloqueado, los eventos entran igual por la recuperación.
-  - Avanza con lo que trae `GetEvents`, hasta el mayor id devuelto.
+  - Avanza con lo que trae `GetEvents`, hasta el mayor id devuelto. Tras una caída larga el hueco se pide por tramos
+    de `Sizer:RecoveryBatchSize` ids (200), con la pausa mínima entre uno y otro, y el cursor se guarda tras cada tramo:
+    una sola respuesta con todo el hueco podía pasar del timeout de 15 s, y repetirse sin avanzar en cada
+    sincronización. Cada tramo empieza en el último id del anterior, así que no salta nada aunque `GetEvents` dejara
+    fuera sus extremos (T2).
   - Avanza con lo que el callback entregó seguido del cursor, porque cada tipo lleva su propio contador
     consecutivo. Con el callback bien, no se le pide al Sizer lo que ya llegó, y ante el primer hueco se pide.
   - No es el último evento recibido, porque un solo callback lo adelantaría por encima de los que faltan.

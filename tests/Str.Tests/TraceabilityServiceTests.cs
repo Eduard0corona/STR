@@ -335,6 +335,32 @@ public sealed class TraceabilityServiceTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task The_batch_change_of_an_older_lot_does_not_close_the_lot_activated_after_it()
+    {
+        // ChangeBatch de A a las 12:00, el primer bin de B a las 12:01 y el BatchChange de A a las 12:02, cuando la fruta
+        // de A llega al pesaje: B es el siguiente, no uno anterior.
+        _options = new TraceabilityOptions { ActivateBatchesInSizer = true };
+        await Register("L-A");
+        await Register("L-B");
+        await Read("L-A", 0);
+        await Read("L-B", 1);
+        var a = await Query(db => db.Lots.SingleAsync(l => l.Code == "L-A", Ct));
+        var b = await Query(db => db.Lots.SingleAsync(l => l.Code == "L-B", Ct));
+
+        await Act(s => s.OnBatchChangedAsync(a.SizerBatchId!.Value, Guid.NewGuid(), T0.AddMinutes(2), Ct));
+
+        Assert.Equal(LotStatus.Active, (await Query(db => db.Lots.SingleAsync(l => l.Code == "L-B", Ct))).Status);
+        await Read("L-B", 2);
+        Assert.Equal(InboundBinStatus.Validated,
+            (await Query(db => db.InboundBins.OrderByDescending(x => x.Id).FirstAsync(Ct))).Status);
+
+        // Cuando B llega al pesaje, cierra a A.
+        await Act(s => s.OnBatchChangedAsync(b.SizerBatchId!.Value, Guid.NewGuid(), T0.AddMinutes(3), Ct));
+        Assert.Equal(LotStatus.Closed, (await Query(db => db.Lots.SingleAsync(l => l.Code == "L-A", Ct))).Status);
+        Assert.Equal(LotStatus.Active, (await Query(db => db.Lots.SingleAsync(l => l.Code == "L-B", Ct))).Status);
+    }
+
+    [Fact]
     public async Task Batch_change_closes_the_other_active_lots_and_a_closed_lot_goes_to_review()
     {
         _options = new TraceabilityOptions { ActivateBatchesInSizer = true };

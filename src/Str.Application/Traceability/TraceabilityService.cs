@@ -363,7 +363,11 @@ public sealed class TraceabilityService(
 
     // ---------- Etapa 1 y 2: eventos del Sizer ----------
 
-    /// <summary>El lote nuevo llegó al pesaje del Sizer: se cierran los demás lotes activos.</summary>
+    /// <summary>
+    /// El lote llegó al pesaje del Sizer: se cierran los lotes activos que se activaron antes que él. Uno activado después
+    /// es el siguiente, no uno anterior: el BatchChange llega unos 2 minutos después de ChangeBatch, cuando la fruta pasa
+    /// al pesaje, y en ese tiempo ya pudo leerse el primer bin del lote siguiente. Cerrarlo mandaría sus bins a revisión.
+    /// </summary>
     public async Task OnBatchChangedAsync(int sizerBatchId, Guid? sizerBatchGuid, DateTimeOffset at, CancellationToken ct)
     {
         var lot = await db.Lots.FirstOrDefaultAsync(l => l.SizerBatchId == sizerBatchId, ct);
@@ -371,7 +375,11 @@ public sealed class TraceabilityService(
 
         if (sizerBatchGuid is { } guid) lot.AttachSizerGuid(guid);
 
-        var others = await db.Lots.Where(l => l.Status == LotStatus.Active && l.Id != lot.Id).ToListAsync(ct);
+        // A la misma hora decide el orden en que se registraron.
+        var others = await db.Lots
+            .Where(l => l.Status == LotStatus.Active && l.Id != lot.Id
+                && (l.ActivatedAt < lot.ActivatedAt || (l.ActivatedAt == lot.ActivatedAt && l.Id < lot.Id)))
+            .ToListAsync(ct);
         foreach (var other in others) other.Close(at);
         Changed("lot");
     }
