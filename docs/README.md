@@ -3,6 +3,7 @@
 | Documento | Para qué |
 |---|---|
 | [arquitectura.md](arquitectura.md) | Componentes del sistema y cómo se conectan. |
+| [instalacion-planta.md](instalacion-planta.md) | La instalación en planta de punta a punta: datos que hay que juntar, red, servidor, STR, usuarios, Sizer, PLC, la lista para la primera fruta y la referencia de todas las opciones. |
 | [despliegue.md](despliegue.md) | Instalar, actualizar, operar y respaldar STR en el servidor de planta. |
 | [operacion.md](operacion.md) | Qué hacer cuando algo falla, por síntoma, y qué mandar a soporte. |
 | [flujo.md](flujo.md) | Las tres etapas de la línea y qué hace STR en cada una. |
