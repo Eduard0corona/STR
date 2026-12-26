@@ -330,11 +330,11 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         await Received(AfterReset, 4899, 4900);
         _sizer.Has(AfterReset, 4899, 4900, 4950, 4999, 5000, 5001, 6000);
 
-        Assert.Equal(5, await Recover(batchSize: 500));
+        // Un solo tramo que cubre el hueco: los ids de este caso no son seguidos, y un tramo sin eventos detendría la
+        // recuperación (A_batch_with_nothing_new_stops_without_skipping_ids).
+        Assert.Equal(5, await Recover(batchSize: 5000));
 
-        // Por tramos de 500: cada uno empieza en el último id del anterior, que ya se tiene.
-        Assert.Equal(new[] { (4900L, 5400L), (5399L, 5899L), (5898L, 6000L) }, _sizer.Requests);
-        Assert.Equal(6000, await Cursor());
+        Assert.Equal(new[] { (4900L, 6000L) }, _sizer.Requests);
     }
 
     [Fact]
@@ -370,6 +370,38 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(200, await Recover(batchSize: 100));
         Assert.Equal((110L, 210L), _sizer.Requests[0]);
         Assert.Equal(301, await Stored());
+    }
+
+    [Fact]
+    public async Task A_cut_short_response_moves_the_cursor_only_to_what_came_and_loses_nothing()
+    {
+        // Si el Sizer recortara la respuesta (por cantidad o por tamaño), el cursor no puede saltar al extremo del tramo:
+        // los ids que no vinieron se piden en el siguiente.
+        await Received(BeforeReset, 10);
+        _sizer.Has(BeforeReset, Enumerable.Range(10, 301).Select(i => (long)i).ToArray());
+        _sizer.MaxEventsPerResponse = 40;
+
+        Assert.Equal(300, await Recover(batchSize: 100));
+
+        Assert.Equal(Enumerable.Range(10, 301).Select(i => (long)i), await StoredIds());
+        Assert.Equal(310, await Cursor());
+    }
+
+    [Fact]
+    public async Task A_batch_with_nothing_new_stops_without_skipping_ids()
+    {
+        // Un tramo que responde vacío (un error pasajero del Sizer) detiene la recuperación ahí; la siguiente sincronización
+        // lo vuelve a pedir, y no se pierde ningún evento.
+        await Received(BeforeReset, 10);
+        _sizer.Has(BeforeReset, Enumerable.Range(10, 301).Select(i => (long)i).ToArray());
+        _sizer.EmptyOnRequest = 2;
+
+        Assert.Equal(100, await Recover(batchSize: 100));
+        Assert.Equal(110, await Cursor());
+
+        _sizer.EmptyOnRequest = null;
+        Assert.Equal(200, await Recover(batchSize: 100));
+        Assert.Equal(Enumerable.Range(10, 301).Select(i => (long)i), await StoredIds());
     }
 
     [Fact]
@@ -437,6 +469,12 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         /// <summary>La petición de GetEvents número n (desde 1) falla como un Sizer que no responde.</summary>
         public int? FailOnRequest { get; set; }
 
+        /// <summary>La petición de GetEvents número n (desde 1) responde una lista vacía.</summary>
+        public int? EmptyOnRequest { get; set; }
+
+        /// <summary>Recorta cada respuesta a los primeros n eventos, como un Sizer que limitara la cantidad.</summary>
+        public int? MaxEventsPerResponse { get; set; }
+
         /// <summary>Lo que pasa mientras STR espera la respuesta de GetEvents, por ejemplo un callback que llega.</summary>
         public Func<Task>? DuringGetEvents { get; set; }
 
@@ -457,6 +495,7 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         {
             Requests.Add((from, to));
             if (Requests.Count == FailOnRequest) throw new HttpRequestException("El Sizer no respondió.");
+            if (Requests.Count == EmptyOnRequest) return "[]";
             // El Sizer responde con lo que tenía al recibir la petición.
             var snapshot = _events.ToList();
             if (DuringGetEvents is not null) await DuringGetEvents();
@@ -464,6 +503,7 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
             var current = snapshot[^1].Time;
             var selected = snapshot.Where(e => e.Time == current
                 && (ExcludesEnds ? e.Id > from && e.Id < to : e.Id >= from && e.Id <= to));
+            if (MaxEventsPerResponse is { } max) selected = selected.Take(max);
             if (Descending) selected = selected.Reverse();
             var events = selected.Select(e => Json(e.Id, e.Time));
             return "[" + string.Join(",", events) + "]";

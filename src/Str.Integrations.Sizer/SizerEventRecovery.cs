@@ -100,22 +100,21 @@ public sealed class SizerEventRecovery
             if (!SizerEventParser.TryParse(json, out var events)) break;
             long? highest = events.Count > 0 ? events.Max(e => e.Id) : null;
 
-            // En un tramo intermedio, todo id por debajo de su extremo ya llegó en la respuesta o no existe, aunque
-            // GetEvents dejara fuera sus extremos: el cursor puede quedar en to - 1. En el último, queda en el mayor id
-            // que devolvió el Sizer y no en el que dijo tener: si GetEvents no incluyera su extremo, el cursor no lo
-            // saltaría. La marca solo se mueve tras un reinicio, para que la numeración vieja deje de contar como
-            // entregada; si se moviera siempre, lo que el callback entrega mientras se espera GetEvents quedaría debajo y
-            // la siguiente vez se pediría otra vez.
-            long next;
-            if (to < last) next = Math.Max(highest ?? long.MinValue, to - 1);
-            else if (highest is { } h) next = h;
-            else break;
-            if (!reset) next = Math.Max(cursor, next);
+            // El cursor queda en el mayor id que devolvió el Sizer, nunca en el extremo del tramo: no se sabe si GetEvents
+            // incluye sus extremos (T2), ni si recorta una respuesta larga, y un tramo que vino incompleto o vacío por un
+            // error pasajero no puede saltar ids que nadie vio. El siguiente tramo empieza en ese id. Si un tramo no trae
+            // nada nuevo, la recuperación se detiene ahí y lo vuelve a pedir en la siguiente sincronización, con lo
+            // anterior ya guardado. La marca solo se mueve tras un reinicio, para que la numeración vieja deje de contar
+            // como entregada; si se moviera siempre, lo que el callback entrega mientras se espera GetEvents quedaría
+            // debajo y la siguiente vez se pediría otra vez.
+            if (highest is not { } next || (!reset && next <= cursor)) break;
 
             await inbox.SaveRecoveryCursorAsync(Source, eventName, next, moveWatermark: reset, ct);
             cursor = next;
             reset = false;
-            if (to >= last) break;
+            // El último tramo también puede venir recortado: se sigue hasta llegar al último id, o hasta un tramo sin nada
+            // nuevo (con T2, el que pide solo hasta el extremo que GetEvents no devuelve).
+            if (cursor >= last) break;
             from = cursor;
         }
         return added;
