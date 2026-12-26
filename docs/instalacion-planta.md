@@ -293,8 +293,10 @@ Invoke-WebRequest -Method Post -Uri "http://IP-DE-STR:5080/integrations/sizer/ev
 
 Pon la clave de `Sizer__CallbackUrl` en lugar de `CLAVE`. Debe responder 200 (401 si la clave no es la configurada), y
 en el panel «Eventos del Sizer» de la vista Técnico aparece una entrada «formato no reconocido» con ese texto. No toca
-lotes ni packs. Esta prueba pone en verde la tarjeta del Sizer aunque el Sizer no esté mandando: lo que confirma que
-manda es la línea `Callback del Sizer recibido desde <IP>` en el log ([despliegue.md, sección 5](despliegue.md#5-operación)).
+lotes ni packs. Con `Sizer__SubscribeOnStartup` apagada, la tarjeta del Sizer sigue en gris: lo que confirma la prueba
+es el 200 y esa entrada. Con la suscripción encendida, la prueba pone la tarjeta en verde aunque el Sizer no esté
+mandando. Lo que confirma que manda es la línea `Callback del Sizer recibido desde <IP>` en el log
+([despliegue.md, sección 5](despliegue.md#5-operación)).
 
 **En el Sizer**
 
