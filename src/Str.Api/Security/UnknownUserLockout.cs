@@ -11,7 +11,7 @@ namespace Str.Api.Security;
 /// se bloquea igual, con las mismas cuentas de Identity (IdentityOptions.Lockout). Vive en memoria: un reinicio lo borra,
 /// como no borra el de un usuario real, pero tampoco eso dice qué nombres existen.
 /// </summary>
-public sealed class UnknownUserLockout(IOptions<IdentityOptions> identity, TimeProvider time)
+public sealed class UnknownUserLockout(IOptions<IdentityOptions> identity, ILookupNormalizer normalizer, TimeProvider time)
 {
     /// <summary>
     /// Cuántos nombres sigue a la vez: un barrido de nombres no puede llenar la memoria. Con la tabla llena sale el nombre
@@ -24,7 +24,9 @@ public sealed class UnknownUserLockout(IOptions<IdentityOptions> identity, TimeP
 
     private sealed record Entry(int Failures, DateTimeOffset? LockedUntil, DateTimeOffset LastSeen);
 
-    private static string Key(string userName) => userName.Trim().ToUpperInvariant();
+    // La misma clave con la que Identity busca al usuario (NFC y mayúsculas): si fuera otra, dos formas de escribir el
+    // mismo nombre (una «K» y el signo Kelvin, U+212A) contarían juntas para un usuario real y por separado aquí.
+    private string Key(string userName) => normalizer.NormalizeName(userName.Trim()) ?? "";
 
     /// <summary>Hasta cuándo está bloqueado el nombre, o null si no lo está.</summary>
     public DateTimeOffset? LockedUntil(string userName)
