@@ -45,6 +45,7 @@ public static class StatusConfig
                 new("Sizer:SubscribeOnStartup", "Suscribirse al arrancar", YesNo(sizer.SubscribeOnStartup)),
                 new("Sizer:Events", "Eventos", sizer.Events.Length == 0 ? "ninguno" : string.Join(", ", sizer.Events.Distinct())),
                 new("Sizer:ResubscribeMinutes", "Repetir la suscripción cada", $"{sizer.ResubscribeMinutes} min"),
+                new("Sizer:RecoveryBatchSize", "Ids por llamada al recuperar", $"{sizer.RecoveryBatchSize}"),
                 new("Sizer:MinSecondsBetweenCalls", "Pausa mínima entre llamadas", $"{sizer.MinSecondsBetweenCalls} s"),
             ]),
             new("PLC",

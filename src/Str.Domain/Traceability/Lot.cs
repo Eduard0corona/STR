@@ -27,9 +27,16 @@ public sealed class Lot
     public Guid? SizerBatchGuid { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? ActivatedAt { get; private set; }
+
+    /// <summary>
+    /// En qué orden lo activó STR (y, con ActivateBatchesInSizer, le mandó ChangeBatch al Sizer): un consecutivo que da la
+    /// base. ActivatedAt no sirve para ordenar: es la hora del PLC, y dos estaciones con relojes distintos, o una
+    /// decisión que llega tarde, pueden ir al revés del orden en que el Sizer cambió de lote.
+    /// </summary>
+    public long? ActivationOrder { get; private set; }
     public DateTimeOffset? ClosedAt { get; private set; }
 
-    public void Activate(int? sizerBatchId, DateTimeOffset now)
+    public void Activate(int? sizerBatchId, DateTimeOffset now, long? activationOrder = null)
     {
         if (Status == LotStatus.Closed)
             throw new InvalidOperationException($"El lote {Code} ya está cerrado.");
@@ -43,6 +50,7 @@ public sealed class Lot
         Status = LotStatus.Active;
         SizerBatchId = sizerBatchId;
         ActivatedAt = now;
+        ActivationOrder = activationOrder;
     }
 
     public void AttachSizerGuid(Guid guid) => SizerBatchGuid ??= guid;
@@ -62,5 +70,6 @@ public sealed class Lot
         SizerBatchId = null;
         SizerBatchGuid = null;
         ClosedAt = null;
+        ActivationOrder = null;
     }
 }

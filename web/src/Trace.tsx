@@ -23,7 +23,10 @@ function InboundBins({ inbound }: { inbound: InboundSummary }) {
   if (inbound.count === 0) return <p className="hint">Sin lecturas de entrada con este código.</p>;
   return (
     <details>
-      <summary>Bins de entrada ({inbound.count}) · {kg(inbound.netWeightKg)}</summary>
+      <summary>
+        Bins de entrada ({inbound.enteredCount}) · {kg(inbound.netWeightKg)}
+        {inbound.count > inbound.enteredCount && ` · ${inbound.count - inbound.enteredCount} en revisión o rechazados, que no cuentan`}
+      </summary>
       <div className="table-wrap">
       <table>
         <thead><tr><th>Hora</th><th>Estación e id</th><th>Estado</th><th>Peso neto</th></tr></thead>
@@ -146,7 +149,7 @@ export default function Trace({ request }: { request: TraceRequest | null }) {
                       <td>{count(l.fruitCount)}</td>
                       <td>{kg(l.weightKg)}</td>
                       <td>{total > 0 ? `${Math.round((100 * l.weightKg) / total)} %` : ""}</td>
-                      <td>{l.inbound.count} bins · {kg(l.inbound.netWeightKg)}</td>
+                      <td>{l.inbound.enteredCount} bins · {kg(l.inbound.netWeightKg)}</td>
                     </tr>
                   );
                 })}

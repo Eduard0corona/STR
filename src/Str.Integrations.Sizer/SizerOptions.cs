@@ -62,6 +62,12 @@ public sealed class SizerOptions
     public int MinSecondsBetweenCalls { get; set; } = 5;
 
     /// <summary>
+    /// Cuántos ids pide cada llamada a GetEvents al recuperar eventos perdidos. Tras una caída larga el hueco se pide en
+    /// tramos, cada uno con la pausa mínima entre llamadas, para que ninguna respuesta pase del timeout de 15 s.
+    /// </summary>
+    public int RecoveryBatchSize { get; set; } = SizerEventRecovery.DefaultBatchSize;
+
+    /// <summary>
     /// Nombres exactos, sin comodines: con comodines el Sizer usa otra numeración de ids
     /// y la clave de idempotencia dejaría de ser estable.
     /// </summary>

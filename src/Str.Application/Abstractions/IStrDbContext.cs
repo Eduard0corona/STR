@@ -12,4 +12,7 @@ public interface IStrDbContext
     DbSet<UnlinkedWeight> UnlinkedWeights { get; }
     DbSet<ReceptionDecision> ReceptionDecisions { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
+
+    /// <summary>El siguiente número del orden en que STR activa los lotes (Lot.ActivationOrder). Nunca se repite.</summary>
+    Task<long> NextLotActivationOrderAsync(CancellationToken ct);
 }

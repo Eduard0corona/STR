@@ -293,8 +293,10 @@ export type InboundBinRow = {
   readAt: string;
 };
 
+/** count y bins: todas las lecturas; enteredCount y netWeightKg: solo las que entraron a la línea. */
 export type InboundSummary = {
   count: number;
+  enteredCount: number;
   netWeightKg: number;
   firstReadAt: string | null;
   lastReadAt: string | null;
