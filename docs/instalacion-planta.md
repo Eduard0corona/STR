@@ -354,7 +354,8 @@ PLC (sección 2).
 **Al conectar el PLC**, revisa en la vista Técnico:
 
 - la tarjeta del PLC, con el último latido de cada estación;
-- «Requests del PLC rechazados»: cada `400`, `409` o `413` lleva su estación, su `requestId` y el motivo.
+- «Requests del PLC rechazados»: cada `400` o `409` lleva su estación, su `requestId` y el motivo. Un `413` lleva solo
+  el endpoint y el motivo, porque STR no lee un cuerpo de más de 64 KB.
 
 Una estación de prueba que deja de mandar latido sigue en rojo hasta quitarla con «Quitar».
 
@@ -401,7 +402,8 @@ Si algo no está en verde, la tarjeta dice qué revisar, y [operacion.md](operac
 - [ ] **`Traceability__ActivateBatchesInSizer`** sigue apagada.
 - [ ] **Los lotes del día** están registrados en Operación por un Supervisor.
 - [ ] **El respaldo** corrió al menos una vez, y se decidió a dónde se copian fuera del servidor (E12).
-- [ ] **La llave de la autoridad** ya no está en el servidor (`ls /etc/str/ca` solo muestra `ca.crt`).
+- [ ] **La llave de la autoridad** ya no está en el servidor: `ls /etc/str/ca` no muestra `ca.key`. Quedan `ca.crt` y
+      `ca.srl`, el consecutivo de los certificados que emite la autoridad; no lo borres.
 - [ ] **Usuarios y pantallas** dados de alta, y la autoridad instalada en cada dispositivo.
 - [ ] **El ERP:** hoy STR solo tiene el adaptador que escribe al log (`Traceability__ErpDestination=log`). Lo que va al
       ERP queda en el log de STR y no llega a ningún sistema hasta que se defina el destino (E10, E11).
