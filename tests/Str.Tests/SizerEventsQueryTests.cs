@@ -89,6 +89,24 @@ public sealed class SizerEventsQueryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Every_sizer_event_tells_everyone_that_something_changed_even_if_it_touches_no_pack_or_lot()
+    {
+        // Un PackComplete de una salida sin bin y un BatchChange de un lote que STR no tiene no mandan su propio «changed»,
+        // pero sí cambian los eventos en cola que ve Operación, que no recibe «sizerEvent» (solo Soporte y Admin).
+        foreach (var (type, body) in new[] { ("PackComplete", PackSpill), ("BatchChange", BatchChange) })
+        {
+            await using var db = pg.CreateContext();
+            var notifier = new RecordingNotifier();
+            var handler = new SizerInboxHandler(
+                new TraceabilityService(db, new EfOutbox(db), new FakeSizerGateway(), new RecordingNotifier(), Options), notifier);
+
+            await handler.HandleAsync(new InboxItem(1, SizerInboxHandler.SourceName, "k", type, body, DateTimeOffset.UtcNow), Ct);
+
+            Assert.Equal(new[] { "changed", "sizerEvent" }, notifier.Queued);
+        }
+    }
+
+    [Fact]
     public async Task A_batch_event_shows_its_batch_and_stage_and_an_unparsed_body_shows_as_it_came()
     {
         await Ingest(BatchChange, Garbage);
