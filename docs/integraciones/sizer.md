@@ -165,7 +165,8 @@ Las dos banderas vienen apagadas. Con ellas apagadas, STR no llama al Sizer salv
     una sola respuesta con todo el hueco podía pasar del timeout de 15 s, y repetirse sin avanzar en cada
     sincronización. El cursor queda en el mayor id que llegó y el siguiente tramo empieza ahí, así que no salta nada
     aunque `GetEvents` dejara fuera sus extremos (T2) o recortara una respuesta. Un tramo que no trae nada nuevo
-    detiene la recuperación hasta la siguiente sincronización: no se saltan ids que nadie vio.
+    (un salto en la numeración o una respuesta vacía pasajera) se vuelve a pedir desde el mismo id con el doble de
+    ids, hasta cubrir el hueco: no se saltan ids que nadie vio, y un salto no detiene la recuperación.
   - Avanza con lo que el callback entregó seguido del cursor, porque cada tipo lleva su propio contador
     consecutivo. Con el callback bien, no se le pide al Sizer lo que ya llegó, y ante el primer hueco se pide.
   - No es el último evento recibido, porque un solo callback lo adelantaría por encima de los que faltan.

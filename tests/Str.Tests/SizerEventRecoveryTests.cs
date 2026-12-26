@@ -330,11 +330,13 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
         await Received(AfterReset, 4899, 4900);
         _sizer.Has(AfterReset, 4899, 4900, 4950, 4999, 5000, 5001, 6000);
 
-        // Un solo tramo que cubre el hueco: los ids de este caso no son seguidos, y un tramo sin eventos detendría la
-        // recuperación (A_batch_with_nothing_new_stops_without_skipping_ids).
-        Assert.Equal(5, await Recover(batchSize: 5000));
+        Assert.Equal(5, await Recover());
 
-        Assert.Equal(new[] { (4900L, 6000L) }, _sizer.Requests);
+        // Con el tramo por omisión (200): después del 5001 no hay ids hasta el 6000, y los tramos sin nada nuevo se
+        // vuelven a pedir desde el 5001 con el doble de ids hasta alcanzarlo.
+        Assert.Equal(new[] { (4900L, 5100L), (5001L, 5201L), (5001L, 5401L), (5001L, 5801L), (5001L, 6000L) }, _sizer.Requests);
+        Assert.Contains(6000L, await StoredIds());
+        Assert.Equal(6000, await Cursor());
     }
 
     [Fact]
@@ -388,20 +390,34 @@ public sealed class SizerEventRecoveryTests(PostgresFixture pg) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_batch_with_nothing_new_stops_without_skipping_ids()
+    public async Task A_batch_that_comes_back_empty_is_asked_again_without_skipping_ids()
     {
-        // Un tramo que responde vacío (un error pasajero del Sizer) detiene la recuperación ahí; la siguiente sincronización
-        // lo vuelve a pedir, y no se pierde ningún evento.
+        // Un tramo que responde vacío (un error pasajero del Sizer) no mueve el cursor: se vuelve a pedir desde el mismo id,
+        // con más ids, y no se pierde ningún evento.
         await Received(BeforeReset, 10);
         _sizer.Has(BeforeReset, Enumerable.Range(10, 301).Select(i => (long)i).ToArray());
         _sizer.EmptyOnRequest = 2;
 
-        Assert.Equal(100, await Recover(batchSize: 100));
-        Assert.Equal(110, await Cursor());
+        Assert.Equal(300, await Recover(batchSize: 100));
 
-        _sizer.EmptyOnRequest = null;
-        Assert.Equal(200, await Recover(batchSize: 100));
+        Assert.Equal((110L, 210L), _sizer.Requests[1]);
+        Assert.Equal((110L, 310L), _sizer.Requests[2]);
         Assert.Equal(Enumerable.Range(10, 301).Select(i => (long)i), await StoredIds());
+    }
+
+    [Fact]
+    public async Task A_jump_in_the_ids_longer_than_a_batch_does_not_stop_the_recovery()
+    {
+        // Si la numeración saltara (ids que no son seguidos), los tramos vacíos crecen hasta alcanzar el siguiente id.
+        await Received(BeforeReset, 10);
+        var ids = Enumerable.Range(10, 41).Concat(Enumerable.Range(1000, 51)).Select(i => (long)i).ToArray();
+        _sizer.Has(BeforeReset, ids);
+
+        Assert.Equal(91, await Recover(batchSize: 100));
+
+        Assert.Equal(ids, await StoredIds());
+        Assert.Equal(1050, await Cursor());
+        Assert.All(_sizer.Requests, r => Assert.True(r.To - r.From <= 1600, $"{r.From}-{r.To}"));
     }
 
     [Fact]

@@ -85,6 +85,7 @@ public sealed class SizerEventRecovery
         // Si el Sizer va por detrás del cursor, reinició su numeración: se pide desde el inicio.
         var reset = last < cursor;
         var from = reset ? 0 : cursor;
+        var window = (long)batchSize;
         var added = 0;
 
         // Por tramos de batchSize ids, guardando el cursor tras cada uno: una sola llamada con todo el hueco de una caída
@@ -92,7 +93,7 @@ public sealed class SizerEventRecovery
         // Si un tramo falla, lo anterior ya quedó guardado y la siguiente sincronización sigue desde ahí.
         while (true)
         {
-            var to = Math.Min(last, from + batchSize);
+            var to = Math.Min(last, from + window);
             var json = await gateway.GetEventsJsonAsync(eventName, from, to, ct);
 
             // Hasta el cursor todo está en el inbox o pasó antes de la suscripción: ligar esos eventos crearía packs que
@@ -108,16 +109,25 @@ public sealed class SizerEventRecovery
 
             // El cursor queda en el mayor id que devolvió el Sizer, nunca en el extremo del tramo: no se sabe si GetEvents
             // incluye sus extremos (T2), ni si recorta una respuesta larga, y un tramo que vino incompleto o vacío por un
-            // error pasajero no puede saltar ids que nadie vio. El siguiente tramo empieza en ese id. Si un tramo no trae
-            // nada nuevo, la recuperación se detiene ahí y lo vuelve a pedir en la siguiente sincronización, con lo
-            // anterior ya guardado. La marca solo se mueve tras un reinicio, para que la numeración vieja deje de contar
-            // como entregada; si se moviera siempre, lo que el callback entrega mientras se espera GetEvents quedaría
-            // debajo y la siguiente vez se pediría otra vez.
-            if (highest is not { } next || (!reset && next <= cursor)) break;
+            // error pasajero no puede saltar ids que nadie vio. El siguiente tramo empieza en ese id.
+            if (highest is not { } next || (!reset && next <= cursor))
+            {
+                // Nada nuevo: puede ser un salto en la numeración más largo que el tramo, o una respuesta vacía pasajera.
+                // Se vuelve a pedir desde el mismo cursor con el doble de ids: un salto se cruza en pocas llamadas, y lo
+                // que vino vacío se vuelve a cubrir. Con todo el hueco pedido y nada nuevo, se detiene hasta la siguiente
+                // sincronización.
+                if (to >= last) break;
+                window *= 2;
+                continue;
+            }
 
+            // La marca solo se mueve tras un reinicio, para que la numeración vieja deje de contar como entregada; si se
+            // moviera siempre, lo que el callback entrega mientras se espera GetEvents quedaría debajo y la siguiente vez
+            // se pediría otra vez.
             await inbox.SaveRecoveryCursorAsync(Source, eventName, next, moveWatermark: reset, ct);
             cursor = next;
             reset = false;
+            window = batchSize;
             // El último tramo también puede venir recortado: se sigue hasta llegar al último id, o hasta un tramo sin nada
             // nuevo (con T2, el que pide solo hasta el extremo que GetEvents no devuelve).
             if (cursor >= last) break;
