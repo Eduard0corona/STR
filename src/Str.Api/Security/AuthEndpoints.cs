@@ -77,7 +77,7 @@ public static class AuthEndpoints
                 Detail: (user is null ? "usuario desconocido" : "usuario desactivado") + (until is null ? "" : ", bloqueado")), ct);
             return until is null
                 ? Results.Json(new { error = BadCredentials }, statusCode: StatusCodes.Status401Unauthorized)
-                : Results.Json(new { error = LockedOut, until }, statusCode: StatusCodes.Status423Locked);
+                : Results.Json(new { error = LockedOut, until = WholeSecond(until) }, statusCode: StatusCodes.Status423Locked);
         }
         if (user is null || !user.IsActive || string.IsNullOrEmpty(request.Password))
         {
@@ -95,7 +95,7 @@ public static class AuthEndpoints
         {
             var until = await users.GetLockoutEndDateAsync(user);
             await audit.RecordNowAsync(new AuditEvent(AuditActions.Locked, "fail", UserName: user.UserName, Ip: Ip(http)), ct);
-            return Results.Json(new { error = LockedOut, until }, statusCode: StatusCodes.Status423Locked);
+            return Results.Json(new { error = LockedOut, until = WholeSecond(until) }, statusCode: StatusCodes.Status423Locked);
         }
         if (!result.Succeeded)
         {
@@ -107,6 +107,16 @@ public static class AuthEndpoints
         await audit.RecordNowAsync(new AuditEvent(AuditActions.Login, "ok", UserName: user.UserName, Ip: Ip(http)), ct);
         return Results.Ok(await MeOf(http, users, user));
     }
+
+    /// <summary>
+    /// El fin de un bloqueo, al segundo siguiente. El de un usuario real sale de PostgreSQL, con microsegundos, y el de un
+    /// nombre desconocido de la memoria, con ticks: con sus decimales, contarlos diría si el usuario existe. Hacia arriba,
+    /// para que quien espere hasta esa hora no encuentre el bloqueo todavía puesto.
+    /// </summary>
+    private static DateTimeOffset? WholeSecond(DateTimeOffset? until) =>
+        until is not { } u ? null
+            : u.Ticks % TimeSpan.TicksPerSecond == 0 ? u
+            : new DateTimeOffset(u.Ticks - u.Ticks % TimeSpan.TicksPerSecond + TimeSpan.TicksPerSecond, u.Offset);
 
     private static readonly Lazy<string> DummyHash =
         new(() => new PasswordHasher<StrUser>().HashPassword(new StrUser(), Guid.NewGuid().ToString()));

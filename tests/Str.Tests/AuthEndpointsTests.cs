@@ -145,6 +145,7 @@ public sealed class AuthEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Locked, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.True(body.GetProperty("until").GetDateTimeOffset() > DateTimeOffset.UtcNow.AddMinutes(14));
+        AssertWholeSecond(body);
         Assert.Contains("locked:fail", await AuditActions("ana"));
     }
 
@@ -178,7 +179,13 @@ public sealed class AuthEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         var body = await last.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Demasiados intentos fallidos. Espera antes de volver a intentar.", body.GetProperty("error").GetString());
         Assert.True(body.GetProperty("until").GetDateTimeOffset() > DateTimeOffset.UtcNow.AddMinutes(14));
+        AssertWholeSecond(body);
     }
+
+    // El bloqueo de un usuario real sale de PostgreSQL, con microsegundos; el de un nombre desconocido, de la memoria, con
+    // ticks. Si el «until» llevara sus decimales, contarlos diría cuál es cuál: por eso los dos salen al segundo.
+    private static void AssertWholeSecond(JsonElement body) =>
+        Assert.Matches(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})$", body.GetProperty("until").GetString());
 
     [Fact]
     public async Task Temporary_password_blocks_everything_but_auth()
