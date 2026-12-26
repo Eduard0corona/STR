@@ -27,6 +27,10 @@ public sealed class SizerInboxHandler(TraceabilityService traceability, IRealtim
             }
         }
 
+        // Para todos, sin el cuerpo: muchos eventos no tocan packs ni lotes (un PackComplete de una salida de caja, uno
+        // repetido, BatchStageChanged) y no mandan su propio «changed», pero sí cambian lo que Operación muestra, como los
+        // eventos en cola. El cuerpo va aparte, solo al grupo técnico (SignalRNotifier.TechnicalEvents).
+        notifier.Queue("changed", new { kind = "sizer" });
         notifier.Queue("sizerEvent", new
         {
             item.Id,

@@ -145,6 +145,8 @@ public static class Endpoints
             const string endpoint = "POST /integrations/plc/v1/heartbeat";
             var parsed = PlcHeartbeatParser.Parse(await ReadBodyAsync(request, ct));
             var error = parsed.Error
+                ?? (status.Accepts(parsed.Station!) ? null
+                    : $"La estación {parsed.Station} no está en Plc:Stations: STR solo acepta el latido de las estaciones configuradas.")
                 ?? (status.HeartbeatReceived(parsed.Station!) ? null
                     : $"STR ya registra el latido de {PlcConnectionStatus.MaxStations} estaciones y no acepta otra " +
                       "hasta que se quite una con «Quitar» en la vista Técnico o se reinicie STR.");

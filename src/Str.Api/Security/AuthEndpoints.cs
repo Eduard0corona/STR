@@ -22,6 +22,7 @@ public static class AuthEndpoints
     public const string LoginLimit = "login";
     public const string MustChangeClaim = "str:must-change";
     private const string BadCredentials = "Usuario o contraseña incorrectos.";
+    private const string LockedOut = "Demasiados intentos fallidos. Espera antes de volver a intentar.";
 
     /// <summary>10 intentos de inicio de sesión por minuto por IP; se suma al bloqueo por usuario de Identity.</summary>
     public static IServiceCollection AddLoginLimit(this IServiceCollection services) =>
@@ -58,10 +59,26 @@ public static class AuthEndpoints
     private static string? Ip(HttpContext http) => http.Connection.RemoteIpAddress?.ToString();
 
     private static async Task<IResult> LoginAsync(LoginRequest request, HttpContext http, UserManager<StrUser> users,
-        SignInManager<StrUser> signIn, AuditLog audit, TimeProvider time, CancellationToken ct)
+        SignInManager<StrUser> signIn, AuditLog audit, UnknownUserLockout unknownLockout, TimeProvider time, CancellationToken ct)
     {
         var userName = request.UserName?.Trim() ?? "";
         var user = userName.Length == 0 ? null : await users.FindByNameAsync(userName);
+        // Un nombre que no es de un usuario activo se bloquea como uno real (UnknownUserLockout): si siempre contestara
+        // 401, el 423 tras 5 intentos diría qué usuarios existen. Sin contraseña no cuenta, como con un usuario real.
+        if ((user is null || !user.IsActive) && userName.Length > 0 && !string.IsNullOrEmpty(request.Password))
+        {
+            var until = unknownLockout.LockedUntil(userName);
+            if (until is null)
+            {
+                users.PasswordHasher.VerifyHashedPassword(user ?? new StrUser(), DummyHash.Value, request.Password);
+                until = unknownLockout.Failed(userName);
+            }
+            await audit.RecordNowAsync(new AuditEvent(AuditActions.LoginFailed, "fail", UserName: user?.UserName, Ip: Ip(http),
+                Detail: (user is null ? "usuario desconocido" : "usuario desactivado") + (until is null ? "" : ", bloqueado")), ct);
+            return until is null
+                ? Results.Json(new { error = BadCredentials }, statusCode: StatusCodes.Status401Unauthorized)
+                : Results.Json(new { error = LockedOut, until = WholeSecond(until) }, statusCode: StatusCodes.Status423Locked);
+        }
         if (user is null || !user.IsActive || string.IsNullOrEmpty(request.Password))
         {
             // La misma respuesta para un usuario que no existe, uno desactivado o una contraseña mala: no se revela cuál.
@@ -78,8 +95,7 @@ public static class AuthEndpoints
         {
             var until = await users.GetLockoutEndDateAsync(user);
             await audit.RecordNowAsync(new AuditEvent(AuditActions.Locked, "fail", UserName: user.UserName, Ip: Ip(http)), ct);
-            return Results.Json(new { error = "Demasiados intentos fallidos. Espera antes de volver a intentar.", until },
-                statusCode: StatusCodes.Status423Locked);
+            return Results.Json(new { error = LockedOut, until = WholeSecond(until) }, statusCode: StatusCodes.Status423Locked);
         }
         if (!result.Succeeded)
         {
@@ -91,6 +107,16 @@ public static class AuthEndpoints
         await audit.RecordNowAsync(new AuditEvent(AuditActions.Login, "ok", UserName: user.UserName, Ip: Ip(http)), ct);
         return Results.Ok(await MeOf(http, users, user));
     }
+
+    /// <summary>
+    /// El fin de un bloqueo, al segundo siguiente. El de un usuario real sale de PostgreSQL, con microsegundos, y el de un
+    /// nombre desconocido de la memoria, con ticks: con sus decimales, contarlos diría si el usuario existe. Hacia arriba,
+    /// para que quien espere hasta esa hora no encuentre el bloqueo todavía puesto.
+    /// </summary>
+    private static DateTimeOffset? WholeSecond(DateTimeOffset? until) =>
+        until is not { } u ? null
+            : u.Ticks % TimeSpan.TicksPerSecond == 0 ? u
+            : new DateTimeOffset(u.Ticks - u.Ticks % TimeSpan.TicksPerSecond + TimeSpan.TicksPerSecond, u.Offset);
 
     private static readonly Lazy<string> DummyHash =
         new(() => new PasswordHasher<StrUser>().HashPassword(new StrUser(), Guid.NewGuid().ToString()));

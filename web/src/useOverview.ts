@@ -58,8 +58,9 @@ export function useOverview() {
       .configureLogging(LogLevel.Warning)
       .build();
 
+    // Cada evento del Sizer manda «changed» a todos; «sizerEvent», con el cuerpo del evento, solo llega a Soporte y Admin,
+    // y escucharlo aquí también pediría el overview dos veces.
     connection.on("changed", refreshBackground);
-    connection.on("sizerEvent", refreshBackground);
     connection.on("warning", (w: { message: string }) => setWarning(w.message));
     // También se pide el overview: si la sesión ya no vale (usuario desactivado, pantalla revocada), el 401 lleva al
     // inicio de sesión, porque la reconexión ya no se rinde para avisarlo.

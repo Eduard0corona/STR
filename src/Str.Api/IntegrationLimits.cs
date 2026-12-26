@@ -11,6 +11,9 @@ namespace Str.Api;
 public static class IntegrationLimits
 {
     public const long MaxBodyBytes = 64 * 1024;
+
+    /// <summary>Hasta dónde se escribe en el log la ruta de un request rechazado por su tamaño.</summary>
+    public const int MaxLoggedPath = 200;
     private static readonly string TooLarge = $"El cuerpo pasa de {MaxBodyBytes / 1024} KB.";
 
     public static void Use(WebApplication app) => app.Use(async (context, next) =>
@@ -52,7 +55,12 @@ public static class IntegrationLimits
         var request = context.Request;
         context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(IntegrationLimits).FullName!)
             .LogWarning("Request de más de {Kb} KB a {Path} desde {Ip}: no se guardó.", MaxBodyBytes / 1024,
-                request.Path.StartsWithSegments(Integrations.Sizer.SizerOptions.CallbackPath) ? Integrations.Sizer.SizerOptions.CallbackPath : request.Path.Value,
+                // La del callback sin su clave. Las demás las escribe quien manda el request, y Kestrel ya decodificó un
+                // %0A: sin limpiarla, partiría la línea del journal y podría fingir otra, como «Callback del Sizer
+                // recibido», que la guía de despliegue manda a buscar.
+                request.Path.StartsWithSegments(Integrations.Sizer.SizerOptions.CallbackPath)
+                    ? Integrations.Sizer.SizerOptions.CallbackPath
+                    : PlcRejections.Clean(request.Path.Value, MaxLoggedPath),
                 context.Connection.RemoteIpAddress);
         if (request.Path.StartsWithSegments("/integrations/plc") && context.RequestServices.GetService<PlcRejections>() is { } rejections)
             await rejections.RecordAsync($"{request.Method} {request.Path}", StatusCodes.Status413PayloadTooLarge, null, null, TooLarge);

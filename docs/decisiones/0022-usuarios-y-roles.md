@@ -29,10 +29,11 @@ hizo qué. La planta no tiene dominio de Windows. Esta es su fase 2; necesita la
 - **Contraseña:** 12 caracteres o más, sin reglas de composición, rechazando las 10 000 más comunes, las que llevan el
   nombre de usuario y las de un solo carácter repetido. **Bloqueo:** 5 intentos fallidos, 15 minutos, también al
   cambiar la contraseña con la actual equivocada. Además, 10 intentos de inicio de sesión por minuto por IP. Mientras
-  no hay bloqueo, el mensaje y el tiempo de respuesta son los mismos para usuario y contraseña. El bloqueo sí se nota:
-  contesta `423` («Demasiados intentos fallidos») y sin calcular el hash, y solo le pasa a un usuario que existe. Así
-  quien intente 5 veces un nombre sabe si existe. El usuario decidió mantenerlo (22 de diciembre de 2026): el operador
-  bloqueado sabe qué pasa, y es una red local con pocos usuarios. De un usuario desconocido, la
+  no hay bloqueo, el mensaje y el tiempo de respuesta son los mismos para usuario y contraseña. El bloqueo contesta `423`
+  («Demasiados intentos fallidos»), que el usuario decidió mantener (22 de diciembre de 2026): el operador bloqueado
+  sabe qué pasa. Para que no diga qué usuarios existen, un nombre que no existe o está desactivado se bloquea igual, en
+  memoria (`UnknownUserLockout`, 26 de diciembre de 2026): 401 cuatro veces, `423` al quinto intento y durante 15
+  minutos, con las mismas cuentas de Identity. De un usuario desconocido, la
   bitácora no guarda lo escrito: a veces es la contraseña en el campo equivocado.
 - **Roles y qué ve cada uno** (`Str.Api.Security.Policies`; el dashboard oculta lo demás, pero quien decide es la API):
 

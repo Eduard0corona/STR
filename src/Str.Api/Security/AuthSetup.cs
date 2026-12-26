@@ -56,6 +56,7 @@ public static class AuthSetup
     {
         services.AddStrIdentity();
         services.AddLoginLimit();
+        services.AddSingleton<UnknownUserLockout>();
         // Para cerrar el tiempo real de una pantalla revocada, como el de un usuario desactivado.
         services.AddSingleton<Microsoft.AspNetCore.SignalR.IUserIdProvider, Hubs.StrUserIdProvider>();
         // Las llaves que cifran la cookie. En memoria, cada reinicio de STR (actualizar, renovar el certificado, un
