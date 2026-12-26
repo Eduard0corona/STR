@@ -127,6 +127,22 @@ public sealed class SizerCallbackEndpointTests(PostgresFixture pg) : IAsyncLifet
     }
 
     [Fact]
+    public async Task An_oversized_request_cannot_split_the_log_line_with_its_path()
+    {
+        // La ruta la escribe quien manda el request: un %0A no puede abrir en el journal un renglón que parezca de STR.
+        var logs = new CollectingLoggerProvider();
+        await _host.DisposeAsync();
+        _host = await IntegrationEndpointsHost.StartAsync(pg.ConnectionString, _time, sizer: _status, logs: logs);
+
+        var response = await _host.Client.PostAsync("/integrations/plc/x%0ACallback%20del%20Sizer%20recibido%20desde%201.2.3.4.",
+            new StringContent(new string('x', (int)IntegrationLimits.MaxBodyBytes + 1), Encoding.UTF8, "application/json"));
+
+        Assert.Equal(System.Net.HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        var line = Assert.Single(logs.Lines, l => l.Contains("KB a "));
+        Assert.DoesNotContain('\n', line.TrimEnd());
+    }
+
+    [Fact]
     public async Task The_key_never_reaches_the_log()
     {
         // Con los filtros de Program.cs (LoggingSetup): la clave buena, una equivocada y un cuerpo de más de 64 KB.

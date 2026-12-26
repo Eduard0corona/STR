@@ -57,6 +57,22 @@ public sealed class PlcConnectionStatusTests
     }
 
     [Fact]
+    public void With_configured_stations_only_those_are_accepted_and_others_cannot_crowd_them_out()
+    {
+        // El endpoint no pide clave: sin la lista, cualquiera en la red llenaría el tope con nombres inventados.
+        var time = new FakeTimeProvider(T0);
+        var status = new PlcConnectionStatus(time, ["recepcion-1", "binfiller-3"]);
+
+        for (var i = 0; i < PlcConnectionStatus.MaxStations + 5; i++)
+            Assert.False(status.HeartbeatReceived($"inventada-{i}"));
+        Assert.True(status.HeartbeatReceived("recepcion-1"));
+        Assert.True(status.HeartbeatReceived("binfiller-3"));
+
+        Assert.False(status.Accepts("inventada-0"));
+        Assert.Equal(new[] { "binfiller-3", "recepcion-1" }, status.Snapshot().Select(h => h.Station));
+    }
+
+    [Fact]
     public void A_forgotten_station_is_gone_until_its_next_heartbeat_and_frees_its_place()
     {
         var time = new FakeTimeProvider(T0);
@@ -109,6 +125,26 @@ public sealed class PlcHeartbeatEndpointTests : IAsyncLifetime
 
     private static async Task<string> ErrorOf(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString()!;
+
+    [Fact]
+    public async Task With_configured_stations_an_unknown_station_is_400_and_recorded()
+    {
+        await _host.DisposeAsync();
+        _status = new PlcConnectionStatus(_time, ["recepcion-1"]);
+        _host = await IntegrationEndpointsHost.StartAsync(
+            "Host=127.0.0.1;Port=1;Database=str;Username=str;Password=str;Timeout=2", _time, plc: _status,
+            rejections: _rejections);
+        _client = _host.Client;
+
+        var unknown = await PostAsync("""{"station":"inventada","sentAt":"2026-12-11T03:00:05-07:00"}""");
+        var known = await PostAsync("""{"station":"recepcion-1","sentAt":"2026-12-11T03:00:05-07:00"}""");
+
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        Assert.Contains("Plc:Stations", await ErrorOf(unknown));
+        Assert.Equal(HttpStatusCode.OK, known.StatusCode);
+        Assert.Equal("recepcion-1", Assert.Single(_status.Snapshot()).Station);
+        Assert.Equal("inventada", Assert.Single(await _rejections.RecentAsync(10, CancellationToken.None)).Station);
+    }
 
     [Fact]
     public async Task A_heartbeat_records_its_station_and_answers_with_the_server_time()

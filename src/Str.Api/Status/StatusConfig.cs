@@ -51,6 +51,10 @@ public static class StatusConfig
             new("PLC",
             [
                 new("Plc:HeartbeatTimeoutSeconds", "Sin comunicación si no llega latido en", $"{plc.HeartbeatTimeoutSeconds} s"),
+                new("Plc:Stations", "Estaciones que pueden mandar latido",
+                    plc.Stations.Length == 0
+                        ? $"cualquiera, hasta {PlcConnectionStatus.MaxStations}: configúralas en planta"
+                        : string.Join(", ", plc.Stations)),
             ]),
             new("Trazabilidad",
             [

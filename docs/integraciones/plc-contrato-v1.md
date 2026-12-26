@@ -322,9 +322,10 @@ dice que la comunicación está viva.
 | `station` | sí | De 1 a 64 caracteres: letras sin acentos, números, punto, guion o guion bajo (`plc`, `recepcion-1`). Cada estación que mande latido se vigila por separado. Es el único dato que mandará el PLC (19 de diciembre). |
 | `sentAt` | no | La hora del PLC. STR valida el formato, pero cuenta el latido desde que le llega. |
 
-Responde `400` con `{ "error": "…" }` si falta `station` o no cumple el formato, si el JSON no es válido, o si ya
-hay 32 estaciones con latido y llega otra: el tope evita que la red llene la memoria de STR. Se libera un lugar al quitar
-una estación en la vista Técnico o al reiniciar STR.
+Responde `400` con `{ "error": "…" }` si falta `station` o no cumple el formato, si el JSON no es válido, o si la
+estación no está en `Plc:Stations`. En planta van ahí las estaciones que acuerde el mecatrónico: el latido no pide
+clave, y sin la lista cualquiera en la red podría llenar el tope con nombres inventados. Sin la lista (desarrollo), el
+tope es de 32 estaciones con latido; se libera un lugar al quitar una estación en la vista Técnico o al reiniciar STR.
 
 Si una estación que ya mandó latido deja de mandarlo por más de `Plc:HeartbeatTimeoutSeconds` (30 s por omisión), la
 vista Técnico pone al PLC en rojo y dice cuál. Mientras no llegue el primer latido, STR se comporta como antes: solo

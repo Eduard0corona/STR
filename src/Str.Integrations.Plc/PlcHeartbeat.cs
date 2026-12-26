@@ -18,6 +18,14 @@ public sealed class PlcOptions
     /// de los 5 s que el PLC espera (M5) para la red y para que el PLC lea la respuesta.
     /// </summary>
     public int DecisionWaitMilliseconds { get; set; } = 3000;
+
+    /// <summary>
+    /// Las estaciones del PLC que mandan latido, como las acuerda el mecatrónico. Con la lista, STR solo acepta el latido
+    /// de esas: el endpoint no pide clave (M15), y sin lista cualquiera en la red podría llenar el tope de
+    /// <see cref="PlcConnectionStatus.MaxStations"/> con nombres inventados y dejar fuera a una estación real. Vacía, se
+    /// acepta cualquiera hasta el tope, como en desarrollo.
+    /// </summary>
+    public string[] Stations { get; set; } = [];
 }
 
 /// <summary>Los identificadores que manda el PLC en el contrato v1: la estación y el id de cada request.</summary>
@@ -48,8 +56,13 @@ public sealed record PlcHeartbeat(string Station, DateTimeOffset ReceivedAt);
 /// trazabilidad y repetirlo no duplica nada, así que no pasa por el inbox: como el callback del Sizer en
 /// SizerConnectionStatus, vive en memoria y empieza vacío en cada arranque de STR.
 /// </summary>
-public sealed class PlcConnectionStatus(TimeProvider time)
+public sealed class PlcConnectionStatus(TimeProvider time, IReadOnlyCollection<string>? stations = null)
 {
+    private readonly HashSet<string>? _allowed = stations is { Count: > 0 } ? new(stations, StringComparer.Ordinal) : null;
+
+    /// <summary>Si STR acepta el latido de esta estación: con Plc:Stations, solo de las de la lista.</summary>
+    public bool Accepts(string station) => _allowed is null || _allowed.Contains(station);
+
     /// <summary>
     /// Cuántas estaciones se registran. Las estaciones las acuerda el mecatrónico y son pocas; el tope evita que
     /// cualquiera en la red llene la memoria mandando nombres distintos, porque el endpoint no tiene usuarios (E3).
@@ -59,13 +72,17 @@ public sealed class PlcConnectionStatus(TimeProvider time)
     private readonly Lock _lock = new();
     private readonly Dictionary<string, PlcHeartbeat> _heartbeats = new(StringComparer.Ordinal);
 
-    /// <summary>Registra el latido. Devuelve false si es una estación nueva y ya se llegó a <see cref="MaxStations"/>.</summary>
+    /// <summary>
+    /// Registra el latido. Devuelve false si la estación no está en Plc:Stations, o, sin lista, si es nueva y ya se llegó
+    /// a <see cref="MaxStations"/>. Con la lista no hace falta el tope: solo entran las que están en ella.
+    /// </summary>
     public bool HeartbeatReceived(string station)
     {
+        if (!Accepts(station)) return false;
         var now = time.GetUtcNow();
         lock (_lock)
         {
-            if (!_heartbeats.ContainsKey(station) && _heartbeats.Count >= MaxStations) return false;
+            if (_allowed is null && !_heartbeats.ContainsKey(station) && _heartbeats.Count >= MaxStations) return false;
             _heartbeats[station] = new PlcHeartbeat(station, now);
             return true;
         }

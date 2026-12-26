@@ -78,7 +78,9 @@ if (plcOptions.DecisionWaitMilliseconds is < 0 or >= 5000)
 builder.Services.Configure<PlcOptions>(plcSection);
 builder.Services.Configure<SimulatorOptions>(builder.Configuration.GetSection(SimulatorOptions.Section));
 builder.Services.AddSingleton(plcOptions);
-builder.Services.AddSingleton(sp => new PlcConnectionStatus(sp.GetRequiredService<TimeProvider>()));
+if (plcOptions.Stations.FirstOrDefault(s => !PlcIds.IsValid(s)) is { } badStation)
+    throw new InvalidOperationException($"Plc:Stations: «{badStation}» no es un nombre de estación válido ({PlcIds.Rule})");
+builder.Services.AddSingleton(sp => new PlcConnectionStatus(sp.GetRequiredService<TimeProvider>(), plcOptions.Stations));
 builder.Services.AddSingleton(sp => new PlcRejections(
     sp.GetRequiredService<IRejectedRequestLog>(), sp.GetRequiredService<TimeProvider>(),
     sp.GetRequiredService<ILogger<PlcRejections>>()));

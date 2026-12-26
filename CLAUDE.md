@@ -152,7 +152,7 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (580 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
+- `dotnet test Str.slnx` pasa completo (593 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
@@ -194,7 +194,9 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
   (`PlcConnectionStatus`, como `SizerConnectionStatus`) y no pasa por el inbox: no cambia la trazabilidad. Si una
   estación deja de mandarlo por más de `Plc:HeartbeatTimeoutSeconds` (30 s), la vista Técnico pone al PLC en rojo hasta
   que vuelve, o hasta quitarla con «Quitar» (`DELETE /api/plc/heartbeats?station=…`), para una estación de prueba o
-  una que ya no se usa.
+  una que ya no se usa. Con `Plc:Stations` solo acepta el latido de esas estaciones (en planta, las que acuerde el
+  mecatrónico); sin la lista, cualquiera hasta 32. El cuerpo de cada evento del Sizer sale por el tiempo real solo a
+  Soporte y Admin (`MonitorHub.TechnicalGroup`).
 - La recuperación de eventos del Sizer lleva su propio cursor por tipo de evento (`inbox_recovery_cursors`, ADR 0017):
   hasta dónde no hay huecos. Empieza antes de la primera suscripción en el último id del Sizer, sin traer el
   historial, y avanza con lo que trae `GetEvents` (por tramos de `Sizer:RecoveryBatchSize`, 200 ids, guardando el cursor
@@ -226,7 +228,8 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
   `Supervisor`, `Calidad`, `Duenos`, `Soporte`, `Admin`, con una política por grupo de endpoints
   (`Str.Api.Security.Policies`); el dashboard muestra solo las vistas del rol, más Usuarios y Bitácora. La sesión se
   cierra a los 30 min sin uso (los refrescos mandan `X-STR-Background: 1` y no cuentan) o a las 12 h, y en cada request
-  se revisa que el usuario siga activo. Contraseña de 12 o más, sin las comunes; bloqueo de 5 intentos por 15 min.
+  se revisa que el usuario siga activo. Contraseña de 12 o más, sin las comunes; bloqueo de 5 intentos por 15 min, también para un nombre que no existe o está desactivado, para que el `423` no diga
+  qué usuarios existen (`UnknownUserLockout`).
   La bitácora (`audit_log`) solo admite inserciones (trigger). El primer administrador se crea con `deploy/admin.sh`;
   `update.sh` comprueba con `/health/ready`. Por HTTP solo quedan `/integrations/*` y `/health`; lo demás va a HTTPS. El PLC todavía no manda clave (fase 4, M15). Registrar lotes pide Supervisor: el panel «Registrar
   lote» de Operación (solo con ese rol) acepta hasta 100 caracteres, sin caracteres de control, y lista los

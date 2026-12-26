@@ -10,10 +10,20 @@ namespace Str.Api.Hubs;
 /// </summary>
 public sealed class MonitorHub(HubSessions sessions) : Hub
 {
-    public override Task OnConnectedAsync()
+    /// <summary>
+    /// Las conexiones de Soporte y Admin (la política Technical). Lo que solo ve la vista Técnico, como el cuerpo de cada
+    /// evento del Sizer, sale a este grupo y no a todos: el hub admite a Operación (operadores y pantallas de la línea),
+    /// y por HTTP ese dato pide Technical (GET /api/sizer-events).
+    /// </summary>
+    public const string TechnicalGroup = "technical";
+
+    public override async Task OnConnectedAsync()
     {
         sessions.Add(Context);
-        return base.OnConnectedAsync();
+        // Los roles se leen al conectarse: si cambian, HubSessions cierra la conexión y la nueva entra con los de hoy.
+        if (Str.Api.Security.Policies.RolesOf[Str.Api.Security.Policies.Technical].Any(r => Context.User?.IsInRole(r) == true))
+            await Groups.AddToGroupAsync(Context.ConnectionId, TechnicalGroup);
+        await base.OnConnectedAsync();
     }
 
     public override Task OnDisconnectedAsync(Exception? exception)
@@ -62,6 +72,9 @@ public sealed class HubSessions
 /// <summary>Uno por operación (scoped): acumula los avisos y los envía al confirmar.</summary>
 public sealed class SignalRNotifier(IHubContext<MonitorHub> hub) : IRealtimeNotifier
 {
+    /// <summary>Los avisos que solo recibe el grupo técnico (MonitorHub.TechnicalGroup); los demás van a todos.</summary>
+    public static readonly IReadOnlySet<string> TechnicalEvents = new HashSet<string>(StringComparer.Ordinal) { "sizerEvent" };
+
     private readonly List<(string Name, object Payload)> _pending = [];
 
     public void Queue(string eventName, object payload) => _pending.Add((eventName, payload));
@@ -71,7 +84,10 @@ public sealed class SignalRNotifier(IHubContext<MonitorHub> hub) : IRealtimeNoti
         var batch = _pending.ToList();
         _pending.Clear();
         foreach (var (name, payload) in batch)
-            await hub.Clients.All.SendAsync(name, payload, ct);
+        {
+            var clients = TechnicalEvents.Contains(name) ? hub.Clients.Group(MonitorHub.TechnicalGroup) : hub.Clients.All;
+            await clients.SendAsync(name, payload, ct);
+        }
     }
 }
 
