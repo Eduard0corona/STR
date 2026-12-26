@@ -15,7 +15,8 @@ public sealed class UnknownUserLockout(IOptions<IdentityOptions> identity, TimeP
 {
     /// <summary>
     /// Cuántos nombres sigue a la vez: un barrido de nombres no puede llenar la memoria. Con la tabla llena sale el nombre
-    /// visto hace más tiempo.
+    /// visto hace más tiempo. Mientras quepa, un nombre no se olvida, como Identity no olvida los intentos fallidos de un
+    /// usuario real hasta que entra o se bloquea.
     /// </summary>
     public const int MaxTracked = 10_000;
 
@@ -38,7 +39,6 @@ public sealed class UnknownUserLockout(IOptions<IdentityOptions> identity, TimeP
         var lockout = identity.Value.Lockout;
         var now = time.GetUtcNow();
         var key = Key(userName);
-        if (!_names.ContainsKey(key) && _names.Count >= MaxTracked) Forget(now - lockout.DefaultLockoutTimeSpan);
         // Con la tabla llena, el nombre nuevo entra igual y sale el visto hace más tiempo. Si no se contara, contestaría
         // 401 para siempre y un usuario real 423: bastaría llenar la tabla con nombres inventados para volver a saber qué
         // usuarios existen.
@@ -62,11 +62,5 @@ public sealed class UnknownUserLockout(IOptions<IdentityOptions> identity, TimeP
         var oldest = _names.Where(n => !(n.Value.LockedUntil > now)).DefaultIfEmpty().MinBy(n => n.Value?.LastSeen);
         if (oldest.Key is null) oldest = _names.MinBy(n => n.Value.LastSeen);
         return oldest.Key is not null && _names.TryRemove(oldest.Key, out _);
-    }
-
-    private void Forget(DateTimeOffset before)
-    {
-        foreach (var (key, e) in _names)
-            if (e.LastSeen < before && !(e.LockedUntil > before)) _names.TryRemove(key, out _);
     }
 }

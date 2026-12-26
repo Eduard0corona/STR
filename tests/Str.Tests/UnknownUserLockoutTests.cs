@@ -55,6 +55,19 @@ public sealed class UnknownUserLockoutTests
     }
 
     [Fact]
+    public void A_name_keeps_its_failures_while_it_fits_like_a_real_user()
+    {
+        // Identity no olvida los intentos fallidos de un usuario real con el tiempo: un nombre desconocido tampoco, mientras
+        // quepa en la tabla. Si los olvidara, cuatro intentos, una hora de espera y uno más dirían cuál es cuál.
+        var (lockout, time) = Create();
+        for (var i = 0; i < 4; i++) lockout.Failed("nadie");
+
+        time.Advance(TimeSpan.FromHours(1));
+
+        Assert.Equal(time.GetUtcNow().AddMinutes(15), lockout.Failed("nadie"));
+    }
+
+    [Fact]
     public void Each_name_counts_on_its_own()
     {
         var (lockout, _) = Create();
