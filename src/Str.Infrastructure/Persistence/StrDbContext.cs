@@ -27,6 +27,13 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
     public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
     public DbSet<Device> Devices => Set<Device>();
 
+    public const string LotActivationSequence = "lot_activation_order";
+
+    // Una secuencia y no MAX + 1: dos procesos del inbox a la vez nunca toman el mismo número, y uno que hace rollback
+    // solo deja un hueco, que no cambia el orden.
+    public Task<long> NextLotActivationOrderAsync(CancellationToken ct) =>
+        Database.SqlQueryRaw<long>($"SELECT nextval('{LotActivationSequence}') AS \"Value\"").SingleAsync(ct);
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
@@ -103,6 +110,7 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
             e.HasIndex(x => new { x.ProcessedAt, x.NextAttemptAt });
         });
 
+        b.HasSequence<long>(LotActivationSequence);
         b.Entity<Lot>(e =>
         {
             e.ToTable("lots");

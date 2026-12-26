@@ -361,6 +361,27 @@ public sealed class TraceabilityServiceTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task The_order_is_the_one_in_which_str_activated_the_lots_not_the_plc_clock()
+    {
+        // La estación 2 tiene el reloj 30 s atrasado: el primer bin de B dice 11:59:50, pero STR lo procesa después de A
+        // (12:00:00) y le manda ChangeBatch(B) después. Para el Sizer, B va detrás de A.
+        _options = new TraceabilityOptions { ActivateBatchesInSizer = true };
+        await Register("L-A");
+        await Register("L-B");
+        await Act(s => s.OnLotCodeReadAsync("estacion-1", "L-A", T0, Ct));
+        await Act(s => s.OnLotCodeReadAsync("estacion-2", "L-B", T0.AddSeconds(-10), Ct));
+        var a = await Query(db => db.Lots.SingleAsync(l => l.Code == "L-A", Ct));
+        var b = await Query(db => db.Lots.SingleAsync(l => l.Code == "L-B", Ct));
+        Assert.True(a.ActivationOrder < b.ActivationOrder);
+
+        await Act(s => s.OnBatchChangedAsync(a.SizerBatchId!.Value, Guid.NewGuid(), T0.AddMinutes(2), Ct));
+        Assert.Equal(LotStatus.Active, (await Query(db => db.Lots.SingleAsync(l => l.Code == "L-B", Ct))).Status);
+
+        await Act(s => s.OnBatchChangedAsync(b.SizerBatchId!.Value, Guid.NewGuid(), T0.AddMinutes(3), Ct));
+        Assert.Equal(LotStatus.Closed, (await Query(db => db.Lots.SingleAsync(l => l.Code == "L-A", Ct))).Status);
+    }
+
+    [Fact]
     public async Task Batch_change_closes_the_other_active_lots_and_a_closed_lot_goes_to_review()
     {
         _options = new TraceabilityOptions { ActivateBatchesInSizer = true };
