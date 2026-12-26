@@ -35,6 +35,26 @@ public sealed class UnknownUserLockoutTests
     }
 
     [Fact]
+    public void With_the_table_full_a_new_name_still_locks_and_the_oldest_unlocked_one_leaves()
+    {
+        // Si con la tabla llena un nombre nuevo no se contara, contestaría 401 para siempre y un usuario real 423.
+        var (lockout, time) = Create();
+        for (var i = 0; i < 5; i++) lockout.Failed("bloqueado");
+        time.Advance(TimeSpan.FromSeconds(1));
+        lockout.Failed("el-mas-viejo");
+        time.Advance(TimeSpan.FromSeconds(1));
+        for (var i = 2; i < UnknownUserLockout.MaxTracked; i++) lockout.Failed($"relleno-{i}");
+        time.Advance(TimeSpan.FromSeconds(1));
+
+        for (var i = 0; i < 4; i++) Assert.Null(lockout.Failed("nuevo"));
+        Assert.Equal(time.GetUtcNow().AddMinutes(15), lockout.Failed("nuevo"));
+
+        // Salió un nombre sin bloqueo: el bloqueado sigue bloqueado, aunque se vio antes que todos.
+        Assert.NotNull(lockout.LockedUntil("bloqueado"));
+        for (var i = 0; i < 4; i++) Assert.Null(lockout.Failed("el-mas-viejo"));
+    }
+
+    [Fact]
     public void Each_name_counts_on_its_own()
     {
         var (lockout, _) = Create();

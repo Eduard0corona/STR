@@ -13,7 +13,10 @@ namespace Str.Api.Security;
 /// </summary>
 public sealed class UnknownUserLockout(IOptions<IdentityOptions> identity, TimeProvider time)
 {
-    /// <summary>Cuántos nombres sigue a la vez: un barrido de nombres no puede llenar la memoria.</summary>
+    /// <summary>
+    /// Cuántos nombres sigue a la vez: un barrido de nombres no puede llenar la memoria. Con la tabla llena sale el nombre
+    /// visto hace más tiempo.
+    /// </summary>
     public const int MaxTracked = 10_000;
 
     private readonly ConcurrentDictionary<string, Entry> _names = new(StringComparer.Ordinal);
@@ -36,7 +39,10 @@ public sealed class UnknownUserLockout(IOptions<IdentityOptions> identity, TimeP
         var now = time.GetUtcNow();
         var key = Key(userName);
         if (!_names.ContainsKey(key) && _names.Count >= MaxTracked) Forget(now - lockout.DefaultLockoutTimeSpan);
-        if (!_names.ContainsKey(key) && _names.Count >= MaxTracked) return null;
+        // Con la tabla llena, el nombre nuevo entra igual y sale el visto hace más tiempo. Si no se contara, contestaría
+        // 401 para siempre y un usuario real 423: bastaría llenar la tabla con nombres inventados para volver a saber qué
+        // usuarios existen.
+        while (!_names.ContainsKey(key) && _names.Count >= MaxTracked && EvictOldest(now)) { }
 
         var entry = _names.AddOrUpdate(key,
             _ => Next(new Entry(0, null, now), lockout, now),
@@ -49,6 +55,14 @@ public sealed class UnknownUserLockout(IOptions<IdentityOptions> identity, TimeP
         e.Failures + 1 >= lockout.MaxFailedAccessAttempts
             ? new Entry(0, now + lockout.DefaultLockoutTimeSpan, now)
             : e with { Failures = e.Failures + 1, LastSeen = now };
+
+    // Primero el más viejo de los que no están bloqueados: soltar un bloqueo antes de tiempo también se notaría.
+    private bool EvictOldest(DateTimeOffset now)
+    {
+        var oldest = _names.Where(n => !(n.Value.LockedUntil > now)).DefaultIfEmpty().MinBy(n => n.Value?.LastSeen);
+        if (oldest.Key is null) oldest = _names.MinBy(n => n.Value.LastSeen);
+        return oldest.Key is not null && _names.TryRemove(oldest.Key, out _);
+    }
 
     private void Forget(DateTimeOffset before)
     {
