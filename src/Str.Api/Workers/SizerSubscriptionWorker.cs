@@ -85,9 +85,20 @@ public sealed class SizerSubscriptionWorker(
             status.Subscribed(name, subscribed);
             if (!subscribed) log.LogWarning("El Sizer rechazó la suscripción a {Event}", name);
 
-            var added = await recovery.RecoverAsync(name, ct);
-            status.Recovered(added, initialSync: !_synced);
-            if (added > 0) log.LogInformation("Recuperados {Count} eventos {Event} del Sizer", added, name);
+            // Por tramo: si uno falla, lo que trajeron los anteriores ya entró, y la vista Técnico y el log lo dicen igual.
+            var added = 0;
+            try
+            {
+                await recovery.RecoverAsync(name, ct, batch =>
+                {
+                    added += batch;
+                    status.Recovered(batch, initialSync: !_synced);
+                });
+            }
+            finally
+            {
+                if (added > 0) log.LogInformation("Recuperados {Count} eventos {Event} del Sizer", added, name);
+            }
         }
         _synced = true;
     }

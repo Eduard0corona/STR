@@ -52,7 +52,11 @@ public sealed class SizerEventRecovery
     }
 
     /// <summary>Recupera un tipo de evento. Devuelve cuántos eventos nuevos se guardaron.</summary>
-    public async Task<int> RecoverAsync(string eventName, CancellationToken ct)
+    /// <param name="onBatch">
+    /// Cuántos eventos nuevos guardó cada tramo, en cuanto se guardan. Si un tramo posterior falla, lo de los anteriores
+    /// ya está en el inbox: quien llama lo sabe por aquí aunque RecoverAsync termine con la excepción.
+    /// </param>
+    public async Task<int> RecoverAsync(string eventName, CancellationToken ct, Action<int>? onBatch = null)
     {
         var saved = await CursorAsync(eventName, ct);
         if (saved is null) return 0; // Sin punto de partida no hay desde dónde recuperar.
@@ -94,7 +98,9 @@ public sealed class SizerEventRecovery
             // Hasta el cursor todo está en el inbox o pasó antes de la suscripción: ligar esos eventos crearía packs que
             // ya no esperan ningún bin. Se descartan por id porque no se sabe si GetEvents incluye sus extremos (T2). Tras
             // un reinicio de la numeración todo lo que llega es nuevo.
-            added += await ingestor.IngestAsync(json, reset ? null : cursor, ct);
+            var batchAdded = await ingestor.IngestAsync(json, reset ? null : cursor, ct);
+            added += batchAdded;
+            onBatch?.Invoke(batchAdded);
 
             // Una respuesta que no se pudo leer se guarda para revisarla, pero no mueve el cursor.
             if (!SizerEventParser.TryParse(json, out var events)) break;

@@ -182,7 +182,14 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
     {
         // Con el contrato v1 el peso queda en su bin esté como esté: el de un bin que el panel rechazó o que sigue en
         // revisión no es fruta que entró al lote.
+        // Un bin leído antes de registrar el lote queda en revisión; el panel lo libera después (Released).
+        await Act(s => s.OnLotCodeReadAsync(In, "L-001", T0.AddMinutes(-5), "8", Ct));
+        await Act(s => s.OnInboundWeightForReadAsync(In, "8", 150m, T0.AddMinutes(-5), "v1:recepcion:9", Ct));
         await Lot("L-001");
+        await Act(s => s.OnOperatorDecisionAsync(In, "8", released: true, null, T0.AddMinutes(-4), "v1:recepcion:10", Ct));
+        // Uno que llegó del CSV del PLC: el operador lo dejó pasar con STR caído (ReleasedFromCsv).
+        await Act(s => s.OnLotCodeReadAsync(In, "L-001", T0.AddMinutes(-3), "11", resentFromCsv: true, Ct));
+        await Act(s => s.OnInboundWeightForReadAsync(In, "11", 120m, T0.AddMinutes(-3), "v1:recepcion:12", Ct));
         await Act(s => s.OnLotCodeReadAsync(In, "L-001", T0, "1", Ct));
         await Act(s => s.OnInboundWeightForReadAsync(In, "1", 400m, T0, "v1:recepcion:2", Ct));
         await Act(s => s.OnLotCodeReadAsync(In, "L-001", T0.AddMinutes(1), "3", Ct));
@@ -196,11 +203,15 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
 
         var trace = await Query(q => q.LotAsync("L-001", Ct));
 
-        Assert.Equal(3, trace!.Inbound.Count);
-        Assert.Equal(1, trace.Inbound.EnteredCount);
-        Assert.Equal(400m, trace.Inbound.NetWeightKg);
-        Assert.Equal(400m, trace.Totals.InboundKg);
-        Assert.Equal(3, trace.Inbound.Bins.Count);
+        // Cuentan el validado, el liberado y el del CSV; no el rechazado ni el que sigue en revisión.
+        Assert.Equal(5, trace!.Inbound.Count);
+        Assert.Equal(3, trace.Inbound.EnteredCount);
+        Assert.Equal(670m, trace.Inbound.NetWeightKg);
+        Assert.Equal(670m, trace.Totals.InboundKg);
+        Assert.Equal(5, trace.Inbound.Bins.Count);
+        Assert.Equal(
+            new[] { InboundBinStatus.Released, InboundBinStatus.ReleasedFromCsv, InboundBinStatus.Validated, InboundBinStatus.Rejected, InboundBinStatus.PendingReview },
+            trace.Inbound.Bins.Select(b => b.Status));
     }
 
     [Fact]
