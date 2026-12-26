@@ -51,8 +51,11 @@ builder.Services.AddScoped<SizerEventsQuery>();
 builder.Services.AddScoped<SystemStatus>();
 builder.Services.AddScoped<DiagnosticReport>();
 builder.Services.AddScoped<SizerEventIngestor>();
-builder.Services.AddScoped<SizerEventRecovery>();
 var sizerOptions = sizerSection.Get<SizerOptions>() ?? new SizerOptions();
+if (sizerOptions.RecoveryBatchSize < SizerEventRecovery.MinBatchSize)
+    throw new InvalidOperationException($"Sizer:RecoveryBatchSize tiene que ser de al menos {SizerEventRecovery.MinBatchSize}");
+builder.Services.AddScoped(sp => new SizerEventRecovery(sp.GetRequiredService<ISizerEventGateway>(),
+    sp.GetRequiredService<IInbox>(), sp.GetRequiredService<SizerEventIngestor>(), sizerOptions.RecoveryBatchSize));
 builder.Services.AddSizerClients(sizerOptions, sizerBaseAddress, TimeProvider.System);
 // Al apagar, los UnSubscribe van espaciados por la compuerta: el host tiene que esperarlos.
 builder.Services.Configure<HostOptions>(o =>

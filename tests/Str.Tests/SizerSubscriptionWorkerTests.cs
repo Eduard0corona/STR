@@ -88,6 +88,30 @@ public sealed class SizerSubscriptionWorkerTests(PostgresFixture pg) : IAsyncLif
     }
 
     [Fact]
+    public async Task What_the_first_batches_recovered_is_reported_even_if_a_later_batch_fails()
+    {
+        // El callback está bloqueado y el Sizer no responde al segundo tramo: los 200 del primero ya entraron, y la vista
+        // Técnico tiene que decir que llegaron por la recuperación.
+        foreach (var e in Events)
+        {
+            await Received(e, 1);
+            _sizer.Has(e, 1);
+        }
+        var worker = Worker();
+        await worker.SyncAsync(Ct);
+
+        _sizer.Has("BatchChange", Enumerable.Range(2, 449).Select(i => (long)i).ToArray());
+        _sizer.FailAtGetEventsCall = _sizer.GetEventsCalls + 2;
+        _time.Advance(TimeSpan.FromMinutes(10));
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => worker.SyncAsync(Ct));
+
+        Assert.Equal(T0.AddMinutes(10), _status.Snapshot().LastLateRecoveryAt);
+        await using var db = pg.CreateContext();
+        Assert.Equal(201, await db.Inbox.CountAsync(m => m.EventType == "BatchChange", Ct));
+    }
+
+    [Fact]
     public async Task With_the_callback_blocked_since_the_first_run_events_still_arrive_and_the_status_says_how()
     {
         // Instalación nueva con el firewall bloqueando el callback: el inbox nunca recibe nada por ahí.
@@ -149,7 +173,15 @@ public sealed class SizerSubscriptionWorkerTests(PostgresFixture pg) : IAsyncLif
 
         public Task<long> GetLastEventIdAsync(string eventName, CancellationToken ct) => Task.FromResult(_events[eventName][^1]);
 
-        public Task<string> GetEventsJsonAsync(string eventName, long from, long to, CancellationToken ct) =>
-            Task.FromResult("[" + string.Join(",", _events[eventName].Where(id => id >= from && id <= to).Select(id => Json(eventName, id))) + "]");
+        public int GetEventsCalls { get; private set; }
+
+        /// <summary>La llamada a GetEvents con este número (contando desde 1) falla como un Sizer que no responde.</summary>
+        public int? FailAtGetEventsCall { get; set; }
+
+        public Task<string> GetEventsJsonAsync(string eventName, long from, long to, CancellationToken ct)
+        {
+            if (++GetEventsCalls == FailAtGetEventsCall) throw new HttpRequestException("El Sizer no respondió.");
+            return Task.FromResult("[" + string.Join(",", _events[eventName].Where(id => id >= from && id <= to).Select(id => Json(eventName, id))) + "]");
+        }
     }
 }

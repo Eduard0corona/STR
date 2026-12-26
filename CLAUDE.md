@@ -118,7 +118,7 @@ marcados en el código como `PROVISIONAL` o `PENDIENTE`. No tratarlos como defin
 | Código de lote en el Sizer | Campo `Name` del lote |
 | Bin de entrada | Una lectura = un bin. Contrato provisional: el peso va a la lectura más antigua sin peso; v1: a su lectura |
 | Bin de salida | Se liga con el pack más antiguo sin bin de la salida que manda el PLC. El PLC mandará el bin y la salida (19 de diciembre); falta saber si la salida usa la numeración del Sizer (M6) |
-| Cierre de lote | Al llegar `BatchChange` de un lote se cierran los demás activos |
+| Cierre de lote | Al llegar `BatchChange` de un lote se cierran los activos que se activaron antes que él |
 | Salidas que llenan bins | `Traceability:BinOutletIds` |
 
 ## Preguntas abiertas con la planta
@@ -152,7 +152,7 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (569 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
+- `dotnet test Str.slnx` pasa completo (580 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
@@ -197,7 +197,8 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
   una que ya no se usa.
 - La recuperación de eventos del Sizer lleva su propio cursor por tipo de evento (`inbox_recovery_cursors`, ADR 0017):
   hasta dónde no hay huecos. Empieza antes de la primera suscripción en el último id del Sizer, sin traer el
-  historial, y avanza con lo que trae `GetEvents` y con lo que el callback entregó seguido. Con el callback bloqueado
+  historial, y avanza con lo que trae `GetEvents` (por tramos de `Sizer:RecoveryBatchSize`, 200 ids, guardando el cursor
+  tras cada uno) y con lo que el callback entregó seguido. Con el callback bloqueado
   los eventos entran igual, y al volver el callback no se pierde el hueco. Si `Sizer:CallbackUrl` apunta a localhost
   y el Sizer está en otra máquina, la vista Técnico lo marca en rojo mientras no llegue nada por el callback.
 - «Copiar diagnóstico», en la vista Técnico, junta en un texto la salud, lo que STR registró del Sizer, los cursores
