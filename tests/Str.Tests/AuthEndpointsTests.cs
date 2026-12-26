@@ -182,6 +182,37 @@ public sealed class AuthEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         AssertWholeSecond(body);
     }
 
+    [Theory]
+    [InlineData("desconocido")]
+    [InlineData("desactivado")]
+    [InlineData("real")]
+    public async Task A_login_without_password_never_counts_toward_the_lockout(string kind)
+    {
+        // Un usuario real no cuenta un intento sin contraseña; si un nombre desconocido o desactivado sí lo contara, cinco
+        // intentos vacíos darían 423 en uno y 401 en el otro.
+        const string name = "vacio";
+        if (kind != "desconocido")
+        {
+            var user = await _host.CreateUserAsync(name, Roles.Supervisor);
+            if (kind == "desactivado")
+            {
+                await using var scope = _host.Services.CreateAsyncScope();
+                var users = scope.ServiceProvider.GetRequiredService<UserManager<StrUser>>();
+                var u = (await users.FindByIdAsync(user.Id.ToString()))!;
+                u.IsActive = false;
+                await users.UpdateAsync(u);
+            }
+        }
+        var client = _host.NewClient();
+        for (var i = 0; i < 6; i++)
+            Assert.Equal(HttpStatusCode.Unauthorized,
+                (await client.PostAsJsonAsync("/auth/login", new { userName = name, password = i % 2 == 0 ? "" : null })).StatusCode);
+
+        // Y no dejaron la cuenta adelantada: el primer intento con contraseña mala sigue en 401.
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await client.PostAsJsonAsync("/auth/login", new { userName = name, password = "otra-contraseña-mala" })).StatusCode);
+    }
+
     // El bloqueo de un usuario real sale de PostgreSQL, con microsegundos; el de un nombre desconocido, de la memoria, con
     // ticks. Si el «until» llevara sus decimales, contarlos diría cuál es cuál: por eso los dos salen al segundo.
     private static void AssertWholeSecond(JsonElement body) =>
