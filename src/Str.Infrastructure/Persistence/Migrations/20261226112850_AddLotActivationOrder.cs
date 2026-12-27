@@ -25,8 +25,13 @@ namespace Str.Infrastructure.Persistence.Migrations
                 UPDATE lots SET activation_order = s.n
                 FROM (SELECT id, row_number() OVER (ORDER BY activated_at, id) AS n FROM lots WHERE activated_at IS NOT NULL) s
                 WHERE lots.id = s.id;
-                SELECT setval('lot_activation_order', COALESCE((SELECT MAX(activation_order) FROM lots), 0) + 1, false);
+                DO $$ BEGIN
+                    PERFORM setval('lot_activation_order', COALESCE((SELECT MAX(activation_order) FROM lots), 0) + 1, false);
+                END $$;
                 """);
+            // El setval va en su propio bloque: el script de planta (migrations script --idempotent) envuelve cada
+            // sentencia en un bloque PL/pgSQL, donde un SELECT suelto falla («query has no destination for result data»).
+            // Con PERFORM dentro de un DO vale ahí y aplicada directo, como en desarrollo (MigrationScriptTests).
         }
 
         /// <inheritdoc />

@@ -7,17 +7,18 @@ Sizer y en el PLC. Cada paso dice quién lo hace y cómo se comprueba.
 [despliegue.md](despliegue.md) tiene el porqué de cada comando y lo que pasa después de instalar: actualizar
 (sección 4), operar (5) y respaldar (6). Si algo falla, [operacion.md](operacion.md) lo busca por síntoma.
 
-**Estado:** los pasos de STR se probaron con systemd real en un contenedor (Ubuntu 24.04, PostgreSQL 16), no en el
-servidor de planta. Esta guía completa no se ha recorrido entera, de principio a fin. Lo marcado **Pendiente** depende
-de una pregunta abierta con la planta ([preguntas-abiertas.md](preguntas-abiertas.md)).
+**Estado:** se recorrió entera, de principio a fin, en un contenedor limpio con systemd real (Ubuntu 24.04, PostgreSQL
+16) el 27 de diciembre de 2026 ([resultados](pruebas/2026-12-27-instalacion-limpia.md)). No se ha probado en el
+servidor de planta, ni con el Sizer, el PLC o los dispositivos reales. Lo marcado **Pendiente** depende de una pregunta
+abierta con la planta ([preguntas-abiertas.md](preguntas-abiertas.md)).
 
 ## El orden
 
 | Paso | Qué | Quién |
 |---|---|---|
 | [1](#1-datos-que-hay-que-tener-antes) | Juntar los datos de la planta | Soporte, con el encargado, el mecatrónico y TI de la planta |
-| [2](#2-red-y-puertos) | Red y firewall | TI de la planta y Soporte |
-| [3](#3-preparar-el-servidor) | Sistema operativo, paquetes, usuario y carpetas | Soporte |
+| [2](#2-red-y-puertos) | Red y puertos | TI de la planta y Soporte |
+| [3](#3-preparar-el-servidor) | Sistema operativo, paquetes, firewall, usuario y carpetas | Soporte |
 | [4](#4-base-de-datos) | PostgreSQL: usuario y base de STR | Soporte |
 | [5](#5-certificado-https) | Autoridad de la planta y certificado del servidor | Soporte, con quien guarde la llave de la autoridad |
 | [6](#6-instalar-str-y-su-configuración) | Paquete, migraciones, archivos, `str.env` y servicio | Soporte |
@@ -39,7 +40,7 @@ contraseñas y la clave del callback no van aquí: se generan en el momento y no
 | IP fija del servidor en la red de trazabilidad | El certificado lleva la IP; es la dirección del dashboard y la que usa el Sizer para mandar eventos (`Sizer__CallbackUrl`). | TI de la planta | |
 | IP del servidor en la red del PLC | El servidor tiene una conexión a cada red (M9). Es a donde el PLC manda sus requests. | TI de la planta y el mecatrónico | |
 | Nombre del servidor en la red, si lo hay | Va en el certificado junto con la IP. | TI de la planta | |
-| Rango de la red de planta y del equipo de Soporte | Las reglas del firewall (sección 2). | TI de la planta | |
+| Rango de la red de planta y del equipo de Soporte | Las reglas del firewall (sección 3). | TI de la planta | |
 | IP de la PC del Sizer | `Sizer__BaseUrl`. La Web API del Sizer escucha en el 8001. | TOMRA o el encargado | |
 | Salidas del Sizer que llenan bins | `Traceability__BinOutletIds`. **Pendiente (E13).** | El encargado | |
 | Estaciones del PLC (nombres) | `Plc__Stations` y el campo `station` de cada request. Se acuerdan con el mecatrónico. | El mecatrónico | |
@@ -68,16 +69,7 @@ contraseñas y la clave del callback no van aquí: se generan en el momento y no
 - Que `/integrations` deje de responder por el 443 todavía está pendiente: depende de por dónde mande el PLC por
   HTTPS.
 
-En el servidor de STR, con `ufw`. Permite primero el SSH: si se enciende el firewall sin él, se pierde la sesión.
-
-```bash
-sudo ufw allow from <red de Soporte> to any port 22 proto tcp
-sudo ufw allow from <red de planta> to any port 443 proto tcp
-sudo ufw allow from <IP de la PC del Sizer> to any port 5080 proto tcp
-sudo ufw allow from <red del PLC> to any port 5080 proto tcp
-sudo ufw enable
-sudo ufw status numbered
-```
+Las reglas del firewall del servidor de STR se ponen en la sección 3, ya con `ufw` instalado.
 
 En la PC del Sizer, quien la administre (TOMRA o la planta) se asegura de que:
 
@@ -104,18 +96,42 @@ timedatectl                                      # «System clock synchronized: 
 sudo timedatectl set-timezone <zona de la planta>   # para leer los logs y los nombres de los respaldos en hora local
 ```
 
+Si `timedatectl` dice «NTP service: n/a», falta el servicio de NTP:
+
+```bash
+sudo apt install -y systemd-timesyncd
+sudo timedatectl set-ntp true
+```
+
+Si la planta tiene su propio servidor de hora, va en `NTP=` de `/etc/systemd/timesyncd.conf`.
+
 **Paquetes**
 
 En Ubuntu:
 
 ```bash
 sudo apt update
-sudo apt install -y postgresql postgresql-client openssl curl ufw
+sudo apt install -y postgresql postgresql-client openssl curl ufw libicu74
 ```
 
 - `pg_dump` (de `postgresql-client`) tiene que ser de la misma versión mayor que el servidor de PostgreSQL, o más
   nueva. Si no, el respaldo falla.
-- No hace falta instalar .NET: la API va autocontenida.
+- No hace falta instalar .NET: la API va autocontenida. Sí necesita ICU (`libicu74` en Ubuntu 24.04; el número cambia
+  con la versión). Llega con PostgreSQL, pero va en la lista por si la base está en otro servidor.
+- PostgreSQL arranca solo al instalarse: `systemctl is-active postgresql` dice `active`.
+
+**Firewall**
+
+Permite primero el SSH: si se enciende el firewall sin él, se pierde la sesión. `ufw enable` pide confirmarlo.
+
+```bash
+sudo ufw allow from <red de Soporte> to any port 22 proto tcp
+sudo ufw allow from <red de planta> to any port 443 proto tcp
+sudo ufw allow from <IP de la PC del Sizer> to any port 5080 proto tcp
+sudo ufw allow from <red del PLC> to any port 5080 proto tcp
+sudo ufw enable
+sudo ufw status numbered
+```
 
 **Usuario y carpetas**
 
@@ -349,7 +365,7 @@ probar contra STR con el [guion de prueba](pruebas/guion-plc-v1.md).
 
 **Pendiente (M15):** que el PLC hable por HTTPS, con la autoridad de la planta instalada, y mande una clave en un
 encabezado. Mientras tanto entra por HTTP en el 5080, sin clave. Por eso el firewall solo le abre el 5080 a la red del
-PLC (sección 2).
+PLC (sección 3).
 
 **Al conectar el PLC**, revisa en la vista Técnico:
 
@@ -367,7 +383,7 @@ En el servidor:
 systemctl status str-api
 sudo curl --cacert /etc/str/ca/ca.crt https://<ip-del-servidor>/health   # {"status":"ok"} por HTTPS
 curl http://localhost:5080/health                                         # {"status":"ok"}
-curl http://localhost:5080/health/ready     # {"database":"ok","version":"<commit>"}; solo responde desde el servidor
+curl http://localhost:5080/health/ready     # {"database":"ok","version":"1.0.0+<commit>"}; solo desde el servidor
 cat /opt/str/VERSION                        # el commit instalado
 sudo systemctl start str-backup.service     # el primer respaldo, sin esperar a las 02:30
 ls -lh /var/backups/str
@@ -378,7 +394,8 @@ En un navegador con la autoridad instalada, abre `https://<ip-del-servidor>`:
 - [ ] No hay advertencia de certificado y pide usuario y contraseña.
 - [ ] Tras entrar, el encabezado dice «Tiempo real: conectado».
 - [ ] En la vista Técnico, «Salud de las conexiones» tiene en verde STR, la base, «Certificado» y «Respaldo». El Sizer
-      queda en gris mientras `Sizer__SubscribeOnStartup` siga apagada, y el PLC hasta que llegue su primer latido.
+      queda en gris mientras `Sizer__SubscribeOnStartup` siga apagada; el PLC, hasta que llegue su primer latido; y el
+      ERP, hasta el primer bin de salida.
 - [ ] En «Configuración», los valores son los de `str.env`: «Clave del callback» dice «configurada», y las estaciones
       del PLC son las de la lista.
 - [ ] Desde la PC del Sizer, la prueba del callback de la sección 8 responde 200.

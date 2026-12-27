@@ -159,7 +159,7 @@ Para comprobar, aquí y después de cada actualización:
 systemctl status str-api
 sudo curl --cacert /etc/str/ca/ca.crt https://<ip-del-servidor>/health   # {"status":"ok"} por HTTPS
 curl http://localhost:5080/health      # {"status":"ok"}
-curl http://localhost:5080/health/ready   # {"database":"ok","version":"<commit>"}; solo responde desde el servidor
+curl http://localhost:5080/health/ready   # {"database":"ok","version":"1.0.0+<commit>"}; solo desde el servidor
 cat /opt/str/VERSION                   # el commit instalado: el mismo que out/str/VERSION donde se armó
 ```
 
