@@ -152,7 +152,7 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (600 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
+- `dotnet test Str.slnx` pasa completo (602 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
@@ -215,7 +215,10 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
   respalda a diario con `pg_dump` (`deploy/`, `docs/despliegue.md`, ADR 0015). Probado en un contenedor, no en el
   servidor de planta. Se actualiza con `deploy/update.sh` desde el paquete: comprueba antes de detener STR, respalda,
   migra, cambia los archivos y comprueba que arranque con el commit nuevo; deja la versión de antes en
-  `/opt/str/anterior` para `--volver`. Probado con systemd real en un contenedor (Ubuntu 24.04, PostgreSQL 16). Restaurar un respaldo todavía no es seguro con `Sizer:SubscribeOnStartup` encendida: los
+  `/opt/str/anterior` para `--volver`. Probado con systemd real en un contenedor (Ubuntu 24.04, PostgreSQL 16). La guía completa,
+  `docs/instalacion-planta.md`, se recorrió en un contenedor limpio el 27 de diciembre de 2026
+  (`docs/pruebas/2026-12-27-instalacion-limpia.md`). Encontró que el script de migraciones de planta fallaba en
+  `AddLotActivationOrder`, ya corregido; `MigrationScriptTests` corre ese script en una base vacía. Restaurar un respaldo todavía no es seguro con `Sizer:SubscribeOnStartup` encendida: los
   `PackComplete` recuperados se ligan con bins equivocados (`docs/despliegue.md`, «Respaldos»).
 - HTTPS (ADR 0021): en planta STR escucha HTTPS en el 443 para las personas y HTTP en el 5080, que solo
   atiende `/integrations/*` y `/health` (lo demás se redirige a HTTPS), con un certificado de una autoridad propia (`deploy/certificados.sh`). La vista Técnico avisa antes
