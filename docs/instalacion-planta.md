@@ -40,7 +40,7 @@ contraseñas y la clave del callback no van aquí: se generan en el momento y no
 | IP fija del servidor en la red de trazabilidad | El certificado lleva la IP; es la dirección del dashboard y la que usa el Sizer para mandar eventos (`Sizer__CallbackUrl`). | TI de la planta | |
 | IP del servidor en la red del PLC | El servidor tiene una conexión a cada red (M9). Es a donde el PLC manda sus requests. | TI de la planta y el mecatrónico | |
 | Nombre del servidor en la red, si lo hay | Va en el certificado junto con la IP. | TI de la planta | |
-| Rango de la red de planta y del equipo de Soporte | Las reglas del firewall (sección 2). | TI de la planta | |
+| Rango de la red de planta y del equipo de Soporte | Las reglas del firewall (sección 3). | TI de la planta | |
 | IP de la PC del Sizer | `Sizer__BaseUrl`. La Web API del Sizer escucha en el 8001. | TOMRA o el encargado | |
 | Salidas del Sizer que llenan bins | `Traceability__BinOutletIds`. **Pendiente (E13).** | El encargado | |
 | Estaciones del PLC (nombres) | `Plc__Stations` y el campo `station` de cada request. Se acuerdan con el mecatrónico. | El mecatrónico | |
@@ -365,7 +365,7 @@ probar contra STR con el [guion de prueba](pruebas/guion-plc-v1.md).
 
 **Pendiente (M15):** que el PLC hable por HTTPS, con la autoridad de la planta instalada, y mande una clave en un
 encabezado. Mientras tanto entra por HTTP en el 5080, sin clave. Por eso el firewall solo le abre el 5080 a la red del
-PLC (sección 2).
+PLC (sección 3).
 
 **Al conectar el PLC**, revisa en la vista Técnico:
 
