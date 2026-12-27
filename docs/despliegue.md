@@ -3,6 +3,11 @@
 Cómo instalar, actualizar y operar STR en el servidor de planta. La decisión y sus alternativas están en el
 [ADR 0015](decisiones/0015-despliegue-en-planta.md).
 
+Para una instalación nueva, sigue [instalacion-planta.md](instalacion-planta.md). Esa guía va de punta a punta, en orden,
+e incluye lo que se configura fuera de STR: la red, el Sizer, el PLC y los dispositivos. También tiene la lista para la
+primera fruta y la referencia de todas las opciones. Aquí queda el porqué de cada comando, y lo que pasa después:
+actualizar, operar y respaldar.
+
 ## Supuestos (PROVISIONAL)
 
 - Un servidor Linux x64 con systemd, en la red de planta junto al Sizer y el PLC. La distribución y la arquitectura
