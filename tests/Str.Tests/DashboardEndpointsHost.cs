@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Hosting;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Builder;
@@ -44,6 +45,9 @@ public sealed class DashboardEndpointsHost : IAsyncDisposable
             ContentRootPath = host._root,
         });
         builder.WebHost.UseTestServer(o => o.BaseAddress = new Uri("https://localhost/"));
+        // Como en Development (dotnet run): en Production ASP.NET Core no revisa que un singleton no tome un servicio
+        // scoped, y un error así arrancaría aquí y en planta, pero no en desarrollo.
+        builder.Host.UseDefaultServiceProvider(o => { o.ValidateScopes = true; o.ValidateOnBuild = true; });
         builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning);
         builder.Services.AddDbContext<StrDbContext>(o => o.UseNpgsql(pg.ConnectionString));
         builder.Services.AddScoped<AuditLog>();

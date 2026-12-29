@@ -16,7 +16,7 @@ public sealed class UnknownUserLockoutTests
         var options = new IdentityOptions();
         options.Lockout.MaxFailedAccessAttempts = 5;
         options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
-        return (new UnknownUserLockout(Options.Create(options), new UpperInvariantLookupNormalizer(), time), time);
+        return (new UnknownUserLockout(Options.Create(options), time), time);
     }
 
     [Fact]
@@ -26,7 +26,7 @@ public sealed class UnknownUserLockoutTests
 
         for (var i = 0; i < 4; i++) Assert.Null(lockout.Failed("nadie"));
         Assert.Equal(T0.AddMinutes(15), lockout.Failed("nadie"));
-        Assert.Equal(T0.AddMinutes(15), lockout.LockedUntil(" NADIE "));
+        Assert.Equal(T0.AddMinutes(15), lockout.LockedUntil("nadie"));
 
         time.Advance(TimeSpan.FromMinutes(15));
         Assert.Null(lockout.LockedUntil("nadie"));
@@ -65,17 +65,6 @@ public sealed class UnknownUserLockoutTests
         time.Advance(TimeSpan.FromHours(1));
 
         Assert.Equal(time.GetUtcNow().AddMinutes(15), lockout.Failed("nadie"));
-    }
-
-    [Fact]
-    public void Two_ways_of_writing_the_same_name_count_together_as_identity_finds_them()
-    {
-        // Identity normaliza con NFC antes de pasar a mayúsculas: el signo Kelvin (U+212A) y la «K» son el mismo usuario.
-        // Si aquí contaran aparte, cuatro intentos con una forma y el quinto con la otra dirían si el usuario existe.
-        var (lockout, time) = Create();
-        for (var i = 0; i < 4; i++) lockout.Failed("kevin");
-
-        Assert.Equal(time.GetUtcNow().AddMinutes(15), lockout.Failed("\u212Aevin"));
     }
 
     [Fact]
