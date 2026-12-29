@@ -15,6 +15,7 @@
 | [integraciones/plc-contrato-v1.md](integraciones/plc-contrato-v1.md) | Propuesta del contrato STR–PLC por API REST, revisada con el mecatrónico el 19 de diciembre de 2026 (ADR 0019 y 0023); lo marcado *Por confirmar* sigue abierto. |
 | [decisiones/](decisiones/) | Una decisión de diseño por archivo (ADR). |
 | [pruebas/](pruebas/) | Guiones y resultados de las pruebas: en planta, con sus capturas, y de carga. |
+| [videos/](videos/) | Videos animados del flujo: la línea completa y el recorrido de un `PackComplete`. Usan datos de ejemplo y marcan lo que sigue por decidir. |
 | [prompts-claude-code.md](prompts-claude-code.md) | Prompts para continuar el trabajo con Claude Code. |
 | [revision-automatica.md](revision-automatica.md) | Revisión automática de los pull requests con Claude. |
 
