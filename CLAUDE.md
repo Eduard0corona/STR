@@ -237,6 +237,11 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
   `update.sh` comprueba con `/health/ready`. Por HTTP solo quedan `/integrations/*` y `/health`; lo demás va a HTTPS. El PLC todavía no manda clave (fase 4, M15). Registrar lotes pide Supervisor: el panel «Registrar
   lote» de Operación (solo con ese rol) acepta hasta 100 caracteres, sin caracteres de control, y lista los
   registrados que todavía no corren.
+- El servidor de pruebas de la planta es Windows, con PostgreSQL en Docker Desktop (ADR 0027,
+  `docs/instalacion-windows-pruebas.md`); producción sigue en Linux. STR corre ahí como servicio de Windows
+  (`UseWindowsService`, que fuera de Windows no hace nada), con la configuración de `C:\STR\config\str.env` pasada al
+  servicio por `deploy/windows/str.ps1`, que también crea el administrador y respalda. No se ha probado en Windows: en
+  Linux se probaron el paquete `win-x64`, el compose, `str.ps1` con PowerShell 7 y su sintaxis contra Windows PowerShell 5.1.
 - Pantallas de la planta (ADR 0024, fase 3 de seguridad, sin PIN): un administrador da de alta una pantalla (nombre
   único; Operación, Salud o las dos) en Usuarios y la registra desde el navegador de esa PC, que cambia su sesión por
   la de la pantalla: persistente, sin cierre por falta de uso, 30 días. Entra con un rol por vista

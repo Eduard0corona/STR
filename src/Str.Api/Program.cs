@@ -14,6 +14,9 @@ using Str.Integrations.Plc;
 using Str.Integrations.Sizer;
 
 var builder = WebApplication.CreateBuilder(args);
+// En el servidor de pruebas de Windows STR corre como servicio (docs/instalacion-windows-pruebas.md): así responde al
+// administrador de servicios y toma la carpeta de la API como raíz. Fuera de un servicio de Windows no cambia nada.
+builder.Host.UseWindowsService(o => o.ServiceName = "STR");
 
 var connectionString = builder.Configuration.GetConnectionString("Str")
     ?? throw new InvalidOperationException("Falta ConnectionStrings:Str");

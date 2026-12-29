@@ -4,6 +4,9 @@ Todo lo que hay que hacer para dejar STR funcionando en la planta, en orden: los
 servidor, la base, el certificado, STR y su configuración, los usuarios y los dispositivos, y lo que se configura en el
 Sizer y en el PLC. Cada paso dice quién lo hace y cómo se comprueba.
 
+Para el servidor de pruebas de la planta, que hoy es Windows con PostgreSQL en Docker Desktop, sigue
+[instalacion-windows-pruebas.md](instalacion-windows-pruebas.md), que trae solo lo que cambia.
+
 [despliegue.md](despliegue.md) tiene el porqué de cada comando y lo que pasa después de instalar: actualizar
 (sección 4), operar (5) y respaldar (6). Si algo falla, [operacion.md](operacion.md) lo busca por síntoma.
 
