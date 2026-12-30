@@ -213,6 +213,22 @@ public sealed class AuthEndpointsTests(PostgresFixture pg) : IAsyncLifetime
             (await client.PostAsJsonAsync("/auth/login", new { userName = name, password = "otra-contraseña-mala" })).StatusCode);
     }
 
+    [Fact]
+    public async Task Two_ways_of_writing_an_unknown_name_count_together_as_identity_would_find_them()
+    {
+        // Identity normaliza con NFC antes de pasar a mayúsculas: el signo Kelvin (U+212A) y la «k» son el mismo usuario.
+        // Si un nombre desconocido contara aparte cada forma, cuatro intentos con una y el quinto con la otra darían 401
+        // donde un usuario real da 423.
+        var client = _host.NewClient();
+        for (var i = 0; i < 4; i++)
+            Assert.Equal(HttpStatusCode.Unauthorized,
+                (await client.PostAsJsonAsync("/auth/login", new { userName = "kevin", password = "otra-contraseña-mala" })).StatusCode);
+
+        var fifth = await client.PostAsJsonAsync("/auth/login", new { userName = "\u212Aevin", password = "otra-contraseña-mala" });
+
+        Assert.Equal(HttpStatusCode.Locked, fifth.StatusCode);
+    }
+
     // El bloqueo de un usuario real sale de PostgreSQL, con microsegundos; el de un nombre desconocido, de la memoria, con
     // ticks. Si el «until» llevara sus decimales, contarlos diría cuál es cuál: por eso los dos salen al segundo.
     private static void AssertWholeSecond(JsonElement body) =>

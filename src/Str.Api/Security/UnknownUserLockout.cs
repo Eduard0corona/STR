@@ -11,7 +11,7 @@ namespace Str.Api.Security;
 /// se bloquea igual, con las mismas cuentas de Identity (IdentityOptions.Lockout). Vive en memoria: un reinicio lo borra,
 /// como no borra el de un usuario real, pero tampoco eso dice qué nombres existen.
 /// </summary>
-public sealed class UnknownUserLockout(IOptions<IdentityOptions> identity, ILookupNormalizer normalizer, TimeProvider time)
+public sealed class UnknownUserLockout(IOptions<IdentityOptions> identity, TimeProvider time)
 {
     /// <summary>
     /// Cuántos nombres sigue a la vez: un barrido de nombres no puede llenar la memoria. Con la tabla llena sale el nombre
@@ -24,23 +24,28 @@ public sealed class UnknownUserLockout(IOptions<IdentityOptions> identity, ILook
 
     private sealed record Entry(int Failures, DateTimeOffset? LockedUntil, DateTimeOffset LastSeen);
 
-    // La misma clave con la que Identity busca al usuario (NFC y mayúsculas): si fuera otra, dos formas de escribir el
-    // mismo nombre (una «K» y el signo Kelvin, U+212A) contarían juntas para un usuario real y por separado aquí.
-    private string Key(string userName) => normalizer.NormalizeName(userName.Trim()) ?? "";
+    // El nombre llega ya normalizado (UserManager.NormalizeName, NFC y mayúsculas), con la misma clave con la que Identity
+    // busca al usuario: si fuera otra, dos formas de escribir el mismo nombre (una «K» y el signo Kelvin, U+212A)
+    // contarían juntas para un usuario real y por separado aquí. Lo normaliza quien llama porque ILookupNormalizer es
+    // scoped y esta clase es singleton: en Development, tomarlo aquí impedía arrancar la API.
+    private static string Key(string normalizedName) => normalizedName;
 
-    /// <summary>Hasta cuándo está bloqueado el nombre, o null si no lo está.</summary>
-    public DateTimeOffset? LockedUntil(string userName)
+    /// <summary>Hasta cuándo está bloqueado el nombre (ya normalizado), o null si no lo está.</summary>
+    public DateTimeOffset? LockedUntil(string normalizedName)
     {
         var now = time.GetUtcNow();
-        return _names.TryGetValue(Key(userName), out var e) && e.LockedUntil > now ? e.LockedUntil : null;
+        return _names.TryGetValue(Key(normalizedName), out var e) && e.LockedUntil > now ? e.LockedUntil : null;
     }
 
-    /// <summary>Cuenta un intento fallido. Devuelve hasta cuándo queda bloqueado si con este se bloquea, o null.</summary>
-    public DateTimeOffset? Failed(string userName)
+    /// <summary>
+    /// Cuenta un intento fallido del nombre (ya normalizado). Devuelve hasta cuándo queda bloqueado si con este se bloquea,
+    /// o null.
+    /// </summary>
+    public DateTimeOffset? Failed(string normalizedName)
     {
         var lockout = identity.Value.Lockout;
         var now = time.GetUtcNow();
-        var key = Key(userName);
+        var key = Key(normalizedName);
         // Con la tabla llena, el nombre nuevo entra igual y sale el visto hace más tiempo. Si no se contara, contestaría
         // 401 para siempre y un usuario real 423: bastaría llenar la tabla con nombres inventados para volver a saber qué
         // usuarios existen.
