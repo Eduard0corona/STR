@@ -35,10 +35,12 @@ function Read-StrEnv {
     $vars = [ordered]@{}
     foreach ($linea in Get-Content -LiteralPath $archivoConfig -Encoding UTF8) {
         if ($linea -notmatch '^([A-Za-z_][A-Za-z0-9_]*)=(.*)$') { continue }
+        # El nombre se guarda antes de quitar las comillas: el -match de abajo sobrescribe $Matches.
+        $nombre = $Matches[1]
         $valor = $Matches[2]
         # Como systemd: un valor entre comillas pierde las comillas.
         if ($valor -match '^"(.*)"$' -or $valor -match "^'(.*)'$") { $valor = $Matches[1] }
-        $vars[$Matches[1]] = $valor
+        $vars[$nombre] = $valor
     }
     # El servicio siempre en producción: en Development STR aplicaría las migraciones y encendería el simulador.
     $vars['ASPNETCORE_ENVIRONMENT'] = 'Production'
