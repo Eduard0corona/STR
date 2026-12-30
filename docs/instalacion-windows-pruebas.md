@@ -80,7 +80,22 @@ sudo STR_CA_DIR=$HOME/str-ca STR_TLS_DIR=$HOME/str-tls STR_GROUP=$(id -gn) deplo
 sudo STR_CA_DIR=$HOME/str-ca STR_TLS_DIR=$HOME/str-tls STR_GROUP=$(id -gn) deploy/certificados.sh servidor <ip-del-servidor> [nombre]
 ```
 
-Copia al servidor de Windows:
+Antes de copiar nada, crea en el servidor las carpetas y deja **todo `C:\STR`** solo para el sistema y los
+administradores. Si no, heredan de `C:\` el permiso «Modificar» para cualquier usuario de la máquina, y cualquier
+cuenta podría:
+- cambiar `Str.Api.exe`, que corre como LocalSystem;
+- leer las llaves de la cookie de sesión (`datos\llaves`, sin cifrar) y hacerse pasar por un administrador;
+- leer los respaldos, que traen la base completa.
+
+Los SID sirven igual en un Windows en español:
+
+```powershell
+New-Item -ItemType Directory -Force C:\STR\config\tls, C:\STR\datos\llaves, C:\STR\respaldos | Out-Null
+icacls C:\STR /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"
+icacls C:\STR                          # solo NT AUTHORITY\SYSTEM y BUILTIN\Administradores
+```
+
+Después copia al servidor de Windows:
 
 | De | A |
 |---|---|
@@ -91,13 +106,7 @@ La llave de la autoridad, `$HOME/str-ca/ca.key`, **no va al servidor**. Cópiala
 llave y bórrala con `shred -u $HOME/str-ca/ca.key`, como en Linux ([instalacion-planta.md, sección 5](instalacion-planta.md#5-certificado-https)).
 `ca.crt` es el que se instala en cada dispositivo.
 
-En el servidor, crea las carpetas y deja `C:\STR\config` solo para el sistema y los administradores. Los SID sirven
-igual en un Windows en español:
-
-```powershell
-New-Item -ItemType Directory -Force C:\STR\config\tls, C:\STR\datos\llaves, C:\STR\respaldos | Out-Null
-icacls C:\STR\config /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"
-```
+Lo que se copia dentro de `C:\STR` toma esos permisos.
 
 ## 4. Base de datos
 
@@ -210,19 +219,21 @@ apunta a `C:\STR\respaldos`.
 
 ## 9. Actualizar y volver atrás
 
-Con el paquete nuevo en, por ejemplo, `C:\STR-nueva`:
+Copia el paquete nuevo a `C:\STR\nueva`, dentro de la carpeta protegida: en otra parte de `C:\`, cualquier cuenta
+podría cambiar su `Str.Api.exe` antes de que lo instales.
 
 ```powershell
 C:\STR\deploy\windows\str.ps1 respaldo
 Stop-Service STR
-docker cp C:\STR-nueva\migraciones.sql str-postgres:/tmp/migraciones.sql
+docker cp C:\STR\nueva\migraciones.sql str-postgres:/tmp/migraciones.sql
 docker exec str-postgres psql -U str -d str -v ON_ERROR_STOP=1 -q -f /tmp/migraciones.sql
 
 # La versión de antes queda en C:\STR\anterior para volver a ella.
 Remove-Item -Recurse -Force C:\STR\anterior -ErrorAction SilentlyContinue
 New-Item -ItemType Directory C:\STR\anterior | Out-Null
 Move-Item C:\STR\api, C:\STR\web, C:\STR\deploy, C:\STR\VERSION C:\STR\anterior
-Copy-Item -Recurse C:\STR-nueva\api, C:\STR-nueva\web, C:\STR-nueva\deploy, C:\STR-nueva\VERSION C:\STR
+Copy-Item -Recurse C:\STR\nueva\api, C:\STR\nueva\web, C:\STR\nueva\deploy, C:\STR\nueva\VERSION C:\STR
+Remove-Item -Recurse -Force C:\STR\nueva
 Start-Service STR
 ```
 

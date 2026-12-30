@@ -50,9 +50,11 @@ El usuario decidió el 29 de diciembre de 2026:
 - **Docker Desktop arranca con la sesión de Windows, no al encender.** Sin sesión iniciada no hay base. STR arranca igual
   y lo marca en rojo, y vuelve solo cuando la base responde. Si hace falta que arranque sin sesión, la planta decide si
   usa un inicio de sesión automático.
-- **LocalSystem tiene más permisos que el usuario `str` de Linux.** Se acepta en un servidor de pruebas. Además, las
-  variables del servicio, con la contraseña de la base, se pueden leer en el registro desde cualquier cuenta de esa
-  máquina. Por eso, en ella solo deben tener cuenta Soporte y los administradores.
+- **LocalSystem tiene más permisos que el usuario `str` de Linux.** Se acepta en un servidor de pruebas, con todo
+  `C:\STR` (el ejecutable, las llaves de la cookie, la configuración y los respaldos) solo para el sistema y los
+  administradores: si no, heredaría de `C:\` el permiso «Modificar» para cualquier usuario, y cambiar `Str.Api.exe`
+  daría LocalSystem. Además, las variables del servicio, con la contraseña de la base, se pueden leer en el registro
+  desde cualquier cuenta de esa máquina. Por eso, en ella solo deben tener cuenta Soporte y los administradores.
 - **Apagar el servicio puede cortar la baja del Sizer.** Con la suscripción al Sizer encendida, darse de baja tarda unos
   40 s, y Windows puede cortarlo al apagar el equipo; STR quedaría suscrito en el Sizer. Con la suscripción apagada no
   pasa.
