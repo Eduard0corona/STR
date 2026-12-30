@@ -46,7 +46,7 @@ public sealed class DashboardEndpointsHost : IAsyncDisposable
         });
         builder.WebHost.UseTestServer(o => o.BaseAddress = new Uri("https://localhost/"));
         // Como en Development (dotnet run): en Production ASP.NET Core no revisa que un singleton no tome un servicio
-        // scoped, y un error así arrancaría aquí y en planta, pero no en desarrollo.
+        // scoped. Valida lo que registra este host; la composición completa de Program.cs la valida StrCompositionTests.
         builder.Host.UseDefaultServiceProvider(o => { o.ValidateScopes = true; o.ValidateOnBuild = true; });
         builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning);
         builder.Services.AddDbContext<StrDbContext>(o => o.UseNpgsql(pg.ConnectionString));
