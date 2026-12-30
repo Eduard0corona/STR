@@ -99,6 +99,9 @@ public sealed class IntegrationEndpointsHost : IAsyncDisposable
         });
         if (kestrel) builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");
         else builder.WebHost.UseTestServer();
+        // Como en Development (dotnet run): en Production ASP.NET Core no revisa que un singleton no tome un servicio
+        // scoped. Valida lo que registra este host; la composición completa de Program.cs la valida StrCompositionTests.
+        builder.Host.UseDefaultServiceProvider(o => { o.ValidateScopes = true; o.ValidateOnBuild = true; });
         // Como appsettings.json, que esta raíz vacía no lee: cada SQL en la consola haría lentas las pruebas de carga.
         builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning);
         // Los mismos filtros que Program.cs, para que una prueba que lee el log vea lo que se escribe en planta.

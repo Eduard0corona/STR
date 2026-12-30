@@ -67,11 +67,13 @@ public static class AuthEndpoints
         // 401, el 423 tras 5 intentos diría qué usuarios existen. Sin contraseña no cuenta, como con un usuario real.
         if ((user is null || !user.IsActive) && userName.Length > 0 && !string.IsNullOrEmpty(request.Password))
         {
-            var until = unknownLockout.LockedUntil(userName);
+            // La misma clave con la que FindByNameAsync buscó al usuario (ver UnknownUserLockout).
+            var key = users.NormalizeName(userName);
+            var until = unknownLockout.LockedUntil(key);
             if (until is null)
             {
                 users.PasswordHasher.VerifyHashedPassword(user ?? new StrUser(), DummyHash.Value, request.Password);
-                until = unknownLockout.Failed(userName);
+                until = unknownLockout.Failed(key);
             }
             await audit.RecordNowAsync(new AuditEvent(AuditActions.LoginFailed, "fail", UserName: user?.UserName, Ip: Ip(http),
                 Detail: (user is null ? "usuario desconocido" : "usuario desactivado") + (until is null ? "" : ", bloqueado")), ct);
