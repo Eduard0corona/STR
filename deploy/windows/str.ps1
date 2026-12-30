@@ -77,8 +77,16 @@ function Invoke-Api([string[]]$Argumentos) {
     if (-not (Test-Path -LiteralPath $exe)) { throw "No está la API en $exe." }
     $vars = Read-StrEnv
     foreach ($nombre in $vars.Keys) { Set-Item -LiteralPath "Env:$nombre" -Value $vars[$nombre] }
-    & $exe @Argumentos
-    exit $LASTEXITCODE
+    # Desde la carpeta de la API, como el servicio: ASP.NET Core toma la carpeta actual como raíz, y desde otra no
+    # encontraría appsettings.json (sin él, por ejemplo, no hay eventos del Sizer a los que suscribirse).
+    Push-Location -LiteralPath ([System.IO.Path]::GetDirectoryName($exe))
+    try {
+        & $exe @Argumentos
+        $codigo = $LASTEXITCODE
+    } finally {
+        Pop-Location
+    }
+    exit $codigo
 }
 
 function Invoke-Admin {
