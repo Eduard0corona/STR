@@ -211,8 +211,8 @@ Instala la autoridad también en este servidor, para abrir el dashboard y compro
 ```powershell
 Import-Certificate -FilePath C:\STR\config\tls\ca.crt -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
 Get-Service STR                                         # Running
-curl.exe -s http://localhost:5080/health                # {"status":"ok"}
-curl.exe -s http://localhost:5080/health/ready          # {"database":"ok","version":"1.0.0+<commit>"}
+curl.exe -s http://127.0.0.1:5080/health                # {"status":"ok"}
+curl.exe -s http://127.0.0.1:5080/health/ready          # {"database":"ok","version":"1.0.0+<commit>"}
 curl.exe -sS --ssl-no-revoke https://<ip-del-servidor>/health   # {"status":"ok"} por HTTPS
 Get-Content C:\STR\VERSION
 ```
