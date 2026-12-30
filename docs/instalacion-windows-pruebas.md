@@ -213,11 +213,13 @@ Import-Certificate -FilePath C:\STR\config\tls\ca.crt -CertStoreLocation Cert:\L
 Get-Service STR                                         # Running
 curl.exe -s http://localhost:5080/health                # {"status":"ok"}
 curl.exe -s http://localhost:5080/health/ready          # {"database":"ok","version":"1.0.0+<commit>"}
-curl.exe -s https://<ip-del-servidor>/health            # {"status":"ok"} por HTTPS
+curl.exe -sS --ssl-no-revoke https://<ip-del-servidor>/health   # {"status":"ok"} por HTTPS
 Get-Content C:\STR\VERSION
 ```
 
-Usa `curl.exe`: en Windows PowerShell, `curl` es otro comando. Después, la lista del dashboard de
+Usa `curl.exe`: en Windows PowerShell, `curl` es otro comando. `--ssl-no-revoke` hace falta porque el `curl.exe` de
+Windows revisa si el certificado fue revocado, y la autoridad propia no publica lista de revocación: sin esa opción,
+falla con `0x80092012` aunque HTTPS esté bien. Los navegadores no tienen ese problema. Después, la lista del dashboard de
 [instalacion-planta.md, sección 10](instalacion-planta.md#10-comprobar-la-instalación): en la vista Técnico, «Respaldo»
 apunta a `C:\STR\respaldos`.
 
