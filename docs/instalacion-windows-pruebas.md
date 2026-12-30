@@ -102,8 +102,9 @@ Después copia al servidor de Windows:
 | `out/str-win/api`, `out/str-win/web`, `out/str-win/deploy`, `out/str-win/migraciones.sql`, `out/str-win/VERSION` | `C:\STR\` |
 | `$HOME/str-ca/ca.crt`, `$HOME/str-tls/str.crt`, `$HOME/str-tls/str.key` | `C:\STR\config\tls\` |
 
-La llave de la autoridad, `$HOME/str-ca/ca.key`, **no va al servidor**. Cópiala al medio externo que se guarda bajo
-llave y bórrala con `shred -u $HOME/str-ca/ca.key`, como en Linux ([instalacion-planta.md, sección 5](instalacion-planta.md#5-certificado-https)).
+La llave de la autoridad, `$HOME/str-ca/ca.key`, **no va al servidor**. Es de root, porque `certificados.sh` corre con
+`sudo`: cópiala con `sudo cp` al medio externo que se guarda bajo llave, y bórrala con
+`sudo shred -u $HOME/str-ca/ca.key`, como en Linux ([instalacion-planta.md, sección 5](instalacion-planta.md#5-certificado-https)).
 `ca.crt` es el que se instala en cada dispositivo.
 
 Lo que se copia dentro de `C:\STR` toma esos permisos.
