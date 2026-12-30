@@ -29,6 +29,9 @@ dotnet ef migrations script --idempotent --project src/Str.Infrastructure -o "$o
 mkdir -p "$out/deploy"
 cp deploy/backup.sh deploy/update.sh deploy/certificados.sh deploy/admin.sh deploy/str.env.example "$out/deploy/"
 cp -r deploy/systemd "$out/deploy/"
+# El servidor de pruebas de Windows (docs/instalacion-windows-pruebas.md). Sin el .env de una prueba local, si lo hay.
+cp -r deploy/windows "$out/deploy/"
+rm -f "$out/deploy/windows/.env"
 git rev-parse HEAD > "$out/VERSION"
 
 echo "Listo en $out (commit $(cat "$out/VERSION"))."

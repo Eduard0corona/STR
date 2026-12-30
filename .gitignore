@@ -9,3 +9,6 @@ appsettings.Development.json
 out/
 # Lo que deja docs/pruebas/volumen/medir-volumen.ps1: trae códigos de lote de la planta.
 volumen-*.txt
+
+# La contraseña de PostgreSQL de una prueba local del servidor de Windows.
+deploy/windows/.env

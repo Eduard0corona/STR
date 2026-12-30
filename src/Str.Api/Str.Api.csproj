@@ -7,6 +7,11 @@
     <ProjectReference Include="..\Str.Integrations.Erp\Str.Integrations.Erp.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Para correr como servicio de Windows en el servidor de pruebas (docs/instalacion-windows-pruebas.md). Fuera de un
+         servicio de Windows, incluido Linux con systemd, no hace nada. -->
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- La lista de contraseñas comunes (SecLists, licencia MIT) va dentro del ensamblado: en planta no hay internet. -->
     <EmbeddedResource Include="Security\common-passwords.txt" LogicalName="Str.Api.Security.common-passwords.txt" />
   </ItemGroup>
