@@ -15,7 +15,8 @@ using Str.Integrations.Sizer;
 
 var builder = WebApplication.CreateBuilder(args);
 // En el servidor de pruebas de Windows STR corre como servicio (docs/instalacion-windows-pruebas.md): así responde al
-// administrador de servicios y toma la carpeta de la API como raíz. Fuera de un servicio de Windows no cambia nada.
+// administrador de servicios. La raíz queda en la carpeta de la API porque CreateBuilder la toma cuando el proceso
+// arranca en system32, como un servicio. Fuera de un servicio de Windows no cambia nada.
 builder.Host.UseWindowsService(o => o.ServiceName = "STR");
 
 var connectionString = builder.Configuration.GetConnectionString("Str")
