@@ -4,7 +4,7 @@ Fecha: 29 de diciembre de 2026. Estado: aceptada.
 
 ## Contexto
 
-El servidor de pruebas que la planta tiene hoy es Windows, y la base se va a montar con Docker y PostgreSQL. La guía de
+El servidor de pruebas que la planta tiene hoy es Windows 11 (confirmado por el usuario el 29 de diciembre de 2026), y la base se va a montar con Docker y PostgreSQL. La guía de
 instalación ([instalacion-planta.md](../instalacion-planta.md)) supone Linux con systemd: el servicio, la
 configuración en `/etc/str/str.env`, `ufw`, el respaldo con `str-backup.timer`, los certificados con `certificados.sh` y
 las actualizaciones con `update.sh`. Con `dotnet run`, STR arranca en `Development`: aplica las migraciones solo,
