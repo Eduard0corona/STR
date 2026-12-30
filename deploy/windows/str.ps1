@@ -33,8 +33,17 @@ $archivoConfig = [System.IO.Path]::Combine($Raiz, 'config', 'str.env')
 function Read-StrEnv {
     if (-not (Test-Path -LiteralPath $archivoConfig)) { throw "No existe $archivoConfig (guía, sección 6)." }
     $vars = [ordered]@{}
+    $numero = 0
     foreach ($linea in Get-Content -LiteralPath $archivoConfig -Encoding UTF8) {
-        if ($linea -notmatch '^([A-Za-z_][A-Za-z0-9_]*)=(.*)$') { continue }
+        $numero++
+        $texto = $linea.Trim()
+        if ($texto -eq '' -or $texto.StartsWith('#') -or $texto.StartsWith(';')) { continue }
+        # Como systemd, admite espacios alrededor del nombre y del «=». Una línea que no se puede leer detiene todo: si
+        # se saltara, esa variable no llegaría al servicio y STR tomaría la de desarrollo del appsettings.json, que se
+        # suscribe al Sizer.
+        if ($texto -notmatch '^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$') {
+            throw "No se puede leer la línea $numero de ${archivoConfig}: $texto"
+        }
         # El nombre se guarda antes de quitar las comillas: el -match de abajo sobrescribe $Matches.
         $nombre = $Matches[1]
         $valor = $Matches[2]
