@@ -11,7 +11,7 @@ services:
     # Vuelve a arrancar cuando arranca Docker Desktop, y si se cae.
     restart: always
     environment:
-      POSTGRES_PASSWORD: ${STR_POSTGRES_PASSWORD:?Falta STR_POSTGRES_PASSWORD en el archivo .env junto a docker-compose.yml}
+      POSTGRES_PASSWORD: ${STR_POSTGRES_PASSWORD:?Falta STR_POSTGRES_PASSWORD, pásala con --env-file C:\STR\config\postgres.env (guía, sección 4)}
     # Solo para este mismo servidor: la base no se abre a la red.
     ports:
       - "127.0.0.1:5432:5432"
