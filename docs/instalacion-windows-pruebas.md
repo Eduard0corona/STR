@@ -48,7 +48,10 @@ Tres cosas que hay que saber:
 
 ## 1. Requisitos
 
-- Windows 10 u 11 Pro, o Windows Server 2019 o posterior, de 64 bits, con WSL2 para Docker Desktop.
+- Windows 10 u 11 Pro o Enterprise, de 64 bits, con WSL2 para Docker Desktop. **Docker Desktop no tiene soporte en
+  Windows Server.** En un Windows Server, la base tendría que ir de otra forma, como PostgreSQL instalado en Windows o
+  Docker Engine en WSL ([ADR 0027](decisiones/0027-servidor-de-pruebas-en-windows.md), «Alternativas»); esta guía no la
+  cubre.
 - La IP fija del servidor, ya configurada: el certificado la lleva.
 - La hora sincronizada: `w32tm /query /status` dice de dónde la toma.
 - Que nada más use el 443 ni el 5080, por ejemplo IIS. `Get-NetTCPConnection -LocalPort 443,5080 -State Listen` no

@@ -1,7 +1,7 @@
 # PostgreSQL de STR en el servidor de pruebas de Windows, con Docker Desktop (docs/instalacion-windows-pruebas.md).
-# La contraseña del superusuario postgres va en un archivo .env junto a este, que no se sube al repositorio:
-#   STR_POSTGRES_PASSWORD=<una larga>
-# El usuario str y su base se crean después, como en Linux (guía, sección 4).
+# La contraseña del superusuario postgres va en C:\STR\config\postgres.env (STR_POSTGRES_PASSWORD=<una larga>), dentro
+# de la carpeta protegida, y se pasa con --env-file (guía, sección 4). No la dejes en un .env junto a este archivo:
+# actualizar reemplaza esta carpeta y se perdería. El usuario str y su base se crean después, como en Linux.
 # Otro nombre que el docker-compose.yml de desarrollo (proyecto «str»): con el mismo, los dos usarían el mismo volumen.
 name: str-planta
 services:

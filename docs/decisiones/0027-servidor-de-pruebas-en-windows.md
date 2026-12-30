@@ -47,6 +47,8 @@ El usuario decidió el 29 de diciembre de 2026:
 
 ## Consecuencias
 
+- **Docker Desktop solo tiene soporte en Windows 10 y 11**, no en Windows Server. Si el servidor de pruebas es Windows
+  Server, la base va con una de las alternativas de abajo.
 - **Docker Desktop arranca con la sesión de Windows, no al encender.** Sin sesión iniciada no hay base. STR arranca igual
   y lo marca en rojo, y vuelve solo cuando la base responde. Si hace falta que arranque sin sesión, la planta decide si
   usa un inicio de sesión automático.
