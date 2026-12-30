@@ -8,7 +8,8 @@ Entrega de la etapa 1: 15 de marzo de 2027.
 
 - Backend: .NET (`net10.0`), ASP.NET Core minimal API, EF Core, PostgreSQL. Se despliega en Linux, en planta.
 - Tiempo real: SignalR.
-- Frontend: React + TypeScript + Vite, en `web/`.
+- Frontend: React + TypeScript + Vite + Tailwind CSS 4, en `web/`. Sin el reset de Tailwind y solo con los colores de la
+  paleta propia (`web/src/tailwind.css`); los estilos propios siguen en `web/src/app.css`.
 - Paquetes con versión central en `Directory.Packages.props`. Solución en formato `.slnx`.
 
 ## Comandos
