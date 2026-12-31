@@ -61,6 +61,16 @@ export const ERP_LABEL: Record<ErpState, { label: string; cls: string }> = {
   Sent: { label: "enviado", cls: "ok" },
 };
 
+/** Los roles como se escriben; el nombre interno va sin ñ ni acentos. */
+export const ROLE_LABEL: Record<string, string> = {
+  Operador: "Operador",
+  Supervisor: "Supervisor",
+  Calidad: "Calidad",
+  Duenos: "Dueños",
+  Soporte: "Soporte",
+  Admin: "Administrador",
+};
+
 /** El JSON tal como llegó o se mandó, con sangría para leerlo; si no es JSON, sin tocar. */
 export function pretty(payload: string): string {
   try {
