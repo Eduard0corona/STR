@@ -430,16 +430,20 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task The_lots_of_a_day_go_active_first_and_say_how_many_there_are()
+    public async Task The_lots_of_a_day_go_active_first_then_the_most_recent_and_the_limit_keeps_the_first_ones()
     {
-        await Lot("L-001");
-        await Lot("L-002");
-        await InboundBin("L-001", 100m, 0);
-        await InboundBin("L-002", 100m, 1);
-        await Pack(900, 1, (99, "NO-REGISTRADO", 10, 5m));
+        // El orden esperado no es el de inserción ni el de las fechas solas: el lote activo es el de actividad más vieja y
+        // el último que se lee.
+        await Lot("L-VIEJO");
+        await Lot("L-RECIENTE");
+        await Lot("L-ACTIVO");
+        await InboundBin("L-VIEJO", 100m, 1);
+        await InboundBin("L-RECIENTE", 100m, 5);
+        await InboundBin("L-ACTIVO", 100m, -5);
+        await Pack(900, 1, (99, "NO-REGISTRADO", 10, 5m)); // a la hora T0
         await using (var db = pg.CreateContext())
         {
-            (await db.Lots.SingleAsync(l => l.Code == "L-002", Ct)).Close(T0.AddMinutes(5));
+            foreach (var lot in await db.Lots.Where(l => l.Code != "L-ACTIVO").ToListAsync(Ct)) lot.Close(T0.AddMinutes(6));
             await db.SaveChangesAsync(Ct);
         }
 
@@ -447,9 +451,14 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
         var two = await Day(Midnight, maxLots: 2);
 
         Assert.Equal(
-            new (string, LotStatus?)[] { ("L-001", LotStatus.Active), ("L-002", LotStatus.Closed), ("NO-REGISTRADO", null) },
+            new (string, LotStatus?)[]
+            {
+                ("L-ACTIVO", LotStatus.Active), ("L-RECIENTE", LotStatus.Closed), ("L-VIEJO", LotStatus.Closed),
+                ("NO-REGISTRADO", null),
+            },
             day.Lots.Select(l => (l.Code, l.Status)));
-        Assert.Equal((3, 2), (two.LotCount, two.Lots.Count));
+        Assert.Equal(4, two.LotCount);
+        Assert.Equal(["L-ACTIVO", "L-RECIENTE"], two.Lots.Select(l => l.Code));
     }
 
     [Fact]
