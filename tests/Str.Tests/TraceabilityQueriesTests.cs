@@ -398,9 +398,19 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
         Assert.Equal(1, (await Day(T0)).InboundBins);
         Assert.Equal(0, (await Day(T0.AddDays(-1))).InboundBins);
         Assert.Equal(0, (await Day(T0 + minute)).InboundBins);
-        // La medianoche de la planta, con su diferencia con UTC: las 8:00 UTC son la 1:00 del mismo día en -07:00.
-        Assert.Equal(1, (await Day(new DateTimeOffset(2026, 12, 3, 0, 0, 0, TimeSpan.FromHours(-7)))).InboundBins);
-        Assert.Equal(0, (await Day(new DateTimeOffset(2026, 12, 2, 0, 0, 0, TimeSpan.FromHours(-7)))).InboundBins);
+    }
+
+    [Fact]
+    public async Task A_day_is_the_day_of_the_plant_and_not_of_utc()
+    {
+        await Lot("L-001");
+        // Las 3:00 UTC del 3 de diciembre son las 20:00 del 2 en la planta (-07:00). Con la hora de la planta tomada como
+        // UTC, este bin caería en el día equivocado.
+        await InboundBin("L-001", 100m, -5 * 60);
+        static DateTimeOffset Plant(int day) => new(2026, 12, day, 0, 0, 0, TimeSpan.FromHours(-7));
+
+        Assert.Equal(1, (await Day(Plant(2))).InboundBins);
+        Assert.Equal(0, (await Day(Plant(3))).InboundBins);
     }
 
     [Fact]

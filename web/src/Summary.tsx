@@ -7,7 +7,8 @@ import type { TraceKind } from "./Trace";
 // necesita al instante.
 const REFRESH_MS = 60_000;
 
-type Loaded = DaySummary & { at: string };
+/** `from`: el día que se consultó. Sin él, a medianoche las cifras de ayer quedarían bajo el título de hoy. */
+type Loaded = DaySummary & { at: string; from: number };
 
 const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const plural = (n: number, one: string, many: string) => `${count(n)} ${n === 1 ? one : many}`;
@@ -74,7 +75,7 @@ type Props = {
 export default function Summary({ active, pendingReview, openTrace }: Props) {
   // null es hoy, y no la fecha de hoy: una página abierta desde ayer tiene que pasar al día nuevo.
   const [chosen, setChosen] = useState<Date | null>(null);
-  const [data, setData] = useState<Loaded | null>(null);
+  const [loaded, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
 
@@ -84,7 +85,7 @@ export default function Summary({ active, pendingReview, openTrace }: Props) {
     try {
       const summary = await getDaySummary(from, addDays(from, 1), background);
       if (id !== latest.current) return;
-      setData({ ...summary, at: new Date().toISOString() });
+      setData({ ...summary, at: new Date().toISOString(), from: from.getTime() });
       setError(null);
     } catch (e) {
       if (id !== latest.current) return;
@@ -110,7 +111,16 @@ export default function Summary({ active, pendingReview, openTrace }: Props) {
   }
 
   const shown = chosen ?? startOf(new Date());
+  // Solo las cifras del día que dice el título.
+  const data = loaded?.from === shown.getTime() ? loaded : null;
   const day = data?.day;
+
+  // La página abierta pasó de día: se pide el nuevo sin esperar al siguiente minuto. No lo pide la persona, así que no
+  // cuenta como uso de la sesión.
+  const dayChanged = loaded !== null && data === null;
+  useEffect(() => {
+    if (active && dayChanged) void load(true);
+  }, [active, dayChanged, load]);
 
   return (
     <>
