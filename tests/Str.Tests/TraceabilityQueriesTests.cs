@@ -368,7 +368,7 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
         await Lot("L-001");
         await InboundBin("L-001", 400m, 0);
         await InboundBin("L-001", null, 1);
-        // En revisión y rechazado: están en la base con su peso, pero su fruta no entró.
+        // En revisión: está en la base con su peso, pero sigue detenido. Los demás estados, en la prueba de abajo.
         await Act(s => s.OnLotCodeReadAsync(In, "EXTERNO", T0.AddMinutes(2), "R-1", Ct));
         await Act(s => s.OnInboundWeightForReadAsync(In, "R-1", 999m, T0.AddMinutes(2), $"{In}:peso-r1", Ct));
         await Pack(900, 1, (7, "L-001", 1800, 380.125m));
@@ -385,6 +385,43 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
         await MarkAllSent();
         // El bin sin pack no se manda al ERP, así que no cuenta como enviado.
         Assert.Equal(1, (await Day(Midnight)).SentToErp);
+    }
+
+    [Fact]
+    public async Task A_day_adds_each_bin_by_its_state()
+    {
+        // Un peso distinto por estado: el total dice cuáles sumaron. Todos guardan su peso, también el que no entró.
+        var weights = new Dictionary<InboundBinStatus, decimal>
+        {
+            [InboundBinStatus.Validated] = 1m, [InboundBinStatus.Released] = 10m, [InboundBinStatus.ReleasedFromCsv] = 100m,
+            [InboundBinStatus.PendingReview] = 1000m, [InboundBinStatus.Rejected] = 10000m,
+        };
+        Assert.Equal(Enum.GetValues<InboundBinStatus>().Order(), weights.Keys.Order());
+        await using (var db = pg.CreateContext())
+        {
+            var lot = new Lot("L-001", T0);
+            foreach (var (status, kg) in weights)
+            {
+                var id = $"R-{status}";
+                var bin = status switch
+                {
+                    InboundBinStatus.Validated => Domain.Traceability.InboundBin.Validated(In, lot, T0, id),
+                    InboundBinStatus.ReleasedFromCsv => Domain.Traceability.InboundBin.ReleasedFromCsv(In, "L-001", lot, null, T0, id),
+                    _ => Domain.Traceability.InboundBin.NeedsReview(In, "L-001", "Lote no registrado", T0, id),
+                };
+                if (status == InboundBinStatus.Released) bin.Release(lot, "operador", T0);
+                if (status == InboundBinStatus.Rejected) bin.Reject("operador", T0);
+                bin.SetOwnWeight(kg, T0);
+                Assert.Equal(status, bin.Status);
+                db.InboundBins.Add(bin);
+            }
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var day = await Day(Midnight);
+
+        Assert.Equal((3, 111m, 0), (day.InboundBins, day.InboundKg, day.InboundWithoutWeight));
+        Assert.Equal(111m, Assert.Single(day.Lots).Totals.InboundKg);
     }
 
     [Fact]
