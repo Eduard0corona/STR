@@ -33,6 +33,10 @@ export function when(iso: string | null): string {
   return sameDay(d, new Date()) ? timeOnly.format(d) : dayAndTime.format(d);
 }
 
+const hourAndMinute = new Intl.DateTimeFormat(LOCALE, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+/** El reloj de una pantalla de la línea. */
+export const clock = (d: Date) => hourAndMinute.format(d);
+
 /** Fecha y hora completas, para el detalle de la trazabilidad. */
 export const fullDate = (iso: string | null) => (iso ? full.format(new Date(iso)) : "");
 

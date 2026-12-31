@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { getHealth, type HealthOnly, type Me } from "./api";
+import { getHealth, type HealthOnly, type HealthState, type Me } from "./api";
 import { HEALTH_LABEL, when } from "./format";
-import Operation from "./Operation";
+import LineMonitor from "./LineMonitor";
 import type { Session } from "./session";
 import { refreshTheme } from "./theme";
 import { useOverview } from "./useOverview";
@@ -23,9 +23,10 @@ export default function Screen({ me, session }: { me: Me; session: Session }) {
   };
 
   return (
-    <>
+    // A todo lo ancho y al menos del alto de la pantalla: el monitor no tiene por qué dejar márgenes vacíos.
+    <div className="flex min-h-dvh flex-col">
       <header className="top">
-        <div className="top-row">
+        <div className="top-row max-w-none">
           <h1>
             STR <span>{device.name}</span>
           </h1>
@@ -34,7 +35,7 @@ export default function Screen({ me, session }: { me: Me; session: Session }) {
           </button>
         </div>
         {views.length > 1 && (
-          <nav className="tabs" aria-label="Vistas">
+          <nav className="tabs max-w-none" aria-label="Vistas">
             {views.map((v) => (
               <a
                 key={v}
@@ -51,9 +52,9 @@ export default function Screen({ me, session }: { me: Me; session: Session }) {
           </nav>
         )}
       </header>
-      <main>
+      <main className="w-full max-w-none flex-1 pb-4">
         {views.includes("operacion") && (
-          <div className="view" hidden={view !== "operacion"}>
+          <div className="view flex-1" hidden={view !== "operacion"}>
             <ScreenOperation />
           </div>
         )}
@@ -63,29 +64,20 @@ export default function Screen({ me, session }: { me: Me; session: Session }) {
           </div>
         )}
       </main>
-    </>
+    </div>
   );
 }
 
-/** Operación tal cual, sin enlaces a Trazabilidad ni Registrar lote: una pantalla no tiene esos permisos. */
+/** Lo que pasa en la línea, para leerlo de lejos (LineMonitor). */
 function ScreenOperation() {
-  const { status, data, error, warning, clearWarning } = useOverview();
+  const { status, data, error, warning, warningAt, clearWarning } = useOverview();
   return (
-    <>
-      <p className="screen-status">
-        <span className={`pill conn-${status}`}>Tiempo real: {status}</span>
-      </p>
-      {error && <p className="msg bad">{error}. STR no contesta; se vuelve a intentar solo.</p>}
-      {/* Lo que STR avisa a la línea, como un bin liberado sin lote registrado que hay que sacar: aquí es donde se ve. */}
-      {warning && (
-        <p className="msg bad" role="alert">
-          {warning} <button className="link" onClick={clearWarning}>Cerrar</button>
-        </p>
-      )}
-      {data ? <Operation data={data} /> : !error && <p className="hint">Cargando…</p>}
-    </>
+    <LineMonitor data={data} status={status} error={error} warning={warning} warningAt={warningAt} onCloseWarning={clearWarning} />
   );
 }
+
+/** Junto al color, para leer el estado de lejos y sin depender de distinguir el verde del rojo. */
+const HEALTH_SYMBOL: Record<HealthState, string> = { Ok: "✓", Warn: "!", Bad: "✕", Off: "–" };
 
 /** El color de cada componente, sin configuración: lo mismo que el semáforo de Técnico, para un monitor. */
 function ScreenHealth() {
@@ -120,25 +112,27 @@ function ScreenHealth() {
 
   return (
     <section className="panel health">
-      <h2>Salud de las conexiones</h2>
-      {error && <p className="msg bad">STR no contesta: {error}</p>}
+      <h2 className="2xl:text-2xl">Salud de las conexiones</h2>
+      {error && <p className="msg bad 2xl:text-2xl">STR no contesta: {error}</p>}
       {!health && !error && <p className="hint">Cargando…</p>}
       {health && (
         <>
-          <ul className="health-list">
+          <ul className="health-list 2xl:grid-cols-4 2xl:gap-5">
             {health.components.map((c) => {
               const s = HEALTH_LABEL[c.state];
               return (
-                <li key={c.key} className={`health-item ${s.cls}`}>
+                <li key={c.key} className={`health-item 2xl:p-7 2xl:text-3xl ${s.cls}`}>
                   <div className="health-head">
                     <b>{c.name}</b>
-                    <span className={`pill ${s.cls}`}>{s.label}</span>
+                    <span className={`pill 2xl:px-4 2xl:text-2xl ${s.cls}`}>
+                      {HEALTH_SYMBOL[c.state]} {s.label}
+                    </span>
                   </div>
                 </li>
               );
             })}
           </ul>
-          <small className="muted">Revisado {when(health.checkedAt)}</small>
+          <small className="muted 2xl:text-lg">Revisado {when(health.checkedAt)}</small>
         </>
       )}
     </section>
