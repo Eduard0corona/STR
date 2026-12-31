@@ -1,0 +1,34 @@
+/*
+ * Tailwind junto con los estilos propios (app.css). Todo va en capas, y utilities es la última: una clase de Tailwind
+ * le gana a la misma propiedad en app.css.
+ *
+ * No se importa el reset de Tailwind (preflight.css): les quita tamaño y margen a los títulos, párrafos y listas con los
+ * que ya cuentan las vistas.
+ */
+@layer theme, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "./themes.css" layer(components);
+@import "./app.css" layer(components);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/*
+ * Los colores salen de las variables de themes.css: bg-surface, text-muted, border-rule… cambian solos con el tema.
+ * La paleta de Tailwind se quita a propósito: un bg-blue-500 no cambiaría con el tema.
+ */
+@theme inline {
+  --color-*: initial;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-rule: var(--rule);
+  --color-control: var(--control);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+}

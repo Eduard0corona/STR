@@ -11,6 +11,7 @@ export const VIEWS = [
   { id: "simulador", label: "Simulador", roles: ["Soporte", "Admin"] },
   { id: "usuarios", label: "Usuarios", roles: ["Admin"] },
   { id: "bitacora", label: "Bitácora", roles: ["Calidad", "Duenos", "Admin"] },
+  { id: "apariencia", label: "Apariencia", roles: ["Duenos"] },
 ] as const;
 
 export type View = (typeof VIEWS)[number]["id"];

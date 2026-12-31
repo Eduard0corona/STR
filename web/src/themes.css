@@ -1,0 +1,51 @@
+/*
+ * Los temas de la planta (ADR 0028): la misma lista que PlantTheme en la API. Reglas, que revisa ThemePaletteTests:
+ * - El texto cumple 4.5 a 1 de contraste y el borde de un campo (--control), 3 a 1.
+ * - Verde, ámbar y rojo quieren decir lo mismo en todos los temas. Por eso ningún acento es verde, naranja ni rojo: se
+ *   confundiría con «Validado», «En revisión» o «Rechazado».
+ *
+ * El selector es [data-theme] y no :root[data-theme] para que la vista Apariencia muestre cada tema en su propia tarjeta.
+ */
+:root,
+[data-theme="petroleo"] {
+  color-scheme: light;
+  --bg: #f4f6f7; --surface: #ffffff; --ink: #18242b; --muted: #56666f;
+  --rule: #d5dce0; --control: #7d8c95; --accent: #0b6b7a; --on-accent: #ffffff;
+  --ok: #1d6b3a; --ok-soft: #dff1e5; --warn: #8a4b00; --warn-soft: #fbefd9;
+  --bad: #9b1c1c; --bad-soft: #fbe4e4;
+}
+[data-theme="cobalto"] {
+  color-scheme: light;
+  --bg: #f3f5fa; --surface: #ffffff; --ink: #161d2e; --muted: #566078;
+  --rule: #d5dae6; --control: #7c869c; --accent: #1f4fbf; --on-accent: #ffffff;
+  --ok: #1d6b3a; --ok-soft: #dff1e5; --warn: #8a4b00; --warn-soft: #fbefd9;
+  --bad: #9b1c1c; --bad-soft: #fbe4e4;
+}
+[data-theme="ciruela"] {
+  color-scheme: light;
+  --bg: #f8f5f8; --surface: #ffffff; --ink: #261a29; --muted: #675a6b;
+  --rule: #e0d7e2; --control: #8e8092; --accent: #6d2f8a; --on-accent: #ffffff;
+  --ok: #1d6b3a; --ok-soft: #dff1e5; --warn: #8a4b00; --warn-soft: #fbefd9;
+  --bad: #9b1c1c; --bad-soft: #fbe4e4;
+}
+[data-theme="grafito"] {
+  color-scheme: light;
+  --bg: #f5f5f4; --surface: #ffffff; --ink: #1c1d1f; --muted: #5e6064;
+  --rule: #dadada; --control: #85878b; --accent: #33383f; --on-accent: #ffffff;
+  --ok: #1d6b3a; --ok-soft: #dff1e5; --warn: #8a4b00; --warn-soft: #fbefd9;
+  --bad: #9b1c1c; --bad-soft: #fbe4e4;
+}
+[data-theme="noche"] {
+  color-scheme: dark;
+  --bg: #0f1519; --surface: #182126; --ink: #e6edf0; --muted: #a0b0b8;
+  --rule: #2d3a41; --control: #6d808a; --accent: #6cc6d6; --on-accent: #07252b;
+  --ok: #7fd69b; --ok-soft: #173824; --warn: #f2b45c; --warn-soft: #3d2b10;
+  --bad: #ff9a94; --bad-soft: #4a1d1d;
+}
+[data-theme="contraste"] {
+  color-scheme: light;
+  --bg: #ffffff; --surface: #ffffff; --ink: #000000; --muted: #333333;
+  --rule: #767676; --control: #000000; --accent: #00389e; --on-accent: #ffffff;
+  --ok: #00501f; --ok-soft: #d3f3dd; --warn: #6b3500; --warn-soft: #ffe7bd;
+  --bad: #8a0000; --bad-soft: #ffdada;
+}

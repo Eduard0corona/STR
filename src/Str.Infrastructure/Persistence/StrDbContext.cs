@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Str.Application.Abstractions;
+using Str.Infrastructure.Appearance;
 using Str.Infrastructure.Audit;
 using Str.Infrastructure.Identity;
 using Str.Domain.Traceability;
@@ -26,6 +27,7 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
     public DbSet<RejectedRequestRecord> RejectedRequests => Set<RejectedRequestRecord>();
     public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
     public DbSet<Device> Devices => Set<Device>();
+    public DbSet<PlantTheme> PlantTheme => Set<PlantTheme>();
 
     public const string LotActivationSequence = "lot_activation_order";
 
@@ -59,6 +61,16 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
             // El nombre es como el administrador la reconoce («Recepción 1»): dos pantallas con el mismo nombre no se
             // distinguirían en la lista ni en la bitácora.
             e.HasIndex(x => x.Name).IsUnique();
+        });
+
+        b.Entity<PlantTheme>(e =>
+        {
+            // Una sola fila (PlantTheme.OnlyId): la crea la migración y la restricción impide una segunda.
+            e.ToTable("plant_theme", t => t.HasCheckConstraint("CK_plant_theme_only_row", $"id = {Appearance.PlantTheme.OnlyId}"));
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Theme).HasMaxLength(Appearance.PlantTheme.MaxTheme);
+            e.Property(x => x.ChangedBy).HasMaxLength(256);
+            e.HasData(new { Id = Appearance.PlantTheme.OnlyId, Theme = Appearance.PlantTheme.Default });
         });
 
         b.Entity<AuditEntry>(e =>

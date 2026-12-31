@@ -52,6 +52,7 @@ contraseñas y la clave del callback no van aquí: se generan en el momento y no
 | Personas que usan STR y su rol | Las da de alta el administrador (sección 7). | El encargado | |
 | PC o monitores de la línea y qué muestran (Operación, Salud o las dos) | Pantallas de la planta (sección 7). | El encargado | |
 | Dispositivos que abren el dashboard | En cada uno se instala la autoridad de la planta (sección 7). | El encargado | |
+| Navegador y versión de cada uno de esos dispositivos, incluidos los monitores de la línea | El dashboard pide Chrome o Edge 111, Safari 16.4 o Firefox 128, o más nuevos. Si no se puede actualizar, hay que cambiar el dispositivo: en uno más viejo puede verse mal o quedar sin estilos ni colores de estado. | El encargado y TI de la planta | |
 | Quién guarda la llave de la autoridad y en qué medio | Una memoria USB u otro medio guardado bajo llave, fuera del servidor (sección 5). | El encargado | |
 | A dónde se copian los respaldos fuera del servidor | Un respaldo en el mismo disco no sirve si el disco falla. **Pendiente (E12).** | El encargado | |
 
@@ -274,9 +275,9 @@ con una contraseña temporal, que cada quien cambia al entrar. Qué ve cada rol 
 | Operador | Operación |
 | Supervisor | Operación, con el panel «Registrar lote», y Trazabilidad |
 | Calidad | Operación, Trazabilidad y Bitácora |
-| Duenos | Operación, Trazabilidad y Bitácora |
+| Duenos | Operación, Trazabilidad, Bitácora y Apariencia, donde elige el tema de color de toda la planta |
 | Soporte | Operación, Trazabilidad, Técnico y, si está encendido, Simulador |
-| Admin | Todas: lo de Soporte, más Usuarios y Bitácora |
+| Admin | Lo de Soporte, más Usuarios y Bitácora |
 
 Registrar lotes pide el rol Supervisor. Mientras el ERP no dé los lotes, así es como entran a STR (E1, E17).
 

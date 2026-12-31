@@ -13,6 +13,7 @@ public static class Policies
     public const string Simulator = nameof(Simulator);
     public const string Administer = nameof(Administer);
     public const string Audit = nameof(Audit);
+    public const string ChooseTheme = nameof(ChooseTheme);
 
     /// <summary>
     /// Los roles de cada política. Una pantalla registrada entra con un rol por vista (DeviceClaims.RoleFor): Operación
@@ -28,5 +29,7 @@ public static class Policies
         [Simulator] = [Roles.Soporte, Roles.Admin],
         [Administer] = [Roles.Admin],
         [Audit] = [Roles.Calidad, Roles.Duenos, Roles.Admin],
+        // Lo único que cambia un dueño. Un administrador que lo necesite se da el rol Dueños.
+        [ChooseTheme] = [Roles.Duenos],
     };
 }

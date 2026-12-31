@@ -8,7 +8,9 @@ Entrega de la etapa 1: 15 de marzo de 2027.
 
 - Backend: .NET (`net10.0`), ASP.NET Core minimal API, EF Core, PostgreSQL. Se despliega en Linux, en planta.
 - Tiempo real: SignalR.
-- Frontend: React + TypeScript + Vite, en `web/`.
+- Frontend: React + TypeScript + Vite + Tailwind CSS 4, en `web/`. Sin el reset de Tailwind y solo con los colores
+  propios (`web/src/tailwind.css`), que salen de los temas (`web/src/themes.css`); los estilos propios siguen en
+  `web/src/app.css`. Ningún color va fijo en un componente: no cambiaría con el tema.
 - Paquetes con versión central en `Directory.Packages.props`. Solución en formato `.slnx`.
 
 ## Comandos
@@ -152,7 +154,7 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (603 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
+- `dotnet test Str.slnx` pasa completo (642 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
@@ -248,6 +250,11 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
   (`Pantalla:operacion`, `Pantalla:salud`) y no cambia nada; `GET /api/health` le da solo el nombre y el color de cada componente, sin su mensaje.
   Revocarla la saca en su siguiente consulta y cierra su tiempo real (`StrUserIdProvider` agrupa sus conexiones como
   `device:id`). Tabla `devices`, nombre `UNIQUE`.
+- Temas de color (ADR 0028): seis, uno para toda la planta, que elige el rol `Duenos` en la vista «Apariencia»
+  (`PUT /api/theme`, política `ChooseTheme`), con vista previa y en la bitácora. Se guarda en `plant_theme`, de una sola
+  fila; `GET /api/theme` no pide sesión, porque el inicio de sesión también lleva el tema. Las pantallas abiertas cambian
+  por el tiempo real. Verde, ámbar y rojo quieren decir lo mismo en todos; `ThemePaletteTests` revisa el contraste de
+  `web/src/themes.css`. Un tema nuevo va también en `PlantTheme.Names` y `web/src/theme.ts`.
 - Clave del callback del Sizer (ADR 0025, fase 4 de seguridad, primera parte): el último tramo de `Sizer:CallbackUrl`
   (`…/integrations/sizer/events/<clave>`). Con clave, el callback solo entra por esa ruta (`401` con otra clave, `404`
   sin ella); sin clave, la ruta sin clave sigue como antes y la vista Técnico lo dice. La clave sale enmascarada en

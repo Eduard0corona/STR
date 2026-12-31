@@ -50,6 +50,8 @@ public sealed class PostgresFixture : IAsyncLifetime
         await using var db = CreateContext();
         await db.Database.ExecuteSqlRawAsync(
             "TRUNCATE inbox_messages, outbox_messages, pack_lots, outbound_bins, packs, inbound_bins, lots, service_runs, inbox_recovery_cursors, rejected_requests, audit_log, devices, user_roles, user_claims, user_logins, user_tokens, role_claims, users, roles RESTART IDENTITY CASCADE");
+        // Su única fila la crea la migración: se regresa al valor inicial, no se vacía.
+        await db.Database.ExecuteSqlRawAsync("UPDATE plant_theme SET theme = 'petroleo', changed_by = NULL, changed_at = NULL");
     }
 }
 

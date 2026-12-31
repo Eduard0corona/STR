@@ -3,6 +3,7 @@ import { getHealth, type HealthOnly, type Me } from "./api";
 import { HEALTH_LABEL, when } from "./format";
 import Operation from "./Operation";
 import type { Session } from "./session";
+import { refreshTheme } from "./theme";
 import { useOverview } from "./useOverview";
 
 const HEALTH_POLL_MS = 15000;
@@ -93,8 +94,10 @@ function ScreenHealth() {
 
   useEffect(() => {
     let cancelled = false;
-    const load = () =>
-      getHealth(true)
+    const load = () => {
+      // Una pantalla que solo muestra la salud no tiene tiempo real: el tema de la planta lo pregunta aquí.
+      void refreshTheme();
+      return getHealth(true)
         .then((h) => {
           if (cancelled) return;
           setHealth(h);
@@ -106,6 +109,7 @@ function ScreenHealth() {
           setHealth(null);
           setError(e instanceof Error ? e.message : "No se pudo consultar");
         });
+    };
     void load();
     const timer = window.setInterval(() => void load(), HEALTH_POLL_MS);
     return () => {
