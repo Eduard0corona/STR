@@ -427,14 +427,68 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task A_day_starts_and_ends_where_the_caller_says()
     {
+        // La lectura, el pack y el bin de salida, los tres a la hora T0.
         await Lot("L-001");
         await InboundBin("L-001", 100m, 0);
-        var minute = TimeSpan.FromMinutes(1);
+        await Pack(900, 1, (7, "L-001", 1800, 95m));
+        await OutboundBin("BIN-1", 1, 96m, minute: 0);
+        await MarkAllSent();
+        static (int, int, decimal, int, int, int) Counts(DaySummary d) =>
+            (d.InboundBins, d.Packs, d.PackedKg, d.OutboundBins, d.SentToErp, d.LotCount);
+        var all = (1, 1, 95m, 1, 1, 1);
+        var none = (0, 0, 0m, 0, 0, 0);
 
-        // [from, to): el que cae justo al empezar cuenta, y el que cae justo al terminar es del día siguiente.
-        Assert.Equal(1, (await Day(T0)).InboundBins);
-        Assert.Equal(0, (await Day(T0.AddDays(-1))).InboundBins);
-        Assert.Equal(0, (await Day(T0 + minute)).InboundBins);
+        // [from, to): lo que cae justo al empezar cuenta, y lo que cae justo al terminar es del día siguiente.
+        Assert.Equal(all, Counts(await Day(T0)));
+        Assert.Equal(none, Counts(await Day(T0.AddDays(-1))));
+        Assert.Equal(none, Counts(await Day(T0.AddMinutes(1))));
+    }
+
+    [Fact]
+    public async Task A_day_says_when_str_was_not_running_in_it()
+    {
+        await using (var db = pg.CreateContext())
+        {
+            db.ServiceRuns.AddRange(
+                new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddDays(-2), LastSeenAt = T0.AddMinutes(10) },
+                new ServiceRun { Id = Guid.NewGuid(), StartedAt = T0.AddMinutes(25), LastSeenAt = T0.AddDays(2) });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        Assert.Equal(new Downtime(T0.AddMinutes(10), T0.AddMinutes(25), Clean: false), Assert.Single((await Day(Midnight)).Downtime));
+        Assert.Empty((await Day(Midnight.AddDays(-1))).Downtime);
+        Assert.Empty((await Day(Midnight.AddDays(1))).Downtime);
+    }
+
+    [Fact]
+    public async Task A_bin_without_code_adds_to_the_day_but_it_is_not_a_lot()
+    {
+        // «No read» que el operador dejó pasar con STR caído, y que el PLC reenvió desde su CSV.
+        await Act(s => s.OnLotCodeReadAsync(In, "", T0, "R-1", resentFromCsv: true, Ct));
+        await Act(s => s.OnInboundWeightForReadAsync(In, "R-1", 400m, T0, $"{In}:peso-r1", Ct));
+
+        var day = await Day(Midnight);
+
+        Assert.Equal((1, 400m, 0), (day.InboundBins, day.InboundKg, day.LotCount));
+        Assert.Empty(day.Lots);
+    }
+
+    [Fact]
+    public async Task A_pack_goes_to_the_lot_with_its_sizer_id_even_if_the_sizer_has_another_name()
+    {
+        // La regla del envío al ERP y de Trazabilidad: primero el id del lote en el Sizer, y solo si no, el nombre.
+        await using (var db = pg.CreateContext())
+        {
+            var lot = new Lot("L-001", T0);
+            lot.Activate(7, T0);
+            db.Lots.Add(lot);
+            await db.SaveChangesAsync(Ct);
+        }
+        await Pack(900, 1, (7, "OTRO-NOMBRE", 1800, 380m));
+
+        var lotOfDay = Assert.Single((await Day(Midnight)).Lots);
+
+        Assert.Equal(("L-001", 380m), (lotOfDay.Code, lotOfDay.Totals.PackedKg));
     }
 
     [Fact]
