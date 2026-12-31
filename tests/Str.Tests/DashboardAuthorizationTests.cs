@@ -84,12 +84,34 @@ public sealed class DashboardAuthorizationTests(PostgresFixture pg) : IAsyncLife
     [InlineData("GET", "/api/summary/day", Roles.Duenos, 400)]
     [InlineData("GET", "/api/summary/day?from=2026-12-31T07:00:00Z&to=2026-12-30T07:00:00Z", Roles.Duenos, 400)]
     [InlineData("GET", "/api/summary/day?from=2026-01-01T07:00:00Z&to=2026-12-31T07:00:00Z", Roles.Duenos, 400)]
+    // El tope de 25 horas en su límite: el día en que cambia el horario dura eso y tiene que poder verse.
+    [InlineData("GET", "/api/summary/day?from=2026-12-30T07:00:00Z&to=2026-12-31T08:00:00Z", Roles.Duenos, 200)]
+    [InlineData("GET", "/api/summary/day?from=2026-12-30T07:00:00Z&to=2026-12-31T08:00:01Z", Roles.Duenos, 400)]
+    [InlineData("GET", "/api/summary/day?from=2026-12-30T07:00:00Z&to=2026-12-30T07:00:00Z", Roles.Duenos, 400)]
     [InlineData("DELETE", "/api/plc/heartbeats?station=a", Roles.Supervisor, 403)]
     [InlineData("DELETE", "/api/plc/heartbeats?station=a", Roles.Admin, 404)]
     [InlineData("GET", "/integrations/plc/v1/reception/reads/a/b", null, 404)]
     [InlineData("GET", "/health", null, 200)]
     public async Task Each_endpoint_answers_by_role(string method, string url, string? role, int expected) =>
         Assert.Equal(expected, (int)(await SendAs(role, method, url)).StatusCode);
+
+    [Theory]
+    [InlineData("log", false)]
+    [InlineData("sap", true)]
+    public async Task The_summary_does_not_say_the_erp_is_connected_when_it_only_writes_to_the_log(string destination, bool connected)
+    {
+        // Con «log», un bin «enviado» solo quedó escrito en el log: contarlo como si estuviera en el ERP sería falso (E10).
+        await using var host = await DashboardEndpointsHost.StartAsync(pg, map: Endpoints.MapStrEndpoints, configure: s =>
+        {
+            AddDashboardServices(s, pg);
+            s.AddSingleton(new TraceabilityOptions { ErpDestination = destination });
+        });
+        var owner = await host.SignedInAs("rosa", Roles.Duenos);
+
+        var summary = await owner.GetFromJsonAsync<JsonElement>("/api/summary/day?from=2026-12-30T07:00:00Z&to=2026-12-31T07:00:00Z");
+
+        Assert.Equal(connected, summary.GetProperty("erpConnected").GetBoolean());
+    }
 
     [Fact]
     public void Every_integration_endpoint_answers_without_a_session()
