@@ -159,12 +159,12 @@ public sealed class TraceabilityQueries(StrDbContext db)
     }
 
     /// <summary>El lote con sus bins de entrada, los packs donde aparece y adónde fue su fruta. Null si no hay nada.</summary>
-    public Task<LotTrace?> LotAsync(string code, CancellationToken ct) => LotAsync(code, erpDestination: null, ct);
+    public Task<LotTrace?> LotAsync(string code, CancellationToken ct) => LotAsync(code.Trim(), erpDestination: null, ct);
 
+    // code, tal cual: el Sizer puede mandar un nombre con espacios, y recortado no se encontrarían sus packs.
     // erpDestination: null, los envíos a cualquier destino; si no, solo los de ese (ver ErpStatusesAsync).
     private async Task<LotTrace?> LotAsync(string code, string? erpDestination, CancellationToken ct)
     {
-        code = code.Trim();
         var lot = await db.Lots.AsNoTracking().FirstOrDefaultAsync(l => l.Code == code, ct);
         var batchId = lot?.SizerBatchId;
 
@@ -260,7 +260,7 @@ public sealed class TraceabilityQueries(StrDbContext db)
         // Una lectura «No read» que llegó del CSV entró sin código: cuenta en los kilos del día, pero no es de ningún lote.
         var codes = entered.Select(b => (b.Code, At: b.ReadAt))
             .Concat(packs.SelectMany(p => p.Lots.Select(l => (Code: owners[l.Id]?.Code ?? l.BatchName, At: p.ReceivedAt))))
-            .Where(x => x.Code.Length > 0)
+            .Where(x => !string.IsNullOrWhiteSpace(x.Code))
             .GroupBy(x => x.Code)
             .Select(g => (Code: g.Key, LastAt: g.Max(x => x.At)))
             .ToList();

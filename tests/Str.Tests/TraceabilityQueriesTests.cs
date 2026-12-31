@@ -446,6 +446,22 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task A_sizer_lot_with_spaces_in_its_name_is_shown_and_a_blank_one_is_not_a_lot()
+    {
+        await Pack(900, 1, (99, "L-050 ", 1800, 380m));
+        await Pack(901, 1, (98, "  ", 100, 20m));
+        // Un «No read» del CSV, también sin código: no se junta con el lote en blanco.
+        await Act(s => s.OnLotCodeReadAsync(In, "", T0, "R-1", resentFromCsv: true, Ct));
+
+        var day = await Day(Midnight);
+
+        // Los kilos de los dos packs suman en el día; el único lote que se cuenta es el que se muestra.
+        Assert.Equal((400m, 1), (day.PackedKg, day.LotCount));
+        var lot = Assert.Single(day.Lots);
+        Assert.Equal(("L-050 ", 380m, 0m), (lot.Code, lot.Totals.PackedKg, lot.Totals.InboundKg));
+    }
+
+    [Fact]
     public async Task After_connecting_the_erp_the_bins_that_only_went_to_the_log_do_not_count_as_sent()
     {
         await Lot("L-001");
