@@ -360,7 +360,8 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
 
     private static readonly DateTimeOffset Midnight = new(2026, 12, 3, 0, 0, 0, TimeSpan.Zero);
 
-    private Task<DaySummary> Day(DateTimeOffset from, int maxLots = 50) => Query(q => q.DayAsync(from, from.AddDays(1), maxLots, Ct));
+    private Task<DaySummary> Day(DateTimeOffset from, int maxLots = 50, string erp = "log") =>
+        Query(q => q.DayAsync(from, from.AddDays(1), maxLots, erp, Ct));
 
     [Fact]
     public async Task A_day_counts_only_the_fruit_that_entered_the_line()
@@ -442,6 +443,26 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
         Assert.Equal(all, Counts(await Day(T0)));
         Assert.Equal(none, Counts(await Day(T0.AddDays(-1))));
         Assert.Equal(none, Counts(await Day(T0.AddMinutes(1))));
+    }
+
+    [Fact]
+    public async Task After_connecting_the_erp_the_bins_that_only_went_to_the_log_do_not_count_as_sent()
+    {
+        await Lot("L-001");
+        await InboundBin("L-001", 800m, 0);
+        await Pack(900, 1, (7, "L-001", 1800, 380m));
+        await OutboundBin("BIN-LOG", 1, 381m);
+        // Ese mismo día la planta conecta el ERP: el siguiente bin ya se manda ahí.
+        _options = new TraceabilityOptions { ErpDestination = "sap" };
+        await Pack(901, 1, (7, "L-001", 1800, 380m));
+        await OutboundBin("BIN-SAP", 1, 382m);
+        await MarkAllSent();
+
+        var day = await Day(Midnight, erp: "sap");
+
+        Assert.Equal((2, 1), (day.OutboundBins, day.SentToErp));
+        // También en el lote: si no, diría «Todo en el ERP».
+        Assert.Equal((2, 1), (Assert.Single(day.Lots).Totals.OutboundBins, day.Lots[0].Totals.SentToErp));
     }
 
     [Fact]

@@ -22,7 +22,9 @@ falta conocer un código y buscarlo en Trazabilidad.
 - **No se habla de merma.** La diferencia entre lo que entró y lo empacado incluye fruta que sigue en la línea, y los dos
   pesos vienen de básculas distintas.
 - **El ERP no se da por conectado.** Con el destino `log` los envíos solo se escriben en el log, así que el resumen dice
-  que el ERP no está conectado en lugar de contar envíos (E10).
+  que el ERP no está conectado en lugar de contar envíos (E10). Al conectarlo, solo cuentan los envíos a ese destino: los
+  bins de antes salen como «sin llegar al ERP», porque no están ahí. Trazabilidad todavía dice «enviado» de ellos, con
+  cualquier destino.
 - **Se actualiza cada minuto**, no con cada aviso del tiempo real: en la línea llegan varios por minuto.
 - **Índices por fecha** en `inbound_bins`, `packs` y `outbound_bins` (migración `AddDayIndexes`).
 
