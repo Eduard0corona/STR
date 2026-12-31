@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { queryAudit, type AuditFilter, type AuditRow } from "./api";
-import { fullDate } from "./format";
+import { ROLE_LABEL, fullDate } from "./format";
 
 const ACTION_LABEL: Record<string, string> = {
   login: "Inició sesión",
@@ -18,7 +18,23 @@ const ACTION_LABEL: Record<string, string> = {
   "device-registered": "Registró una pantalla en un navegador",
   "device-revoked": "Revocó una pantalla",
   "theme-changed": "Cambió el tema de la planta",
+  "simulator-step": "Usó el Simulador",
 };
+
+/** Lo que la bitácora guarda con su nombre interno, como se lee. Se traduce al mostrarlo: las entradas no se cambian. */
+const NAMES: Record<string, Record<string, string>> = {
+  "user-created": ROLE_LABEL,
+  "user-roles-changed": ROLE_LABEL,
+  "device-created": { operacion: "Operación", salud: "Salud" },
+};
+const detailOf = (r: AuditRow) => r.detail?.replace(/[A-Za-z]+/g, (word) => NAMES[r.action]?.[word] ?? word);
+
+/** «ok», «fail» o «denied»; un paso del Simulador guarda el código HTTP que contestó STR (ADR 0026). */
+function resultOf(result: string): { label: string; cls: string } {
+  if (result === "ok" || /^2\d\d$/.test(result)) return { label: "Hecho", cls: "ok" };
+  if (result === "denied") return { label: "Negado", cls: "bad" };
+  return { label: /^\d+$/.test(result) ? `Falló (${result})` : "Falló", cls: "bad" };
+}
 
 /** Las fechas del filtro son del día local completo: «hasta el 17» incluye todo el 17. */
 function dayStart(d: string) {
@@ -93,9 +109,9 @@ export default function AuditLog({ active }: { active: boolean }) {
                 <tr key={r.id}>
                   <td>{fullDate(r.at)}</td>
                   <td>{r.userName ?? "—"}{r.device ? ` (${r.device})` : ""}</td>
-                  <td>{ACTION_LABEL[r.action] ?? r.action}{r.detail ? <small className="wrap"> {r.detail}</small> : null}</td>
+                  <td>{ACTION_LABEL[r.action] ?? r.action}{r.detail ? <small className="wrap"> {detailOf(r)}</small> : null}</td>
                   <td>{r.target ?? ""}</td>
-                  <td><span className={`pill ${r.result === "ok" ? "ok" : "bad"}`}>{r.result === "ok" ? "Hecho" : r.result === "denied" ? "Negado" : "Falló"}</span></td>
+                  <td><span className={`pill ${resultOf(r.result).cls}`}>{resultOf(r.result).label}</span></td>
                   <td>{r.ip ?? ""}</td>
                 </tr>
               ))}

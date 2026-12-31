@@ -33,6 +33,10 @@ export function when(iso: string | null): string {
   return sameDay(d, new Date()) ? timeOnly.format(d) : dayAndTime.format(d);
 }
 
+const hourAndMinute = new Intl.DateTimeFormat(LOCALE, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+/** El reloj de una pantalla de la línea. */
+export const clock = (d: Date) => hourAndMinute.format(d);
+
 /** Fecha y hora completas, para el detalle de la trazabilidad. */
 export const fullDate = (iso: string | null) => (iso ? full.format(new Date(iso)) : "");
 
@@ -59,6 +63,16 @@ export const ERP_LABEL: Record<ErpState, { label: string; cls: string }> = {
   NotQueued: { label: "no encolado", cls: "bad" },
   Queued: { label: "en cola", cls: "warn" },
   Sent: { label: "enviado", cls: "ok" },
+};
+
+/** Los roles como se escriben; el nombre interno va sin ñ ni acentos. */
+export const ROLE_LABEL: Record<string, string> = {
+  Operador: "Operador",
+  Supervisor: "Supervisor",
+  Calidad: "Calidad",
+  Duenos: "Dueños",
+  Soporte: "Soporte",
+  Admin: "Administrador",
 };
 
 /** El JSON tal como llegó o se mandó, con sangría para leerlo; si no es JSON, sin tocar. */

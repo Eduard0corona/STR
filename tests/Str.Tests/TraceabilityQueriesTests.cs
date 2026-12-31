@@ -312,6 +312,35 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task Pending_review_says_how_the_lot_is_now_and_not_when_the_bin_was_read()
+    {
+        await InboundBin("L-NUEVO", null, 0);
+        await InboundBin("L-FALTA", null, 1);
+        await InboundBin("", null, 2);
+        // Un supervisor registra el lote con el bin ya detenido: el motivo se queda, pero ya se puede liberar.
+        await Lot("L-NUEVO");
+        await Lot("L-VIEJO");
+        await using (var db = pg.CreateContext())
+        {
+            var lot = await db.Lots.SingleAsync(l => l.Code == "L-VIEJO", Ct);
+            lot.Activate(null, T0);
+            lot.Close(T0);
+            await db.SaveChangesAsync(Ct);
+        }
+        await InboundBin("L-VIEJO", null, 3);
+
+        var pending = await Query(q => q.PendingReviewAsync(10, Ct));
+
+        Assert.Equal(
+            new (string, string?, LotStatus?)[]
+            {
+                ("L-NUEVO", "Lote no registrado", LotStatus.Pending), ("L-FALTA", "Lote no registrado", null),
+                ("", "Código vacío", null), ("L-VIEJO", "Lote ya cerrado", LotStatus.Closed),
+            },
+            pending.Bins.Select(b => (b.LotCode, b.ReviewReason, b.LotStatus)));
+    }
+
+    [Fact]
     public async Task Inbound_bins_carry_the_plc_request_id_when_the_v1_contract_sent_it()
     {
         // Con el requestId, el mecatrónico ubica en su log o en su CSV el bin que ve en el dashboard.

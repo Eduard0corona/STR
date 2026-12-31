@@ -63,11 +63,12 @@ public sealed record RecentOutboundBin(
 
 /// <summary>
 /// Una lectura de entrada que espera que el operador la libere o la rechace. Con el RequestId del PLC, el operador y el
-/// mecatrónico hablan del mismo bin que el PLC tiene detenido.
+/// mecatrónico hablan del mismo bin que el PLC tiene detenido. LotStatus es cómo está su lote ahora (null, sin registrar):
+/// el motivo se guardó al leerlo, y si alguien lo registró después, el bin ya se puede liberar.
 /// </summary>
 public sealed record PendingReviewBin(
     long Id, string Station, string? RequestId, string LotCode, InboundBinStatus Status, string? ReviewReason,
-    decimal? NetWeightKg, DateTimeOffset ReadAt);
+    decimal? NetWeightKg, DateTimeOffset ReadAt, LotStatus? LotStatus);
 
 public sealed record PendingReview(int Total, IReadOnlyList<PendingReviewBin> Bins);
 
@@ -279,7 +280,8 @@ public sealed class TraceabilityQueries(StrDbContext db)
             .OrderBy(b => b.Id)
             .Take(limit)
             .Select(b => new PendingReviewBin(
-                b.Id, b.Station, b.RequestId, b.LotCode, b.Status, b.ReviewReason, b.NetWeightKg, b.ReadAt))
+                b.Id, b.Station, b.RequestId, b.LotCode, b.Status, b.ReviewReason, b.NetWeightKg, b.ReadAt,
+                db.Lots.Where(l => l.Code == b.LotCode).Select(l => (LotStatus?)l.Status).FirstOrDefault()))
             .ToListAsync(ct);
         return new PendingReview(total, bins);
     }

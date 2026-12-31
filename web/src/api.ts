@@ -47,7 +47,11 @@ export type OutboundBin = {
 };
 
 /** Todas las lecturas en revisión, de la más vieja a la más nueva; `bins` trae como máximo las 100 primeras. */
-export type PendingReview = { total: number; bins: Omit<InboundBin, "reviewedBy">[] };
+export type PendingReview = {
+  total: number;
+  /** `lotStatus`: cómo está el lote ahora; null, sin registrar. El motivo es de cuando se leyó el bin. */
+  bins: (Omit<InboundBin, "reviewedBy"> & { lotStatus: Lot["status"] | null })[];
+};
 
 /** Un peso de recepción que no quedó en ningún bin. readRequestId: la lectura que dice el PLC (contrato v1). */
 /** Una decisión del botón del panel que llegó antes que su lectura y la sigue esperando. */

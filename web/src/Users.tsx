@@ -9,16 +9,7 @@ import {
   setUserRoles,
   type UserRow,
 } from "./api";
-import { fullDate } from "./format";
-
-export const ROLE_LABEL: Record<string, string> = {
-  Operador: "Operador",
-  Supervisor: "Supervisor",
-  Calidad: "Calidad",
-  Duenos: "Dueños",
-  Soporte: "Soporte",
-  Admin: "Administrador",
-};
+import { ROLE_LABEL, fullDate } from "./format";
 
 const messageOf = (e: unknown) =>
   e instanceof ApiError && e.errors.length > 0 ? e.errors.join(" ") : e instanceof Error ? e.message : "No se pudo completar";

@@ -124,6 +124,7 @@ function Dashboard({ me, session }: { me: Me; session: Session }) {
               data={data}
               openTrace={traceable ? openTrace : undefined}
               onLotRegistered={registersLots ? refreshBackground : undefined}
+              seesTechnical={technical}
             />
           ) : (
             !error && <p className="hint">Cargando…</p>

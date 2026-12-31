@@ -181,4 +181,3 @@ select { width: auto; max-width: 100%; }
 .device-list li.revoked { opacity: 0.6; }
 .device-form { display: grid; gap: 8px; max-width: 28rem; }
 .screen-leave { margin-left: auto; }
-.screen-status { margin: 0 0 8px; }

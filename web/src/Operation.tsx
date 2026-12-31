@@ -12,6 +12,8 @@ type Props = {
   openTrace?: (kind: TraceKind, code: string) => void;
   /** Solo con el rol Supervisor (`POST /api/lots`): sin él no se muestra el registro de lotes. */
   onLotRegistered?: () => void;
+  /** Sin él, el aviso de eventos fallidos no lleva enlace: el rol no ve Técnico, y la pestaña lo dejaría aquí mismo. */
+  seesTechnical?: boolean;
 };
 
 /** Un código que lleva a su trazabilidad. Vacío, no hay nada que buscar. */
@@ -47,7 +49,7 @@ function ReviewCard({ bin }: { bin: PendingBin }) {
 }
 
 /** Lo que el operador necesita ver y atender en la línea. */
-export default function Operation({ data, openTrace, onLotRegistered }: Props) {
+export default function Operation({ data, openTrace, onLotRegistered, seesTechnical }: Props) {
   const active = data.activeLots;
   const pending = data.pendingReview;
 
@@ -79,7 +81,8 @@ export default function Operation({ data, openTrace, onLotRegistered }: Props) {
 
       {data.inboxFailed.length > 0 && (
         <p className="msg bad">
-          Hay eventos que no se pudieron procesar. <a href="#/tecnico">Ver en Técnico</a>
+          Hay eventos que no se pudieron procesar.{" "}
+          {seesTechnical ? <a href="#/tecnico">Ver en Técnico</a> : "Avisa a Soporte."}
         </p>
       )}
 
@@ -204,7 +207,9 @@ export default function Operation({ data, openTrace, onLotRegistered }: Props) {
           </div>
           {data.lots.length === 0 && (
             <p className="hint">
-              Sin lotes. Por ahora se registran en el <a href="#/simulador">Simulador</a>, paso 0.
+              {onLotRegistered
+                ? "Sin lotes todavía. Regístralos aquí mismo, en «Registrar lote»."
+                : "Sin lotes todavía. Los registra un supervisor en Operación."}
             </p>
           )}
         </section>

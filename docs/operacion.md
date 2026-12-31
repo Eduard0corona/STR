@@ -54,6 +54,9 @@ decide con el botón del panel de Rochin: si presiona continuar, el bin sigue; s
 | Lote no registrado | El lote no existía en STR cuando se leyó. No presiones continuar: sácalo de la línea a mano. Si se presiona y el lote sigue sin registrarse, STR no lo crea: registra el bin como rechazado y avisa que hay que sacarlo. Si alguien registró el lote antes, el bin se libera en él. Si el PLC no recibió la respuesta de STR (ver abajo), el bin entró a la línea y no se saca. |
 | Lote ya cerrado | El lote ya terminó. Hoy, continuar reabre el lote: hazlo solo si de verdad sigue ese lote (pregunta E15, sin decidir). |
 
+El monitor de la línea (ADR 0029) pone la acción junto a cada bin detenido, según esta tabla y cómo está el lote en ese
+momento: si un supervisor lo registra después, cambia a «Ya está registrado: revísalo y continúa».
+
 Si el panel rechaza un bin que STR había validado (la respuesta de STR no le llegó al PLC), STR lo registra rechazado y
 avisa. Una segunda decisión para un bin ya decidido no cambia nada, y también se avisa. Una decisión cuya lectura no ha
 llegado se ve en la vista Técnico, «Decisiones del panel sin lectura», hasta que llega; si se queda ahí, esa lectura no
@@ -180,6 +183,9 @@ administrador entra en esa PC con su usuario y, en Usuarios, «Pantallas de la p
 si estaba revocada, da de alta otra con otro nombre (por ejemplo «Recepción 1 (2)»): el nombre de una revocada no se
 reutiliza, para que la bitácora no confunda las dos. Que alguien entre con su propio usuario en esa PC deja abierta su sesión, con sus
 permisos, a quien pase: para eso están las pantallas (ADR 0024).
+
+**Un monitor de la línea dice «Sin conexión».** No alcanza a STR, y lo que muestra puede ser viejo: la línea se revisa a
+simple vista mientras tanto. Vuelve solo. Si no, revisa la red de esa PC y que el servicio esté corriendo.
 
 **Una pantalla que ya no se usa, o una PC que se perdió.** En Usuarios, «Pantallas de la planta», «Revocar»: sale en
 su siguiente consulta y deja de recibir el tiempo real. No se borra; la bitácora sigue diciendo cuál fue.

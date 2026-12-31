@@ -154,7 +154,7 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (642 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
+- `dotnet test Str.slnx` pasa completo (643 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
@@ -249,7 +249,9 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
   la de la pantalla: persistente, sin cierre por falta de uso, 30 días. Entra con un rol por vista
   (`Pantalla:operacion`, `Pantalla:salud`) y no cambia nada; `GET /api/health` le da solo el nombre y el color de cada componente, sin su mensaje.
   Revocarla la saca en su siguiente consulta y cierra su tiempo real (`StrUserIdProvider` agrupa sus conexiones como
-  `device:id`). Tabla `devices`, nombre `UNIQUE`.
+  `device:id`). Tabla `devices`, nombre `UNIQUE`. En ellas Operación es el monitor de la línea (`LineMonitor`, ADR 0029),
+  para leerlo de lejos: los 6 bins detenidos más viejos, con qué hacer según cómo está su lote ahora (`lotStatus` en
+  `pendingReview`), sin tablas y sin bajar la página; sin conexión no afirma que no haya nada detenido.
 - Temas de color (ADR 0028): seis, uno para toda la planta, que elige el rol `Duenos` en la vista «Apariencia»
   (`PUT /api/theme`, política `ChooseTheme`), con vista previa y en la bitácora. Se guarda en `plant_theme`, de una sola
   fila; `GET /api/theme` no pide sesión, porque el inicio de sesión también lleva el tema. Las pantallas abiertas cambian
