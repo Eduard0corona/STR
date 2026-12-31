@@ -369,9 +369,8 @@ public static class Endpoints
         {
             if (from is not { } f || to is not { } t || t <= f || t - f > MaxSummaryPeriod)
                 return Results.BadRequest(new { error = "El resumen es de un día: manda from y to, con 25 horas como máximo." });
-            var day = await queries.DayAsync(f, t, MaxSummaryLots, options.ErpDestination, ct);
-            // «log» no es un ERP: solo escribe en el log. Decir «enviado al ERP» sería falso (E10).
-            return Results.Ok(new { day, erpConnected = options.ErpDestination != "log" });
+            var day = await queries.DayAsync(f, t, MaxSummaryLots, ct);
+            return Results.Ok(new { day, erpConnected = options.ErpDestination != ErpMessages.LogDestination });
         }).RequireAuthorization(Policies.Summary);
 
         // Salud de cada componente, huecos en que STR no corrió y configuración sin secretos. No llama al Sizer ni al

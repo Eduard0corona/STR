@@ -30,6 +30,9 @@ cuánta fruta trae de cada lote, no de qué bin de entrada salió.
 - El estado del envío al ERP se lee del outbox por la clave de idempotencia del bin (`ErpMessages.KeyFor`), que
   ahora comparten el servicio y la consulta: esperando pack, sin peso (no se envía), en cola (con intentos y último
   error) o enviado. Con varios destinos cuenta como enviado cuando todos llegaron.
+- *Cambio del 31 de diciembre de 2026:* el destino `log` no es un ERP. Un bin cuyo mensaje solo se escribió en el log de
+  STR sale como «sin ERP conectado» (`ErpState.LogOnly`) y no cuenta como enviado, tampoco después de conectar un ERP.
+  Antes decía «enviado».
 
 ## Consecuencias
 - El peso de entrada de un lote hereda el defecto conocido del peso (README, «Pendientes»): si un peso cayó en la

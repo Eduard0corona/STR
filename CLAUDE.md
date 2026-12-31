@@ -255,7 +255,8 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
 - Resumen del día (ADR 0030), donde entra el rol `Duenos`: kilos que entraron, kilos empacados, bins de salida, bins
   detenidos y los lotes con actividad (`GET /api/summary/day`, política `Summary`). El día lo manda el navegador. Los
   totales de cada lote son de todo el lote y salen de `LotAsync`, los mismos de Trazabilidad. Mientras el destino del ERP
-  sea `log`, dice que el ERP no está conectado; después, solo cuenta lo enviado al destino configurado. Las cifras son una primera versión, por confirmar con los dueños.
+  sea `log`, dice que el ERP no está conectado. Un envío que solo fue al `log` nunca cuenta como enviado,
+  ni aquí ni en Trazabilidad u Operación («sin ERP conectado», `ErpState.LogOnly`). Las cifras son una primera versión, por confirmar con los dueños.
 - Temas de color (ADR 0028): seis, uno para toda la planta, que elige el rol `Duenos` en la vista «Apariencia»
   (`PUT /api/theme`, política `ChooseTheme`), con vista previa y en la bitácora. Se guarda en `plant_theme`, de una sola
   fila; `GET /api/theme` no pide sesión, porque el inicio de sesión también lleva el tema. Las pantallas abiertas cambian

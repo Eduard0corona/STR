@@ -285,7 +285,7 @@ export const simulatePack = (outletId: number, fruitCount: number, weightKg: num
 
 // ---------- Trazabilidad ----------
 
-export type ErpState = "NoPack" | "NoWeight" | "NotQueued" | "Queued" | "Sent";
+export type ErpState = "NoPack" | "NoWeight" | "NotQueued" | "LogOnly" | "Queued" | "Sent";
 export type ErpStatus = { state: ErpState; attempts: number; sentAt: string | null; lastError: string | null };
 
 export type InboundBinRow = {

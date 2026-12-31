@@ -228,6 +228,10 @@ rechazado o sin peso no suma, y la tarjeta dice cuántos no tienen peso. Lo empa
 cuando STR lo recibió: un pack recuperado después de una caída cuenta el día en que se recuperó. Si STR no corrió en parte
 del día, el Resumen lo avisa. El detalle de cada lote está en Trazabilidad, con los mismos totales (ADR 0030).
 
+**Un bin de salida dice «sin ERP conectado».** Cuando se completó, STR no tenía un ERP a dónde mandarlo y solo lo escribió
+en su log. Es lo normal mientras no se defina el destino (E10), y no hay nada que hacer en la línea. Al conectar el ERP,
+STR manda los bins nuevos; los de antes se quedan así, y si hay que pasarlos es una decisión aparte.
+
 **El dashboard cambió de colores.** Un dueño eligió otro tema en su vista «Apariencia», y se aplica a toda la planta
 (ADR 0028). La Bitácora dice quién y cuándo, con la acción «Cambió el tema de la planta». Verde, ámbar y rojo quieren
 decir lo mismo en todos los temas.

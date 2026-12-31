@@ -20,7 +20,8 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
     private static readonly DateTimeOffset T0 = new(2026, 12, 3, 8, 0, 0, TimeSpan.Zero);
 
     private readonly FakeSizerGateway _sizer = new();
-    private TraceabilityOptions _options = new();
+    // Un ERP de verdad: con el destino por omisión, el log, ningún bin cuenta como enviado.
+    private TraceabilityOptions _options = new() { ErpDestination = "sap" };
 
     public Task InitializeAsync() => pg.ResetAsync();
 
@@ -360,8 +361,7 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
 
     private static readonly DateTimeOffset Midnight = new(2026, 12, 3, 0, 0, 0, TimeSpan.Zero);
 
-    private Task<DaySummary> Day(DateTimeOffset from, int maxLots = 50, string erp = "log") =>
-        Query(q => q.DayAsync(from, from.AddDays(1), maxLots, erp, Ct));
+    private Task<DaySummary> Day(DateTimeOffset from, int maxLots = 50) => Query(q => q.DayAsync(from, from.AddDays(1), maxLots, Ct));
 
     [Fact]
     public async Task A_day_counts_only_the_fruit_that_entered_the_line()
@@ -464,6 +464,7 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
     [Fact]
     public async Task After_connecting_the_erp_the_bins_that_only_went_to_the_log_do_not_count_as_sent()
     {
+        _options = new TraceabilityOptions();
         await Lot("L-001");
         await InboundBin("L-001", 800m, 0);
         await Pack(900, 1, (7, "L-001", 1800, 380m));
@@ -474,11 +475,20 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
         await OutboundBin("BIN-SAP", 1, 382m);
         await MarkAllSent();
 
-        var day = await Day(Midnight, erp: "sap");
+        var day = await Day(Midnight);
 
         Assert.Equal((2, 1), (day.OutboundBins, day.SentToErp));
         // También en el lote: si no, diría «Todo en el ERP».
         Assert.Equal((2, 1), (Assert.Single(day.Lots).Totals.OutboundBins, day.Lots[0].Totals.SentToErp));
+        // Trazabilidad y Operación dicen lo mismo de cada bin.
+        var log = Assert.Single(await Query(q => q.OutboundBinAsync("BIN-LOG", Ct))).Erp;
+        var sap = Assert.Single(await Query(q => q.OutboundBinAsync("BIN-SAP", Ct))).Erp;
+        Assert.Equal(new ErpStatus(ErpState.LogOnly, 0, null, null), log);
+        Assert.Equal(ErpState.Sent, sap.State);
+        Assert.Equal(1, (await Query(q => q.LotAsync("L-001", Ct)))!.Totals.SentToErp);
+        Assert.Equal(
+            new[] { ("BIN-SAP", ErpState.Sent), ("BIN-LOG", ErpState.LogOnly) },
+            (await Query(q => q.RecentOutboundBinsAsync(10, Ct))).Select(b => (b.BinCode, b.Erp.State)));
     }
 
     [Fact]

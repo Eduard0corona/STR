@@ -5,8 +5,11 @@ using Str.Infrastructure.Persistence;
 
 namespace Str.Infrastructure.Queries;
 
-/// <summary>Dónde está el envío al ERP de un bin de salida.</summary>
-public enum ErpState { NoPack, NoWeight, NotQueued, Queued, Sent }
+/// <summary>
+/// Dónde está el envío al ERP de un bin de salida. LogOnly: cuando se completó no había un ERP conectado y su mensaje solo
+/// se escribió en el log de STR; no está en ningún ERP.
+/// </summary>
+public enum ErpState { NoPack, NoWeight, NotQueued, LogOnly, Queued, Sent }
 
 public sealed record ErpStatus(ErpState State, int Attempts, DateTimeOffset? SentAt, string? LastError);
 
@@ -159,11 +162,10 @@ public sealed class TraceabilityQueries(StrDbContext db)
     }
 
     /// <summary>El lote con sus bins de entrada, los packs donde aparece y adónde fue su fruta. Null si no hay nada.</summary>
-    public Task<LotTrace?> LotAsync(string code, CancellationToken ct) => LotAsync(code.Trim(), erpDestination: null, ct);
+    public Task<LotTrace?> LotAsync(string code, CancellationToken ct) => ExactLotAsync(code.Trim(), ct);
 
     // code, tal cual: el Sizer puede mandar un nombre con espacios, y recortado no se encontrarían sus packs.
-    // erpDestination: null, los envíos a cualquier destino; si no, solo los de ese (ver ErpStatusesAsync).
-    private async Task<LotTrace?> LotAsync(string code, string? erpDestination, CancellationToken ct)
+    private async Task<LotTrace?> ExactLotAsync(string code, CancellationToken ct)
     {
         var lot = await db.Lots.AsNoTracking().FirstOrDefaultAsync(l => l.Code == code, ct);
         var batchId = lot?.SizerBatchId;
@@ -187,7 +189,7 @@ public sealed class TraceabilityQueries(StrDbContext db)
         if (lot is null && mine.Count == 0 && inbound.Count == 0) return null;
 
         var bins = mine.Where(x => x.Pack.OutboundBin != null).Select(x => x.Pack.OutboundBin!).ToList();
-        var erp = await ErpStatusesAsync(bins, ct, erpDestination);
+        var erp = await ErpStatusesAsync(bins, ct);
 
         var lotPacks = mine.Select(x =>
         {
@@ -230,12 +232,7 @@ public sealed class TraceabilityQueries(StrDbContext db)
     /// El resumen de un periodo [from, to), que quien llama hace de un día. Los lotes van con los activos primero y luego
     /// los que tuvieron actividad más reciente. Sus totales salen de LotAsync: son los de Trazabilidad.
     /// </summary>
-    /// <param name="erpDestination">
-    /// El destino configurado hoy. Solo cuentan los envíos a él: al conectar el ERP, los bins que antes solo se escribieron
-    /// en el log no están en el ERP, aunque su mensaje del outbox esté procesado.
-    /// </param>
-    public async Task<DaySummary> DayAsync(
-        DateTimeOffset from, DateTimeOffset to, int maxLots, string erpDestination, CancellationToken ct)
+    public async Task<DaySummary> DayAsync(DateTimeOffset from, DateTimeOffset to, int maxLots, CancellationToken ct)
     {
         // timestamptz solo acepta UTC.
         (from, to) = (from.ToUniversalTime(), to.ToUniversalTime());
@@ -255,7 +252,7 @@ public sealed class TraceabilityQueries(StrDbContext db)
         var outbound = await db.OutboundBins.AsNoTracking()
             .Where(b => b.ReadAt >= from && b.ReadAt < to)
             .ToListAsync(ct);
-        var erp = await ErpStatusesAsync(outbound, ct, erpDestination);
+        var erp = await ErpStatusesAsync(outbound, ct);
 
         // Una lectura «No read» que llegó del CSV entró sin código: cuenta en los kilos del día, pero no es de ningún lote.
         var codes = entered.Select(b => (b.Code, At: b.ReadAt))
@@ -267,7 +264,7 @@ public sealed class TraceabilityQueries(StrDbContext db)
         var active = (await ActiveLotsAsync(ct)).Select(l => l.Code).ToHashSet();
         var lots = new List<DayLot>();
         foreach (var (code, _) in codes.OrderByDescending(c => active.Contains(c.Code)).ThenByDescending(c => c.LastAt).Take(maxLots))
-            if (await LotAsync(code, erpDestination, ct) is { } lot)
+            if (await ExactLotAsync(code, ct) is { } lot)
                 lots.Add(new DayLot(lot.Code, lot.Lot?.Status, lot.Totals));
 
         return new DaySummary(
@@ -415,24 +412,22 @@ public sealed class TraceabilityQueries(StrDbContext db)
                 d.Id, d.Station, d.ReadRequestId, d.Released, d.Operator, d.DecidedAt, d.Outcome, d.Note!))
             .ToListAsync(ct);
 
-    // Con destination, solo cuentan los envíos a ese destino; sin él, los de todos.
-    private async Task<Dictionary<long, ErpStatus>> ErpStatusesAsync(
-        IReadOnlyCollection<OutboundBin> bins, CancellationToken ct, string? destination = null)
+    private async Task<Dictionary<long, ErpStatus>> ErpStatusesAsync(IReadOnlyCollection<OutboundBin> bins, CancellationToken ct)
     {
         var keys = bins.Select(b => ErpMessages.KeyFor(b.PublicId)).ToList();
         List<OutboxMessage> messages = keys.Count == 0 ? []
-            : await db.Outbox.AsNoTracking()
-                .Where(m => keys.Contains(m.IdempotencyKey) && (destination == null || m.Destination == destination))
-                .ToListAsync(ct);
+            : await db.Outbox.AsNoTracking().Where(m => keys.Contains(m.IdempotencyKey)).ToListAsync(ct);
 
         return bins.ToDictionary(b => b.Id, b =>
         {
             if (b.PackId is null) return new ErpStatus(ErpState.NoPack, 0, null, null);
             if (b.NetWeightKg is null) return new ErpStatus(ErpState.NoWeight, 0, null, null);
             var key = ErpMessages.KeyFor(b.PublicId);
-            // Un envío por destino: cuenta como enviado cuando todos llegaron.
-            var sent = messages.Where(m => m.IdempotencyKey == key).ToList();
-            if (sent.Count == 0) return new ErpStatus(ErpState.NotQueued, 0, null, null);
+            var all = messages.Where(m => m.IdempotencyKey == key).ToList();
+            if (all.Count == 0) return new ErpStatus(ErpState.NotQueued, 0, null, null);
+            // Un envío por destino: cuenta como enviado cuando todos llegaron. El log no es un destino de verdad.
+            var sent = all.Where(m => m.Destination != ErpMessages.LogDestination).ToList();
+            if (sent.Count == 0) return new ErpStatus(ErpState.LogOnly, 0, null, null);
             var pending = sent.Where(m => m.ProcessedAt is null).ToList();
             return pending.Count == 0
                 ? new ErpStatus(ErpState.Sent, sent.Max(m => m.Attempts), sent.Max(m => m.ProcessedAt), null)
