@@ -39,7 +39,8 @@ public static class SizerPacks
             .ToList();
 
         if (merged.Count == 0)
-            merged.Add(new PackLotData(batchId, e.Arg("BatchName") ?? "", fruitCount, weightKg));
+            // Recortado, como los de la lista (Split): con un espacio de más no coincidiría con el lote de STR.
+            merged.Add(new PackLotData(batchId, e.Arg("BatchName")?.Trim() ?? "", fruitCount, weightKg));
 
         return new PackCompleted(
             e.Arg("BatchGuid") ?? "",
