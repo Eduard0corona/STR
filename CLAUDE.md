@@ -154,7 +154,7 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (643 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
+- `dotnet test Str.slnx` pasa completo (668 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
@@ -252,6 +252,10 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
   `device:id`). Tabla `devices`, nombre `UNIQUE`. En ellas Operación es el monitor de la línea (`LineMonitor`, ADR 0029),
   para leerlo de lejos: los 6 bins detenidos más viejos, con qué hacer según cómo está su lote ahora (`lotStatus` en
   `pendingReview`), sin tablas y sin bajar la página; sin conexión no afirma que no haya nada detenido.
+- Resumen del día (ADR 0030), donde entra el rol `Duenos`: kilos que entraron, kilos empacados, bins de salida, bins
+  detenidos y los lotes con actividad (`GET /api/summary/day`, política `Summary`). El día lo manda el navegador. Los
+  totales de cada lote son de todo el lote y salen de `LotAsync`, los mismos de Trazabilidad. Mientras el destino del ERP
+  sea `log`, dice que el ERP no está conectado; después, solo cuenta lo enviado al destino configurado. Las cifras son una primera versión, por confirmar con los dueños.
 - Temas de color (ADR 0028): seis, uno para toda la planta, que elige el rol `Duenos` en la vista «Apariencia»
   (`PUT /api/theme`, política `ChooseTheme`), con vista previa y en la bitácora. Se guarda en `plant_theme`, de una sola
   fila; `GET /api/theme` no pide sesión, porque el inicio de sesión también lleva el tema. Las pantallas abiertas cambian

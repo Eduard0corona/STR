@@ -91,6 +91,17 @@ public class SizerEventKeysTests
     private static SizerEvent Event(string name, long id, string? time, params (string Key, string Value)[] args) =>
         new(id, name, time, args.ToDictionary(a => a.Key, a => a.Value, StringComparer.OrdinalIgnoreCase));
 
+    [Theory]
+    [InlineData("BatchNames", "7")]
+    [InlineData("BatchName", "")]
+    public void The_lot_name_of_a_pack_comes_without_extra_spaces(string arg, string batchIds)
+    {
+        // Con la lista de lotes y sin ella: el nombre tiene que coincidir con el código del lote en STR.
+        var e = Event("PackComplete", 15, "t1", ("BatchId", "7"), ("BatchIds", batchIds), (arg, " L-050 "));
+
+        Assert.Equal("L-050", Assert.Single(SizerPacks.ToPackCompleted(e).Lots).BatchName);
+    }
+
     [Fact]
     public void Pack_key_uses_batch_guid_and_pack_id()
     {

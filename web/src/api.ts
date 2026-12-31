@@ -364,6 +364,31 @@ export const traceOutboundBin = (code: string) =>
   getJson<BinTrace>(`/api/trace/outbound-bin?code=${encodeURIComponent(code)}`);
 export const traceLot = (code: string) => getJson<LotTrace>(`/api/trace/lot?code=${encodeURIComponent(code)}`);
 
+// ---------- Resumen del día ----------
+
+/** Un lote con actividad en el día; sus totales son de todo el lote. status null: no está registrado en STR. */
+export type DayLot = { code: string; status: Lot["status"] | null; totals: LotTrace["totals"] };
+
+export type DaySummary = {
+  day: {
+    inboundBins: number;
+    inboundKg: number;
+    inboundWithoutWeight: number;
+    packs: number;
+    packedKg: number;
+    outboundBins: number;
+    sentToErp: number;
+    /** Puede ser mayor que `lots`, que trae los 50 primeros. */
+    lotCount: number;
+    lots: DayLot[];
+    downtime: LotTrace["downtime"];
+  };
+  /** false mientras los envíos solo se escriben en el log de STR (E10). */
+  erpConnected: boolean;
+};
+export const getDaySummary = (from: Date, to: Date, background = false) =>
+  request<DaySummary>(`/api/summary/day?from=${from.toISOString()}&to=${to.toISOString()}`, { background });
+
 // Panel «Eventos del Sizer»: lo que llegó del Sizer, leído del inbox de STR.
 export type InboxState = "Pending" | "Retrying" | "Abandoned" | "Processed";
 export type PackOutcome = "Registered" | "OutletWithoutBin" | "NotProcessedYet" | "NotRegistered";

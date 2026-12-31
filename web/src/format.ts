@@ -37,6 +37,13 @@ const hourAndMinute = new Intl.DateTimeFormat(LOCALE, { hour: "2-digit", minute:
 /** El reloj de una pantalla de la línea. */
 export const clock = (d: Date) => hourAndMinute.format(d);
 
+const longDay = new Intl.DateTimeFormat(LOCALE, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+/** «Hoy, jueves, 31 de diciembre de 2026»; otro día, sin el «Hoy». */
+export function dayName(d: Date): string {
+  const name = longDay.format(d);
+  return sameDay(d, new Date()) ? `Hoy, ${name}` : name[0].toUpperCase() + name.slice(1);
+}
+
 /** Fecha y hora completas, para el detalle de la trazabilidad. */
 export const fullDate = (iso: string | null) => (iso ? full.format(new Date(iso)) : "");
 

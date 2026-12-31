@@ -7,6 +7,7 @@ import Login from "./Login";
 import Operation from "./Operation";
 import Screen from "./Screen";
 import Simulator from "./Simulator";
+import Summary from "./Summary";
 import Technical from "./Technical";
 import Trace, { type TraceKind, type TraceRequest } from "./Trace";
 import { useOverview } from "./useOverview";
@@ -46,6 +47,8 @@ function Dashboard({ me, session }: { me: Me; session: Session }) {
   );
   const { status, data, error, warning, refresh, refreshBackground, clearWarning } = useOverview();
   const { view, go } = useView(allowed);
+  // Lo último que se supo puede ser viejo: con esto el Resumen no dice «Nada en revisión» sin saberlo (como el ADR 0029).
+  const stale = error !== null || status === "reconectando" || status === "desconectado";
   const technical = allowed.includes("tecnico");
   const traceable = allowed.includes("trazabilidad");
   // El mismo rol que pide POST /api/lots (Policies.RegisterLots).
@@ -118,6 +121,11 @@ function Dashboard({ me, session }: { me: Me; session: Session }) {
         )}
 
         {/* Las vistas se quedan montadas: al cambiar de pestaña no se pierde una búsqueda ni lo escrito en el simulador. */}
+        {allowed.includes("resumen") && (
+          <div className="view" hidden={view !== "resumen"}>
+            <Summary active={view === "resumen"} pendingReview={stale ? null : (data?.pendingReview.total ?? null)} openTrace={openTrace} />
+          </div>
+        )}
         <div className="view" hidden={view !== "operacion"}>
           {data ? (
             <Operation

@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState } from "react";
  * pestaña es comodidad: quien decide es la API, que contesta 403 a quien no tiene el rol.
  */
 export const VIEWS = [
+  // Primera: es donde entra un dueño. Los demás roles no la ven y siguen entrando a Operación.
+  { id: "resumen", label: "Resumen", roles: ["Duenos"] },
   { id: "operacion", label: "Operación", roles: ["Operador", "Supervisor", "Calidad", "Duenos", "Soporte", "Admin"] },
   { id: "trazabilidad", label: "Trazabilidad", roles: ["Supervisor", "Calidad", "Duenos", "Soporte", "Admin"] },
   { id: "tecnico", label: "Técnico", roles: ["Soporte", "Admin"] },

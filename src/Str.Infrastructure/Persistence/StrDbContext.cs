@@ -143,6 +143,8 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
             e.Property(x => x.NetWeightKg).HasPrecision(12, 3);
             e.HasOne(x => x.Lot).WithMany().HasForeignKey(x => x.LotId);
             e.HasIndex(x => new { x.Station, x.Status });
+            // El resumen del día (ADR 0030) busca por fecha en estas tres tablas, que solo crecen.
+            e.HasIndex(x => x.ReadAt);
             // Una lectura por id del PLC y estación: un request repetido nunca crea otro bin, aunque el inbox fallara.
             e.HasIndex(x => new { x.Station, x.RequestId }).IsUnique().HasFilter("request_id IS NOT NULL");
         });
@@ -188,6 +190,7 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
             // Un pack del Sizer se registra una sola vez.
             e.HasIndex(x => new { x.SizerBatchGuid, x.SizerPackId }).IsUnique();
             e.HasIndex(x => x.OutletId);
+            e.HasIndex(x => x.ReceivedAt);
         });
 
         b.Entity<PackLot>(e =>
@@ -205,6 +208,7 @@ public sealed class StrDbContext(DbContextOptions<StrDbContext> options)
             e.HasOne(x => x.Pack).WithOne(p => p.OutboundBin).HasForeignKey<OutboundBin>(x => x.PackId);
             e.HasIndex(x => x.PublicId).IsUnique();
             e.HasIndex(x => x.OutletId);
+            e.HasIndex(x => x.ReadAt);
         });
 
         b.Entity<ServiceRun>(e =>
