@@ -213,9 +213,13 @@ quién lo decidió queda en el bin, con el operador que mande el PLC o «panel d
 Trazabilidad. La decisión tal como llegó queda en `reception_decisions`. La Bitácora no la registra.
 
 **¿Quién hizo algo en STR?** La vista Bitácora, para Calidad, Dueños y Admin: inicios de sesión, contraseñas, lotes
-registrados y cambios de usuarios, con filtros por usuario, acción y fechas. STR no tiene forma de cambiar ni borrar
+registrados, cambios de usuarios y cambios del tema, con filtros por usuario, acción y fechas. STR no tiene forma de cambiar ni borrar
 una entrada, y la base rechaza `UPDATE` y `DELETE` sobre la tabla. Quien tenga acceso de administrador a PostgreSQL sí
 podría vaciarla: protege esa contraseña.
+
+**El dashboard cambió de colores.** Un dueño eligió otro tema en su vista «Apariencia», y se aplica a toda la planta
+(ADR 0028). La Bitácora dice quién y cuándo, con la acción «Cambió el tema de la planta». Verde, ámbar y rojo quieren
+decir lo mismo en todos los temas.
 
 **Sospecho que alguien usa mi sesión.** Cambia tu contraseña (menú con tu nombre): las demás sesiones con la contraseña
 anterior se cierran. Un administrador logra lo mismo dándote una contraseña temporal.

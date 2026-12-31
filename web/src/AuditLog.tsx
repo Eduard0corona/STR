@@ -17,6 +17,7 @@ const ACTION_LABEL: Record<string, string> = {
   "device-created": "Dio de alta una pantalla",
   "device-registered": "Registró una pantalla en un navegador",
   "device-revoked": "Revocó una pantalla",
+  "theme-changed": "Cambió el tema de la planta",
 };
 
 /** Las fechas del filtro son del día local completo: «hasta el 17» incluye todo el 17. */

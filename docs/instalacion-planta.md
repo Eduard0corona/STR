@@ -275,9 +275,9 @@ con una contraseña temporal, que cada quien cambia al entrar. Qué ve cada rol 
 | Operador | Operación |
 | Supervisor | Operación, con el panel «Registrar lote», y Trazabilidad |
 | Calidad | Operación, Trazabilidad y Bitácora |
-| Duenos | Operación, Trazabilidad y Bitácora |
+| Duenos | Operación, Trazabilidad, Bitácora y Apariencia, donde elige el tema de color de toda la planta |
 | Soporte | Operación, Trazabilidad, Técnico y, si está encendido, Simulador |
-| Admin | Todas: lo de Soporte, más Usuarios y Bitácora |
+| Admin | Lo de Soporte, más Usuarios y Bitácora |
 
 Registrar lotes pide el rol Supervisor. Mientras el ERP no dé los lotes, así es como entran a STR (E1, E17).
 

@@ -34,6 +34,7 @@ public static class Endpoints
         UserAdminEndpoints.Map(app);
         DeviceEndpoints.Map(app);
         AuditEndpoints.Map(app);
+        ThemeEndpoints.Map(app);
         SimulatorEndpoints.Map(app);
         if (app.Environment.IsDevelopment()) MapSimulation(app);
         // Sin sesión no hay tiempo real: los avisos dicen qué bins y lotes cambian.

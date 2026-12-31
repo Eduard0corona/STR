@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Me } from "./api";
+import Appearance from "./Appearance";
 import AuditLog from "./AuditLog";
 import ChangePassword from "./ChangePassword";
 import Login from "./Login";
@@ -158,6 +159,11 @@ function Dashboard({ me, session }: { me: Me; session: Session }) {
         {allowed.includes("bitacora") && (
           <div className="view" hidden={view !== "bitacora"}>
             <AuditLog active={view === "bitacora"} />
+          </div>
+        )}
+        {allowed.includes("apariencia") && (
+          <div className="view" hidden={view !== "apariencia"}>
+            <Appearance active={view === "apariencia"} />
           </div>
         )}
       </main>

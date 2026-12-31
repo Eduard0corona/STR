@@ -7,11 +7,12 @@
  */
 @layer theme, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
+@import "./themes.css" layer(components);
 @import "./app.css" layer(components);
 @import "tailwindcss/utilities.css" layer(utilities);
 
 /*
- * Los colores salen de las variables de app.css, para tener una sola paleta: bg-surface, text-muted, border-rule…
+ * Los colores salen de las variables de themes.css: bg-surface, text-muted, border-rule… cambian solos con el tema.
  * La paleta de Tailwind se quita a propósito: un bg-blue-500 no cambiaría con el tema.
  */
 @theme inline {
@@ -21,8 +22,9 @@
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-rule: var(--rule);
+  --color-control: var(--control);
   --color-accent: var(--accent);
-  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
   --color-warn: var(--warn);

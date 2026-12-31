@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HubConnectionBuilder, HubConnectionState, LogLevel } from "@microsoft/signalr";
 import { getOverview, type Overview } from "./api";
+import { refreshTheme, themeChanged } from "./theme";
 
 export type ConnectionStatus = "conectando" | "conectado" | "reconectando" | "desconectado";
 
@@ -62,6 +63,7 @@ export function useOverview() {
     // y escucharlo aquí también pediría el overview dos veces.
     connection.on("changed", refreshBackground);
     connection.on("warning", (w: { message: string }) => setWarning(w.message));
+    connection.on("theme", (t: { theme: string }) => themeChanged(t.theme));
     // También se pide el overview: si la sesión ya no vale (usuario desactivado, pantalla revocada), el 401 lleva al
     // inicio de sesión, porque la reconexión ya no se rinde para avisarlo.
     connection.onreconnecting(() => {
@@ -72,6 +74,7 @@ export function useOverview() {
     connection.onreconnected(() => {
       setStatus("conectado");
       refreshBackground();
+      void refreshTheme();
     });
     // STR cierra la conexión cuando un administrador desactiva al usuario o le cambia los roles, y la reconexión
     // automática se rinde con un 401. Se vuelve a pedir el overview: si la sesión ya no vale, el 401 lleva al inicio de
@@ -90,6 +93,8 @@ export function useOverview() {
         .start()
         .then(() => {
           if (!cancelled) setStatus("conectado");
+          // Lo que cambió entre abrir la página y conectarse no llegó como aviso.
+          void refreshTheme();
         })
         .catch(() => {
           if (cancelled) return;

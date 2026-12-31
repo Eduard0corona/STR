@@ -42,4 +42,5 @@ public static class AuditActions
     public const string KeyRevoked = "key-revoked";
     public const string EquipmentRejected = "equipment-rejected";
     public const string SimulatorStep = "simulator-step";
+    public const string ThemeChanged = "theme-changed";
 }

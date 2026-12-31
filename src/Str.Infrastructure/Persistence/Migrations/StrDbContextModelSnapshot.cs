@@ -594,6 +594,42 @@ namespace Str.Infrastructure.Persistence.Migrations
                     b.ToTable("unlinked_weights", (string)null);
                 });
 
+            modelBuilder.Entity("Str.Infrastructure.Appearance.PlantTheme", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<string>("ChangedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("changed_by");
+
+                    b.Property<string>("Theme")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("theme");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("plant_theme", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_plant_theme_only_row", "id = 1");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Theme = "petroleo"
+                        });
+                });
+
             modelBuilder.Entity("Str.Infrastructure.Audit.AuditEntry", b =>
                 {
                     b.Property<long>("Id")
