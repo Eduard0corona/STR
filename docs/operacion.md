@@ -223,6 +223,11 @@ registrados, cambios de usuarios y cambios del tema, con filtros por usuario, ac
 una entrada, y la base rechaza `UPDATE` y `DELETE` sobre la tabla. Quien tenga acceso de administrador a PostgreSQL sí
 podría vaciarla: protege esa contraseña.
 
+**Los kilos del Resumen no son los que se esperaban.** Suma los bins que entraron a la línea ese día; uno en revisión,
+rechazado o sin peso no suma, y la tarjeta dice cuántos no tienen peso. Lo empacado es lo que pesó el Sizer, contado
+cuando STR lo recibió: un pack recuperado después de una caída cuenta el día en que se recuperó. Si STR no corrió en parte
+del día, el Resumen lo avisa. El detalle de cada lote está en Trazabilidad, con los mismos totales (ADR 0030).
+
 **El dashboard cambió de colores.** Un dueño eligió otro tema en su vista «Apariencia», y se aplica a toda la planta
 (ADR 0028). La Bitácora dice quién y cuándo, con la acción «Cambió el tema de la planta». Verde, ámbar y rojo quieren
 decir lo mismo en todos los temas.

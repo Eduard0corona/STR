@@ -243,6 +243,8 @@ namespace Str.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("LotId");
 
+                    b.HasIndex("ReadAt");
+
                     b.HasIndex("Station", "RequestId")
                         .IsUnique()
                         .HasFilter("request_id IS NOT NULL");
@@ -363,6 +365,8 @@ namespace Str.Infrastructure.Persistence.Migrations
                     b.HasIndex("PublicId")
                         .IsUnique();
 
+                    b.HasIndex("ReadAt");
+
                     b.ToTable("outbound_bins", (string)null);
                 });
 
@@ -415,6 +419,8 @@ namespace Str.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OutletId");
+
+                    b.HasIndex("ReceivedAt");
 
                     b.HasIndex("SizerBatchGuid", "SizerPackId")
                         .IsUnique();

@@ -23,6 +23,10 @@ public sealed record SimulatedPackRequest(int OutletId, int FruitCount, decimal 
 
 public static class Endpoints
 {
+    // 25 y no 24: el día en que cambia el horario puede durar una hora más.
+    private static readonly TimeSpan MaxSummaryPeriod = TimeSpan.FromHours(25);
+    private const int MaxSummaryLots = 50;
+
     public static void MapStrEndpoints(this WebApplication app)
     {
         MapHealth(app);
@@ -357,6 +361,18 @@ public static class Endpoints
                 ? Results.NotFound(new { error = $"No hay datos del lote {code.Trim()}." })
                 : Results.Ok(trace);
         }).RequireAuthorization(Policies.Trace);
+
+        // El resumen del día de los dueños (ADR 0030). El día lo manda el navegador, que sabe a qué hora empieza en la
+        // planta: el servidor puede estar en UTC. Con un tope, para que nadie pida un año entero de lotes.
+        app.MapGet("/api/summary/day", async (DateTimeOffset? from, DateTimeOffset? to, TraceabilityQueries queries,
+            TraceabilityOptions options, CancellationToken ct) =>
+        {
+            if (from is not { } f || to is not { } t || t <= f || t - f > MaxSummaryPeriod)
+                return Results.BadRequest(new { error = "El resumen es de un día: manda from y to, con 25 horas como máximo." });
+            var day = await queries.DayAsync(f, t, MaxSummaryLots, ct);
+            // «log» no es un ERP: solo escribe en el log. Decir «enviado al ERP» sería falso (E10).
+            return Results.Ok(new { day, erpConnected = options.ErpDestination != "log" });
+        }).RequireAuthorization(Policies.Summary);
 
         // Salud de cada componente, huecos en que STR no corrió y configuración sin secretos. No llama al Sizer ni al
         // PLC: lee la base de STR y lo que STR registró de sus propias llamadas, así que el dashboard puede refrescarlo.

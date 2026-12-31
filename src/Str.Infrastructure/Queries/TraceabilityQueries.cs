@@ -57,6 +57,20 @@ public sealed record LotTrace(
     string Code, LotInfo? Lot, InboundSummary Inbound, IReadOnlyList<LotPack> Packs, LotTotals Totals,
     IReadOnlyList<Downtime> Downtime);
 
+/// <summary>
+/// Un lote que tuvo actividad en el día. Los totales son de todo el lote, no del día: su fruta puede entrar un día y
+/// empacarse al siguiente, y comparar lo empacado con lo que entró solo dice algo sobre el lote completo.
+/// </summary>
+public sealed record DayLot(string Code, LotStatus? Status, LotTotals Totals);
+
+/// <summary>
+/// Lo que pasó en un día, para los dueños (ADR 0030). Los kilos que entraron son de los bins que entraron a la línea;
+/// InboundWithoutWeight son los que no suman porque no tienen peso. LotCount puede ser mayor que los lotes de Lots.
+/// </summary>
+public sealed record DaySummary(
+    int InboundBins, decimal InboundKg, int InboundWithoutWeight, int Packs, decimal PackedKg, int OutboundBins,
+    int SentToErp, int LotCount, IReadOnlyList<DayLot> Lots, IReadOnlyList<Downtime> Downtime);
+
 /// <summary>Un bin de salida reciente, con dónde va su envío al ERP.</summary>
 public sealed record RecentOutboundBin(
     long Id, string BinCode, int OutletId, decimal? NetWeightKg, DateTimeOffset ReadAt, long? PackId, ErpStatus Erp);
@@ -207,6 +221,52 @@ public sealed class TraceabilityQueries(StrDbContext db)
         var downtime = await ServiceRunGaps.OverlappingAsync(db, activity.Min(), to, ct);
 
         return new LotTrace(code, info, inbound, lotPacks, totals, downtime);
+    }
+
+    /// <summary>
+    /// El resumen de un periodo [from, to), que quien llama hace de un día. Los lotes van con los activos primero y luego
+    /// los que tuvieron actividad más reciente. Sus totales salen de <see cref="LotAsync"/>: son los de Trazabilidad.
+    /// </summary>
+    public async Task<DaySummary> DayAsync(DateTimeOffset from, DateTimeOffset to, int maxLots, CancellationToken ct)
+    {
+        // timestamptz solo acepta UTC.
+        (from, to) = (from.ToUniversalTime(), to.ToUniversalTime());
+
+        var read = await db.InboundBins.AsNoTracking()
+            .Where(b => b.ReadAt >= from && b.ReadAt < to)
+            .Select(b => new { Code = b.Lot != null ? b.Lot.Code : b.LotCode, b.Status, b.NetWeightKg, b.ReadAt })
+            .ToListAsync(ct);
+        var entered = read.Where(b => InboundBin.EnteredTheLine(b.Status)).ToList();
+
+        var packs = await db.Packs.AsNoTracking()
+            .Include(p => p.Lots)
+            .Where(p => p.ReceivedAt >= from && p.ReceivedAt < to)
+            .ToListAsync(ct);
+        var owners = await OwnersAsync(packs.SelectMany(p => p.Lots).ToList(), ct);
+
+        var outbound = await db.OutboundBins.AsNoTracking()
+            .Where(b => b.ReadAt >= from && b.ReadAt < to)
+            .ToListAsync(ct);
+        var erp = await ErpStatusesAsync(outbound, ct);
+
+        // Una lectura «No read» que llegó del CSV entró sin código: cuenta en los kilos del día, pero no es de ningún lote.
+        var codes = entered.Select(b => (b.Code, At: b.ReadAt))
+            .Concat(packs.SelectMany(p => p.Lots.Select(l => (Code: owners[l.Id]?.Code ?? l.BatchName, At: p.ReceivedAt))))
+            .Where(x => x.Code.Length > 0)
+            .GroupBy(x => x.Code)
+            .Select(g => (Code: g.Key, LastAt: g.Max(x => x.At)))
+            .ToList();
+        var active = (await ActiveLotsAsync(ct)).Select(l => l.Code).ToHashSet();
+        var lots = new List<DayLot>();
+        foreach (var (code, _) in codes.OrderByDescending(c => active.Contains(c.Code)).ThenByDescending(c => c.LastAt).Take(maxLots))
+            if (await LotAsync(code, ct) is { } lot)
+                lots.Add(new DayLot(lot.Code, lot.Lot?.Status, lot.Totals));
+
+        return new DaySummary(
+            entered.Count, entered.Sum(b => b.NetWeightKg ?? 0m), entered.Count(b => b.NetWeightKg is null),
+            packs.Count, packs.Sum(p => p.SizerWeightKg),
+            outbound.Count, outbound.Count(b => erp[b.Id].State == ErpState.Sent),
+            codes.Count, lots, await ServiceRunGaps.OverlappingAsync(db, from, to, ct));
     }
 
     // Misma regla que el envío al ERP: id del lote en el Sizer, y si STR no lo conoce, el nombre.

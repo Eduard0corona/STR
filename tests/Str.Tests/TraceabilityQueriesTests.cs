@@ -356,6 +356,92 @@ public sealed class TraceabilityQueriesTests(PostgresFixture pg) : IAsyncLifetim
         Assert.Equal("R-000124", Assert.Single(pending.Bins).RequestId);
     }
 
+    // ---------- El resumen del día ----------
+
+    private static readonly DateTimeOffset Midnight = new(2026, 12, 3, 0, 0, 0, TimeSpan.Zero);
+
+    private Task<DaySummary> Day(DateTimeOffset from, int maxLots = 50) => Query(q => q.DayAsync(from, from.AddDays(1), maxLots, Ct));
+
+    [Fact]
+    public async Task A_day_counts_only_the_fruit_that_entered_the_line()
+    {
+        await Lot("L-001");
+        await InboundBin("L-001", 400m, 0);
+        await InboundBin("L-001", null, 1);
+        // En revisión y rechazado: están en la base con su peso, pero su fruta no entró.
+        await Act(s => s.OnLotCodeReadAsync(In, "EXTERNO", T0.AddMinutes(2), "R-1", Ct));
+        await Act(s => s.OnInboundWeightForReadAsync(In, "R-1", 999m, T0.AddMinutes(2), $"{In}:peso-r1", Ct));
+        await Pack(900, 1, (7, "L-001", 1800, 380.125m));
+        await OutboundBin("BIN-1", 1, 381.2m);
+        await OutboundBin("SIN-PACK", 2, 380m);
+
+        var day = await Day(Midnight);
+
+        Assert.Equal((2, 400m, 1), (day.InboundBins, day.InboundKg, day.InboundWithoutWeight));
+        Assert.Equal((1, 380.125m), (day.Packs, day.PackedKg));
+        Assert.Equal((2, 0), (day.OutboundBins, day.SentToErp));
+        Assert.Equal("L-001", Assert.Single(day.Lots).Code);
+
+        await MarkAllSent();
+        // El bin sin pack no se manda al ERP, así que no cuenta como enviado.
+        Assert.Equal(1, (await Day(Midnight)).SentToErp);
+    }
+
+    [Fact]
+    public async Task A_day_starts_and_ends_where_the_caller_says()
+    {
+        await Lot("L-001");
+        await InboundBin("L-001", 100m, 0);
+        var minute = TimeSpan.FromMinutes(1);
+
+        // [from, to): el que cae justo al empezar cuenta, y el que cae justo al terminar es del día siguiente.
+        Assert.Equal(1, (await Day(T0)).InboundBins);
+        Assert.Equal(0, (await Day(T0.AddDays(-1))).InboundBins);
+        Assert.Equal(0, (await Day(T0 + minute)).InboundBins);
+        // La medianoche de la planta, con su diferencia con UTC: las 8:00 UTC son la 1:00 del mismo día en -07:00.
+        Assert.Equal(1, (await Day(new DateTimeOffset(2026, 12, 3, 0, 0, 0, TimeSpan.FromHours(-7)))).InboundBins);
+        Assert.Equal(0, (await Day(new DateTimeOffset(2026, 12, 2, 0, 0, 0, TimeSpan.FromHours(-7)))).InboundBins);
+    }
+
+    [Fact]
+    public async Task A_lot_that_entered_yesterday_and_is_packed_today_goes_with_its_whole_total()
+    {
+        await Lot("L-001");
+        await InboundBin("L-001", 400m, -24 * 60);
+        await Pack(900, 1, (7, "L-001", 1800, 380m));
+
+        var day = await Day(Midnight);
+
+        // Hoy no entró nada, pero el lote sí tuvo actividad: se compara con lo que entró ayer.
+        Assert.Equal((0, 0m, 380m), (day.InboundBins, day.InboundKg, day.PackedKg));
+        var lot = Assert.Single(day.Lots);
+        Assert.Equal((400m, 380m), (lot.Totals.InboundKg, lot.Totals.PackedKg));
+        Assert.Equal((await Query(q => q.LotAsync("L-001", Ct)))!.Totals, lot.Totals);
+    }
+
+    [Fact]
+    public async Task The_lots_of_a_day_go_active_first_and_say_how_many_there_are()
+    {
+        await Lot("L-001");
+        await Lot("L-002");
+        await InboundBin("L-001", 100m, 0);
+        await InboundBin("L-002", 100m, 1);
+        await Pack(900, 1, (99, "NO-REGISTRADO", 10, 5m));
+        await using (var db = pg.CreateContext())
+        {
+            (await db.Lots.SingleAsync(l => l.Code == "L-002", Ct)).Close(T0.AddMinutes(5));
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var day = await Day(Midnight);
+        var two = await Day(Midnight, maxLots: 2);
+
+        Assert.Equal(
+            new (string, LotStatus?)[] { ("L-001", LotStatus.Active), ("L-002", LotStatus.Closed), ("NO-REGISTRADO", null) },
+            day.Lots.Select(l => (l.Code, l.Status)));
+        Assert.Equal((3, 2), (two.LotCount, two.Lots.Count));
+    }
+
     [Fact]
     public async Task Active_lots_include_a_running_lot_older_than_the_recent_ones()
     {

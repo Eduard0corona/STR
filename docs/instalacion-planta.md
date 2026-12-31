@@ -275,7 +275,7 @@ con una contraseña temporal, que cada quien cambia al entrar. Qué ve cada rol 
 | Operador | Operación |
 | Supervisor | Operación, con el panel «Registrar lote», y Trazabilidad |
 | Calidad | Operación, Trazabilidad y Bitácora |
-| Duenos | Operación, Trazabilidad, Bitácora y Apariencia, donde elige el tema de color de toda la planta |
+| Duenos | Resumen, donde entra: lo del día y sus lotes. También Operación, Trazabilidad, Bitácora y Apariencia, donde elige el tema de color de toda la planta |
 | Soporte | Operación, Trazabilidad, Técnico y, si está encendido, Simulador |
 | Admin | Lo de Soporte, más Usuarios y Bitácora |
 

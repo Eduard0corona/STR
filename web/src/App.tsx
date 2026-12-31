@@ -7,6 +7,7 @@ import Login from "./Login";
 import Operation from "./Operation";
 import Screen from "./Screen";
 import Simulator from "./Simulator";
+import Summary from "./Summary";
 import Technical from "./Technical";
 import Trace, { type TraceKind, type TraceRequest } from "./Trace";
 import { useOverview } from "./useOverview";
@@ -118,6 +119,11 @@ function Dashboard({ me, session }: { me: Me; session: Session }) {
         )}
 
         {/* Las vistas se quedan montadas: al cambiar de pestaña no se pierde una búsqueda ni lo escrito en el simulador. */}
+        {allowed.includes("resumen") && (
+          <div className="view" hidden={view !== "resumen"}>
+            <Summary active={view === "resumen"} pendingReview={data?.pendingReview.total ?? null} openTrace={openTrace} />
+          </div>
+        )}
         <div className="view" hidden={view !== "operacion"}>
           {data ? (
             <Operation
