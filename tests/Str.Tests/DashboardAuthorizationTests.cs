@@ -15,6 +15,7 @@ using Str.Application.Abstractions;
 using Str.Application.Traceability;
 using Str.Domain.Traceability;
 using Str.Infrastructure;
+using Str.Infrastructure.Persistence;
 using Str.Integrations.Plc;
 using Str.Integrations.Sizer;
 
@@ -96,9 +97,10 @@ public sealed class DashboardAuthorizationTests(PostgresFixture pg) : IAsyncLife
         Assert.Equal(expected, (int)(await SendAs(role, method, url)).StatusCode);
 
     [Theory]
-    [InlineData("log", false)]
-    [InlineData("sap", true)]
-    public async Task The_summary_does_not_say_the_erp_is_connected_when_it_only_writes_to_the_log(string destination, bool connected)
+    [InlineData("log", false, 1)]
+    [InlineData("sap", true, 0)]
+    public async Task The_summary_does_not_say_the_erp_is_connected_when_it_only_writes_to_the_log(
+        string destination, bool connected, int sent)
     {
         // Con «log», un bin «enviado» solo quedó escrito en el log: contarlo como si estuviera en el ERP sería falso (E10).
         await using var host = await DashboardEndpointsHost.StartAsync(pg, map: Endpoints.MapStrEndpoints, configure: s =>
@@ -107,10 +109,29 @@ public sealed class DashboardAuthorizationTests(PostgresFixture pg) : IAsyncLife
             s.AddSingleton(new TraceabilityOptions { ErpDestination = destination });
         });
         var owner = await host.SignedInAs("rosa", Roles.Duenos);
+        // Un bin cuyo envío solo se escribió en el log. Con otro destino configurado no está en ese ERP.
+        await using (var db = pg.CreateContext())
+        {
+            var at = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+            var bin = new OutboundBin
+            {
+                Station = "salida", BinCode = "BIN-1", OutletId = 1, NetWeightKg = 381m, ReadAt = at,
+                Pack = new Pack { SizerBatchGuid = "g", SizerPackId = 1, OutletId = 1, SizerWeightKg = 380m, ReceivedAt = at },
+            };
+            db.OutboundBins.Add(bin);
+            db.Outbox.Add(new OutboxMessage
+            {
+                Destination = "log", IdempotencyKey = ErpMessages.KeyFor(bin.PublicId), MessageType = "outbound-bin", Payload = "{}",
+                CreatedAt = at, ProcessedAt = at,
+            });
+            await db.SaveChangesAsync();
+        }
 
         var summary = await owner.GetFromJsonAsync<JsonElement>("/api/summary/day?from=2026-12-30T07:00:00Z&to=2026-12-31T07:00:00Z");
 
         Assert.Equal(connected, summary.GetProperty("erpConnected").GetBoolean());
+        Assert.Equal((1, sent),
+            (summary.GetProperty("day").GetProperty("outboundBins").GetInt32(), summary.GetProperty("day").GetProperty("sentToErp").GetInt32()));
     }
 
     [Fact]
