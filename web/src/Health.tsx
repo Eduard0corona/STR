@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { forgetPlcStation, type PlcHeartbeat, type SystemStatus } from "./api";
 import { HEALTH_LABEL, duration, fullDate, when } from "./format";
+import Table from "./Table";
 
 /** Verde, amarillo, rojo o gris por componente. Todo sale de STR: ver la salud no le pega al Sizer. */
 export function HealthPanel({
@@ -139,29 +140,24 @@ export function DowntimePanel({ status }: { status: SystemStatus }) {
       ) : status.downtime.length === 0 ? (
         <p className="hint">Sin huecos registrados.</p>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead><tr><th>Desde</th><th>Hasta</th><th>Duración</th><th>Cómo</th></tr></thead>
-            <tbody>
-              {status.downtime.map((d) => (
-                <tr key={d.from}>
-                  <td>{fullDate(d.from)}</td>
-                  <td>{fullDate(d.to)}</td>
-                  <td>{duration(d.from, d.to)}</td>
-                  <td>
-                    {d.clean ? (
-                      "se detuvo"
-                    ) : (
-                      <span title="Se cayó sin detenerse: «Desde» es su último latido, pudo seguir hasta un minuto más.">
-                        se cayó (aprox.)
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table
+          rows={status.downtime}
+          rowKey={(d) => d.from}
+          columns={[
+            { head: "Desde", cell: (d) => fullDate(d.from) },
+            { head: "Hasta", cell: (d) => fullDate(d.to) },
+            { head: "Duración", cell: (d) => duration(d.from, d.to) },
+            {
+              head: "Cómo",
+              cell: (d) =>
+                d.clean ? (
+                  "se detuvo"
+                ) : (
+                  <span title="Se cayó sin detenerse: «Desde» es su último latido, pudo seguir hasta un minuto más.">se cayó (aprox.)</span>
+                ),
+            },
+          ]}
+        />
       )}
     </section>
   );

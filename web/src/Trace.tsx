@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { traceLot, traceOutboundBin, type BinTrace, type ErpStatus, type InboundSummary, type LotTrace } from "./api";
 import { BIN_LABEL, ERP_LABEL, LOT_LABEL, count, duration, fullDate as time, kg } from "./format";
 import StationId from "./StationId";
+import Table from "./Table";
 
 export type TraceKind = "bin" | "lot";
 type Kind = TraceKind;
@@ -27,21 +28,16 @@ function InboundBins({ inbound }: { inbound: InboundSummary }) {
         Bins de entrada ({inbound.enteredCount}) · {kg(inbound.netWeightKg)}
         {inbound.count > inbound.enteredCount && ` · ${inbound.count - inbound.enteredCount} en revisión o rechazados, que no cuentan`}
       </summary>
-      <div className="table-wrap">
-      <table>
-        <thead><tr><th>Hora</th><th>Estación e id</th><th>Estado</th><th>Peso neto</th></tr></thead>
-        <tbody>
-          {inbound.bins.map((b) => (
-            <tr key={b.id}>
-              <td>{time(b.readAt)}</td>
-              <td className="wrap"><StationId station={b.station} requestId={b.requestId} /></td>
-              <td><span className={`pill bin-${b.status}`}>{BIN_LABEL[b.status]}</span></td>
-              <td>{kg(b.netWeightKg)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      </div>
+      <Table
+        rows={inbound.bins}
+        rowKey={(b) => b.id}
+        columns={[
+          { head: "Hora", cell: (b) => time(b.readAt) },
+          { head: "Estación e id", className: "wrap", cell: (b) => <StationId station={b.station} requestId={b.requestId} /> },
+          { head: "Estado", cell: (b) => <span className={`pill bin-${b.status}`}>{BIN_LABEL[b.status]}</span> },
+          { head: "Peso neto", cell: (b) => kg(b.netWeightKg) },
+        ]}
+      />
     </details>
   );
 }
@@ -136,26 +132,28 @@ export default function Trace({ request }: { request: TraceRequest | null }) {
             <p className="hint">Todavía sin pack: se liga cuando llegue el PackComplete de su salida.</p>
           )}
           {m.lots.length > 0 && (
-            <div className="table-wrap">
-            <table>
-              <thead><tr><th>Lote</th><th>Estado</th><th>Frutas</th><th>Peso en el pack</th><th>Parte</th><th>Entrada</th></tr></thead>
-              <tbody>
-                {m.lots.map((l) => {
-                  const total = m.lots.reduce((s, x) => s + x.weightKg, 0);
-                  return (
-                    <tr key={l.lotCode}>
-                      <td><button className="link" onClick={() => void search("lot", l.lotCode)}>{l.lotCode}</button></td>
-                      <td>{l.lotStatus ? <span className={`pill lot-${l.lotStatus}`}>{LOT_LABEL[l.lotStatus]}</span> : <small>no registrado en STR</small>}</td>
-                      <td>{count(l.fruitCount)}</td>
-                      <td>{kg(l.weightKg)}</td>
-                      <td>{total > 0 ? `${Math.round((100 * l.weightKg) / total)} %` : ""}</td>
-                      <td>{l.inbound.enteredCount} bins · {kg(l.inbound.netWeightKg)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            </div>
+            <Table
+              rows={m.lots}
+              rowKey={(l) => l.lotCode}
+              columns={[
+                { head: "Lote", cell: (l) => <button className="link" onClick={() => void search("lot", l.lotCode)}>{l.lotCode}</button> },
+                {
+                  head: "Estado",
+                  cell: (l) =>
+                    l.lotStatus ? <span className={`pill lot-${l.lotStatus}`}>{LOT_LABEL[l.lotStatus]}</span> : <small>no registrado en STR</small>,
+                },
+                { head: "Frutas", cell: (l) => count(l.fruitCount) },
+                { head: "Peso en el pack", cell: (l) => kg(l.weightKg) },
+                {
+                  head: "Parte",
+                  cell: (l) => {
+                    const total = m.lots.reduce((s, x) => s + x.weightKg, 0);
+                    return total > 0 ? `${Math.round((100 * l.weightKg) / total)} %` : "";
+                  },
+                },
+                { head: "Entrada", cell: (l) => <>{l.inbound.enteredCount} bins · {kg(l.inbound.netWeightKg)}</> },
+              ]}
+            />
           )}
         </div>
       ))}
@@ -195,30 +193,27 @@ export default function Trace({ request }: { request: TraceRequest | null }) {
             <div><b>{lot.totals.sentToErp}</b><small>enviados al ERP</small></div>
           </div>
           {lot.packs.length > 0 ? (
-            <div className="table-wrap">
-            <table>
-              <thead><tr><th>Pack</th><th>Salida</th><th>Producto</th><th>Frutas del lote</th><th>Peso del lote</th><th>Bin de salida</th><th>ERP</th></tr></thead>
-              <tbody>
-                {lot.packs.map((p) => (
-                  <tr key={p.pack.id}>
-                    <td>{p.pack.sizerPackId}</td>
-                    <td>{p.pack.outletName || p.pack.outletId}</td>
-                    <td>{p.pack.productName}</td>
-                    <td>{count(p.fruitCountFromLot)}</td>
-                    <td>{kg(p.weightKgFromLot)}</td>
-                    <td>
-                      {p.outboundBin ? (
-                        <button className="link" onClick={() => void search("bin", p.outboundBin!.binCode)}>{p.outboundBin.binCode}</button>
-                      ) : (
-                        <span className="pill warn">esperando bin</span>
-                      )}
-                    </td>
-                    <td>{p.outboundBin && <Erp erp={p.outboundBin.erp} />}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            </div>
+            <Table
+              rows={lot.packs}
+              rowKey={(p) => p.pack.id}
+              columns={[
+                { head: "Pack", cell: (p) => p.pack.sizerPackId },
+                { head: "Salida", cell: (p) => p.pack.outletName || p.pack.outletId },
+                { head: "Producto", cell: (p) => p.pack.productName },
+                { head: "Frutas del lote", cell: (p) => count(p.fruitCountFromLot) },
+                { head: "Peso del lote", cell: (p) => kg(p.weightKgFromLot) },
+                {
+                  head: "Bin de salida",
+                  cell: (p) =>
+                    p.outboundBin ? (
+                      <button className="link" onClick={() => void search("bin", p.outboundBin!.binCode)}>{p.outboundBin.binCode}</button>
+                    ) : (
+                      <span className="pill warn">esperando bin</span>
+                    ),
+                },
+                { head: "ERP", cell: (p) => p.outboundBin && <Erp erp={p.outboundBin.erp} /> },
+              ]}
+            />
           ) : (
             <p className="hint">Este lote todavía no aparece en ningún pack del Sizer.</p>
           )}

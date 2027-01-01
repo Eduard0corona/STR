@@ -43,6 +43,21 @@ public sealed class ThemeEndpointsTests(PostgresFixture pg) : IAsyncLifetime
         Assert.Single(body.EnumerateObject());
     }
 
+    [Theory]
+    [InlineData("  Empacadora Ñandú ", "Empacadora Ñandú")]
+    [InlineData("", "")]
+    public async Task The_sign_in_page_gets_the_name_of_the_plant_without_a_session(string configured, string expected)
+    {
+        await using var host = await DashboardEndpointsHost.StartAsync(pg,
+            configure: s => DashboardAuthorizationTests.AddDashboardServices(s, pg), map: Endpoints.MapStrEndpoints,
+            setting: (ThemeEndpoints.PlantNameKey, configured));
+
+        var body = await host.NewClient().GetFromJsonAsync<JsonElement>("/api/plant");
+
+        Assert.Equal(expected, body.GetProperty("name").GetString());
+        Assert.Single(body.EnumerateObject());
+    }
+
     [Fact]
     public async Task An_owner_changes_the_theme_for_everyone_and_it_is_audited()
     {

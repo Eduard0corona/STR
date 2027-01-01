@@ -169,6 +169,12 @@ STR pide cambiarla. Si el que la olvidó es el único administrador, en el servi
 automáticos no cuentan), 12 horas desde que entró, cambió su contraseña en otro lado, o un administrador la desactivó o
 le dio una temporal. Es lo esperado: vuelve a entrar. Reiniciar o actualizar STR no cierra las sesiones.
 
+**Una sección de Técnico ya no está donde estaba.** Las listas vacías («Pesos sin lectura», «Requests del PLC
+rechazados»…) se juntan abajo, en «Sin nada que revisar». La que tiene algo sale completa, arriba de esa.
+
+**En el teléfono solo se ven 5 renglones.** Cada tabla muestra ahí los 5 primeros, como tarjetas; «Ver los …», abajo de
+la tabla, muestra los demás.
+
 **No veo una pestaña.** Cada rol ve lo suyo (ADR 0022): por ejemplo, Técnico solo Soporte y Admin. Un administrador
 cambia los roles en la vista Usuarios; aplica en la siguiente acción, sin volver a entrar. Una pestaña nueva aparece
 al recargar la página.

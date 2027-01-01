@@ -154,7 +154,7 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
 ## Estado actual
 
 - El frontend compila. El backend compila con el SDK de .NET 10 y arranca; el flujo simulado se recorrió por HTTP.
-- `dotnet test Str.slnx` pasa completo (668 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
+- `dotnet test Str.slnx` pasa completo (670 pruebas; las 4 mediciones de carga se saltan sin `STR_MEDIR_CARGA=1`, y la de la carpeta de respaldos sin permiso, como root).
   Usa Testcontainers y necesita Docker.
 - El CI (`.github/workflows/ci.yml`) compila sin advertencias (`-warnaserror`), corre las pruebas y construye el
   frontend en cada PR. Antes de dar algo por terminado, que pase también ahí.
@@ -262,6 +262,9 @@ con el botón del panel de Rochin (E2, ADR 0023). Textuales en `docs/preguntas-a
   fila; `GET /api/theme` no pide sesión, porque el inicio de sesión también lleva el tema. Las pantallas abiertas cambian
   por el tiempo real. Verde, ámbar y rojo quieren decir lo mismo en todos; `ThemePaletteTests` revisa el contraste de
   `web/src/themes.css`. Un tema nuevo va también en `PlantTheme.Names` y `web/src/theme.ts`.
+- Las tablas del dashboard usan `web/src/Table.tsx`: en el teléfono cada renglón es una tarjeta y se ven 5, con un botón
+  para las demás. En Técnico, las listas vacías se juntan en «Sin nada que revisar»; lo que no se pudo consultar no
+  cuenta como vacío. El nombre de la planta en el inicio de sesión es `Plant:Name` (`GET /api/plant`, sin sesión).
 - Clave del callback del Sizer (ADR 0025, fase 4 de seguridad, primera parte): el último tramo de `Sizer:CallbackUrl`
   (`…/integrations/sizer/events/<clave>`). Con clave, el callback solo entra por esa ruta (`401` con otra clave, `404`
   sin ella); sin clave, la ruta sin clave sigue como antes y la vista Técnico lo dice. La clave sale enmascarada en

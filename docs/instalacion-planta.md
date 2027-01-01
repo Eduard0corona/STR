@@ -235,6 +235,7 @@ claves llevan `__` donde `appsettings.json` lleva `:`.
 | `ConnectionStrings__Str` | Cambia solo `Password=CAMBIAR` por la contraseña de la sección 4. **Deja `Maximum Pool Size=30`**: sin él, en una ráfaga del PLC PostgreSQL rechaza conexiones y el PLC recibe `503`. | Sección 4 |
 | `Kestrel__Endpoints__Https__Url`, `…__Certificate__Path`, `…__Certificate__KeyPath`, `Kestrel__Endpoints__Http__Url` | Déjalas como vienen: HTTPS en el 443 con el certificado de `/etc/str/tls`, y HTTP en el 5080. | Sección 5 |
 | `Web__Root` | Déjala en `/opt/str/web`: es el dashboard que sirve la API. | — |
+| `Plant__Name` | Opcional: descoméntala con el nombre de la planta, sin comillas. Sale en el inicio de sesión, así que lo ve cualquiera en la red. | El encargado |
 | `Sizer__BaseUrl` | `http://<IP de la PC del Sizer>:8001/` | Sección 1 |
 | `Sizer__CallbackUrl` | `http://<IP de STR en la red de trazabilidad>:5080/integrations/sizer/events/<clave>`. La IP es la que alcanza la PC del Sizer, nunca `localhost`. La clave es la de `openssl rand -hex 24`, de 24 caracteres o más: STR rechaza el callback con una más corta o con el marcador `CLAVE`. | Secciones 1 y 6 |
 | `Sizer__SubscribeOnStartup` | Déjala en `false`. Encenderla es una decisión aparte (sección 8). **No borres la línea:** el `appsettings.json` del paquete la trae hoy en `true`, y sin la línea STR se suscribiría al Sizer al arrancar. | — |
@@ -445,6 +446,7 @@ del paquete o el valor por omisión del código. STR no arranca con un valor fue
 | `Kestrel__Endpoints__Http__Url` | — | Dónde escucha HTTP, para el Sizer y el PLC. | `http://0.0.0.0:5080` |
 | `Urls` | `http://0.0.0.0:5080` | Dónde escucha cuando no hay `Kestrel__Endpoints`. | No se usa: la reemplazan las de arriba. |
 | `Web__Root` | — | La carpeta del dashboard compilado que sirve la API. Si no tiene el dashboard, STR no arranca. | `/opt/str/web` |
+| `Plant__Name` | — | El nombre de la planta en el inicio de sesión. Sin él no se muestra ninguno. | El de la planta. |
 | `DataProtection__KeysDirectory` | `/var/lib/str/keys` (de `StateDirectory` en la unidad) | Dónde guarda las llaves que cifran la cookie de sesión. Si se pierden, solo hay que volver a entrar. | No se pone. |
 | `Auth__RequireHttps` | `true` | Cookie solo por HTTPS y redirección a HTTPS. | No se pone. `false` es solo para desarrollo. |
 | `Auth__PersonIdleMinutes` | 30 | Solo acorta el cierre por falta de uso; un valor mayor se ignora. Es para pruebas. | No se pone. |

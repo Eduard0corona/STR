@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getSizerEvents, type InboxState, type PackOutcome, type SizerEventView } from "./api";
 import { count, kg3, pretty, when } from "./format";
+import Table from "./Table";
 
 const TYPES: { value: string; label: string }[] = [
   { value: "", label: "Todos" },
@@ -111,34 +112,38 @@ export default function SizerEvents({ refreshKey, active }: { refreshKey: unknow
 
       {error && <p className="msg bad">{error}</p>}
 
-      <div className="table-wrap">
-      <table>
-        <thead><tr><th>Llegó</th><th>Evento</th><th>Resumen</th><th>Estado</th></tr></thead>
-        <tbody>
-          {events?.map((e) => (
-            <tr key={e.id}>
-              <td>{when(e.receivedAt)}</td>
-              <td className="event">
-                {e.eventType}
-                {e.sizerEventId !== null && <small> #{e.sizerEventId}</small>}
-              </td>
-              <td className="summary">
+      <Table
+        rows={events ?? []}
+        rowKey={(e) => e.id}
+        columns={[
+          { head: "Llegó", cell: (e) => when(e.receivedAt) },
+          { head: "Evento", className: "event", cell: (e) => <>{e.eventType}{e.sizerEventId !== null && <small> #{e.sizerEventId}</small>}</> },
+          {
+            head: "Resumen",
+            className: "summary",
+            long: true,
+            cell: (e) => (
+              <>
                 <Summary e={e} />
                 <details>
                   <summary>JSON</summary>
                   <pre>{pretty(e.payload)}</pre>
                 </details>
-              </td>
-              <td>
+              </>
+            ),
+          },
+          {
+            head: "Estado",
+            cell: (e) => (
+              <>
                 <span className={`pill ${STATE[e.state].cls}`}>{STATE[e.state].label}</span>
                 {e.attempts > 0 && <small> {e.attempts} intentos</small>}
                 {e.lastError && <div className="wrap"><small>{e.lastError}</small></div>}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      </div>
+              </>
+            ),
+          },
+        ]}
+      />
       {events?.length === 0 && <p className="hint">Todavía no ha llegado nada del Sizer.</p>}
     </section>
   );

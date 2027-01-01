@@ -207,6 +207,9 @@ async function send(url: string, body: unknown): Promise<string> {
   return "Enviado.";
 }
 
+/** El nombre de la planta (Plant:Name); vacío, sin configurar. No pide sesión. */
+export const getPlantName = () => request<{ name: string }>("/api/plant", { background: true }).then((p) => p.name);
+
 export const getOverview = (background = false) => request<Overview>("/api/overview", { background });
 
 /** Lo que quedó en la base: si se creó y en qué estado está, aunque el lote no esté entre los 20 del overview. */
