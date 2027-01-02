@@ -76,6 +76,8 @@ public static class StatusConfig
             ]),
             new("Servidor",
             [
+                new(ThemeEndpoints.PlantNameKey, "Nombre de la planta",
+                    string.IsNullOrWhiteSpace(config[ThemeEndpoints.PlantNameKey]) ? "sin configurar" : config[ThemeEndpoints.PlantNameKey]!.Trim()),
                 new("ASPNETCORE_ENVIRONMENT", "Entorno", env.EnvironmentName),
                 new(endpoints.Count > 0 ? "Kestrel:Endpoints" : "Urls", "Escucha en",
                     string.IsNullOrWhiteSpace(listen) ? "la dirección por omisión" : listen),

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { queryAudit, type AuditFilter, type AuditRow } from "./api";
 import { ROLE_LABEL, fullDate } from "./format";
+import Table from "./Table";
 
 const ACTION_LABEL: Record<string, string> = {
   login: "Inició sesión",
@@ -99,25 +100,18 @@ export default function AuditLog({ active }: { active: boolean }) {
       {error && <p className="msg bad" role="alert">{error}</p>}
       {rows && rows.length === 0 && <p className="hint">Nada con ese filtro.</p>}
       {rows && rows.length > 0 && (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr><th>Hora</th><th>Usuario</th><th>Acción</th><th>Sobre</th><th>Resultado</th><th>IP</th></tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td>{fullDate(r.at)}</td>
-                  <td>{r.userName ?? "—"}{r.device ? ` (${r.device})` : ""}</td>
-                  <td>{ACTION_LABEL[r.action] ?? r.action}{r.detail ? <small className="wrap"> {detailOf(r)}</small> : null}</td>
-                  <td>{r.target ?? ""}</td>
-                  <td><span className={`pill ${resultOf(r.result).cls}`}>{resultOf(r.result).label}</span></td>
-                  <td>{r.ip ?? ""}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table
+          rows={rows}
+          rowKey={(r) => r.id}
+          columns={[
+            { head: "Hora", cell: (r) => fullDate(r.at) },
+            { head: "Usuario", cell: (r) => `${r.userName ?? "—"}${r.device ? ` (${r.device})` : ""}` },
+            { head: "Acción", cell: (r) => <>{ACTION_LABEL[r.action] ?? r.action}{r.detail ? <small className="wrap"> {detailOf(r)}</small> : null}</> },
+            { head: "Sobre", cell: (r) => r.target },
+            { head: "Resultado", cell: (r) => <span className={`pill ${resultOf(r.result).cls}`}>{resultOf(r.result).label}</span> },
+            { head: "IP", cell: (r) => r.ip },
+          ]}
+        />
       )}
       {rows && rows.length >= 200 && <p className="hint">Se muestran las 200 más recientes; acota el filtro para ver más atrás.</p>}
     </section>

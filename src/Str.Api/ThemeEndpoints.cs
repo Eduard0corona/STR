@@ -15,11 +15,17 @@ public static class ThemeEndpoints
     /// <summary>El aviso del tiempo real: las pantallas abiertas cambian sin recargar.</summary>
     public const string ChangedEvent = "theme";
 
+    /// <summary>El nombre de la planta, para el inicio de sesión. Vacío, no se muestra nada.</summary>
+    public const string PlantNameKey = "Plant:Name";
+
     public static void Map(WebApplication app)
     {
         // Sin sesión: el inicio de sesión también lleva el tema. Solo dice su nombre, no quién lo eligió.
         app.MapGet("/api/theme", async (StrDbContext db, CancellationToken ct) =>
             Results.Ok(new { theme = await db.PlantTheme.AsNoTracking().Select(t => t.Theme).SingleAsync(ct) })).AllowAnonymous();
+        // También sin sesión: es lo que dice el inicio de sesión. Lo lee cualquiera en la red de la planta.
+        app.MapGet("/api/plant", (IConfiguration config) =>
+            Results.Ok(new { name = config[PlantNameKey]?.Trim() ?? "" })).AllowAnonymous();
         app.MapPut("/api/theme", ChangeAsync).RequireAuthorization(Policies.ChooseTheme);
     }
 

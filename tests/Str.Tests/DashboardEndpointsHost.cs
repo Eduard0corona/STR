@@ -33,10 +33,11 @@ public sealed class DashboardEndpointsHost : IAsyncDisposable
     public TestServer Server => _app.GetTestServer();
 
     /// <param name="configure">Servicios extra que piden los endpoints que se mapean.</param>
+    /// <param name="setting">Un valor de configuración, como el de str.env.</param>
     /// <param name="map">Los endpoints del dashboard que se prueban, además de los de sesión.</param>
     public static async Task<DashboardEndpointsHost> StartAsync(
         PostgresFixture pg, TimeProvider? time = null, Action<IServiceCollection>? configure = null,
-        Action<WebApplication>? map = null)
+        Action<WebApplication>? map = null, (string Key, string Value)? setting = null)
     {
         var host = new DashboardEndpointsHost();
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -44,6 +45,7 @@ public sealed class DashboardEndpointsHost : IAsyncDisposable
             EnvironmentName = "Production",
             ContentRootPath = host._root,
         });
+        if (setting is { } s) builder.Configuration[s.Key] = s.Value;
         builder.WebHost.UseTestServer(o => o.BaseAddress = new Uri("https://localhost/"));
         // Como en Development (dotnet run): en Production ASP.NET Core no revisa que un singleton no tome un servicio
         // scoped. Valida lo que registra este host; la composición completa de Program.cs la valida StrCompositionTests.

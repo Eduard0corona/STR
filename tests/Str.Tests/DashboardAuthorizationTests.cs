@@ -97,10 +97,10 @@ public sealed class DashboardAuthorizationTests(PostgresFixture pg) : IAsyncLife
         Assert.Equal(expected, (int)(await SendAs(role, method, url)).StatusCode);
 
     [Theory]
-    [InlineData("log", false, 1)]
-    [InlineData("sap", true, 0)]
+    [InlineData("log", false)]
+    [InlineData("sap", true)]
     public async Task The_summary_does_not_say_the_erp_is_connected_when_it_only_writes_to_the_log(
-        string destination, bool connected, int sent)
+        string destination, bool connected)
     {
         // Con «log», un bin «enviado» solo quedó escrito en el log: contarlo como si estuviera en el ERP sería falso (E10).
         await using var host = await DashboardEndpointsHost.StartAsync(pg, map: Endpoints.MapStrEndpoints, configure: s =>
@@ -109,7 +109,7 @@ public sealed class DashboardAuthorizationTests(PostgresFixture pg) : IAsyncLife
             s.AddSingleton(new TraceabilityOptions { ErpDestination = destination });
         });
         var owner = await host.SignedInAs("rosa", Roles.Duenos);
-        // Un bin cuyo envío solo se escribió en el log. Con otro destino configurado no está en ese ERP.
+        // Un bin cuyo envío solo se escribió en el log. No está en ningún ERP, con cualquier destino configurado.
         await using (var db = pg.CreateContext())
         {
             var at = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
@@ -130,7 +130,7 @@ public sealed class DashboardAuthorizationTests(PostgresFixture pg) : IAsyncLife
         var summary = await owner.GetFromJsonAsync<JsonElement>("/api/summary/day?from=2026-12-30T07:00:00Z&to=2026-12-31T07:00:00Z");
 
         Assert.Equal(connected, summary.GetProperty("erpConnected").GetBoolean());
-        Assert.Equal((1, sent),
+        Assert.Equal((1, 0),
             (summary.GetProperty("day").GetProperty("outboundBins").GetInt32(), summary.GetProperty("day").GetProperty("sentToErp").GetInt32()));
     }
 

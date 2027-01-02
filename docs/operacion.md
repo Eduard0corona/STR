@@ -169,6 +169,12 @@ STR pide cambiarla. Si el que la olvidó es el único administrador, en el servi
 automáticos no cuentan), 12 horas desde que entró, cambió su contraseña en otro lado, o un administrador la desactivó o
 le dio una temporal. Es lo esperado: vuelve a entrar. Reiniciar o actualizar STR no cierra las sesiones.
 
+**Una sección de Técnico ya no está donde estaba.** Las listas vacías («Pesos sin lectura», «Requests del PLC
+rechazados»…) se juntan abajo, en «Sin nada que revisar». La que tiene algo sale completa, arriba de esa.
+
+**En el teléfono solo se ven 5 renglones.** Cada tabla muestra ahí los 5 primeros, como tarjetas; «Ver los …», abajo de
+la tabla, muestra los demás.
+
 **No veo una pestaña.** Cada rol ve lo suyo (ADR 0022): por ejemplo, Técnico solo Soporte y Admin. Un administrador
 cambia los roles en la vista Usuarios; aplica en la siguiente acción, sin volver a entrar. Una pestaña nueva aparece
 al recargar la página.
@@ -227,6 +233,10 @@ podría vaciarla: protege esa contraseña.
 rechazado o sin peso no suma, y la tarjeta dice cuántos no tienen peso. Lo empacado es lo que pesó el Sizer, contado
 cuando STR lo recibió: un pack recuperado después de una caída cuenta el día en que se recuperó. Si STR no corrió en parte
 del día, el Resumen lo avisa. El detalle de cada lote está en Trazabilidad, con los mismos totales (ADR 0030).
+
+**Un bin de salida dice «sin ERP conectado».** Cuando se completó, STR no tenía un ERP a dónde mandarlo y solo lo escribió
+en su log. Es lo normal mientras no se defina el destino (E10), y no hay nada que hacer en la línea. Al conectar el ERP,
+STR manda los bins nuevos; los de antes se quedan así, y si hay que pasarlos es una decisión aparte.
 
 **El dashboard cambió de colores.** Un dueño eligió otro tema en su vista «Apariencia», y se aplica a toda la planta
 (ADR 0028). La Bitácora dice quién y cuándo, con la acción «Cambió el tema de la planta». Verde, ámbar y rojo quieren

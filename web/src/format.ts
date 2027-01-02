@@ -68,6 +68,8 @@ export const ERP_LABEL: Record<ErpState, { label: string; cls: string }> = {
   NoPack: { label: "esperando pack", cls: "warn" },
   NoWeight: { label: "sin peso: no se envía", cls: "warn" },
   NotQueued: { label: "no encolado", cls: "bad" },
+  // Gris y no ámbar: mientras no haya ERP les pasa a todos los bins, y no hay nada que atender en la línea.
+  LogOnly: { label: "sin ERP conectado", cls: "" },
   Queued: { label: "en cola", cls: "warn" },
   Sent: { label: "enviado", cls: "ok" },
 };

@@ -11,6 +11,6 @@ public sealed class TraceabilityOptions
     /// <summary>Si STR activa el lote en el Sizer (ChangeBatch) al validar el primer bin.</summary>
     public bool ActivateBatchesInSizer { get; set; }
 
-    /// <summary>Destino del outbox. "log" es el adaptador de desarrollo.</summary>
-    public string ErpDestination { get; set; } = "log";
+    /// <summary>Destino del outbox. ErpMessages.LogDestination es el adaptador de desarrollo.</summary>
+    public string ErpDestination { get; set; } = ErpMessages.LogDestination;
 }

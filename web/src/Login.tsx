@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { ApiError } from "./api";
+import { useEffect, useState, type FormEvent } from "react";
+import { ApiError, getPlantName } from "./api";
 import type { Session } from "./session";
 
 /** Inicio de sesión. No dice si el usuario existe: el mensaje es el mismo para usuario y contraseña. */
@@ -8,6 +8,12 @@ export default function Login({ session }: { session: Session }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [plant, setPlant] = useState("");
+
+  useEffect(() => {
+    // Sin nombre se entra igual: si STR no contesta, ya lo dice session.unreachable.
+    getPlantName().then(setPlant, () => {});
+  }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -33,9 +39,12 @@ export default function Login({ session }: { session: Session }) {
   return (
     <main className="auth">
       <form className="panel auth-card" onSubmit={(e) => void submit(e)}>
-        <h1>
-          STR <span>Trazabilidad</span>
-        </h1>
+        <div>
+          {plant && <p className="m-0 mb-1 text-lg font-semibold break-words text-accent">{plant}</p>}
+          <h1>
+            STR <span>Trazabilidad</span>
+          </h1>
+        </div>
         {session.expired && <p className="msg warn">Tu sesión se cerró. Vuelve a entrar.</p>}
         {session.unreachable && (
           <p className="msg warn" role="status">
